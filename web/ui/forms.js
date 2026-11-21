@@ -1617,8 +1617,12 @@ function keepBodyScroll(el, fn) {
                 + `<div class="pf-pics"><span class="pf-pics-t" data-picsbox="${id}">${pfPicsHTML(arr0)}</span>`
                 + `<button type="button" class="ghost mini" data-picpick="${id}">${esc(f.pickLabel || '挑图')}</button></div>`;
             }
+            /* 勾选框：字包在 label 里（点字即勾），值是「勾没勾」而不是一段文字。 */
+            else if (f.type === 'checkbox') ctl = `<label class="pf-check-l"><input id="${id}" type="checkbox"${f.value ? ' checked' : ''}><span>${esc(f.label || '')}</span></label>`;
             else ctl = `<input id="${id}" type="${f.type || 'text'}" value="${esc(f.value == null ? '' : String(f.value))}" placeholder="${esc(f.placeholder || '')}">`;
-            return `<div class="pf-field"${f.hidden ? ' hidden' : ''} data-key="${esc(f.key)}"${f.required ? ' data-required="1"' : ''}><label for="${id}">${esc(f.label || '')}</label>${ctl}${f.hint != null ? `<div class="hint">${esc(f.hint)}</div>` : ''}</div>`;
+            /* 勾选框那一行的字已经在 label 里 —— 外层那条标题不再画（否则字重复）。 */
+            const lab = f.type === 'checkbox' ? '' : `<label for="${id}">${esc(f.label || '')}</label>`;
+            return `<div class="pf-field${f.type === 'checkbox' ? ' pf-check' : ''}"${f.hidden ? ' hidden' : ''} data-key="${esc(f.key)}"${f.required ? ' data-required="1"' : ''}>${lab}${ctl}${f.hint != null ? `<div class="hint">${esc(f.hint)}</div>` : ''}</div>`;
           }).join('')}</div>
           <div class="pf-foot"><span class="sp"></span>
             <button type="button" class="ghost" id="pfCancel">取消</button><button type="button" class="pri" id="pfOk">${esc(o.okLabel || '确定')}</button></div>`;
@@ -1633,8 +1637,11 @@ function keepBodyScroll(el, fn) {
            就传 `hint: ''`，不然没有节点可填。 */
         const parts = {};
         dlg.querySelectorAll('.pf-field').forEach(el => {
+          /* 勾选框那一行的 label 包着输入框本体（点字即勾）—— 它不是「这一行的标题」：
+             set() 改标题会把输入框一起冲掉，所以这一格留 null。 */
           parts[el.dataset.key] = { row: el, ctl: el.querySelector('textarea,input,select'),
-            lab: el.querySelector('label'), hint: el.querySelector('.hint') };
+            lab: el.querySelector('input[type="checkbox"]') ? null : el.querySelector('label'),
+            hint: el.querySelector('.hint') };
         });
         const api = {
           values() {
@@ -1643,6 +1650,8 @@ function keepBodyScroll(el, fn) {
               const c = parts[k].ctl;
               if (!c) continue;
               const pf = picOf[c.id];
+              /* 勾选框读的是勾没勾（.checked）—— .value 是那个 value 属性，与勾没勾无关。 */
+              if (c.type === 'checkbox') { out[k] = c.checked ? '1' : ''; continue; }
               out[k] = (pf && pf.type === 'pics') ? pfPicsVal(c.value) : String(c.value).trim();
             }
             return out;
@@ -1657,20 +1666,24 @@ function keepBodyScroll(el, fn) {
             if ('hint' in v && p.hint) p.hint.textContent = v.hint;
             if ('value' in v && p.ctl) {
               const pf = picOf[p.ctl.id];
-              if (pf && pf.type === 'pics') {
+              /* 勾选框的值是「勾没勾」：写 .checked，不动 .value。 */
+              if (p.ctl.type === 'checkbox') {
+                p.ctl.checked = !!v.value;
+              } else if (pf && pf.type === 'pics') {
                 const arr = (Array.isArray(v.value) ? v.value : []).filter(x => x && x.src);
                 p.ctl.value = JSON.stringify(arr);
                 const box = dlg.querySelector('[data-picsbox="' + p.ctl.id + '"]');
                 if (box) box.innerHTML = pfPicsHTML(arr);
                 return;
+              } else {
+                p.ctl.value = v.value == null ? '' : String(v.value);
+                /* 程序化改完 select 必须通知公共下拉：浮层那份列表是 build 那一刻的快照，
+                   不 sync 就是按钮上写着 A、真实选中的是 B（与「填完 options 要 sync」同一条）。 */
+                if (p.ctl.tagName === 'SELECT' && window.Dropdowns) Dropdowns.sync(p.ctl);
+                /* 图片那一栏：值变了要把缩略图一起换掉（隐藏 input 自己不会画） */
+                const box = dlg.querySelector('[data-picbox="' + p.ctl.id + '"]');
+                if (box) box.innerHTML = pfPicHTML(p.ctl.value);
               }
-              p.ctl.value = v.value == null ? '' : String(v.value);
-              /* 程序化改完 select 必须通知公共下拉：浮层那份列表是 build 那一刻的快照，
-                 不 sync 就是按钮上写着 A、真实选中的是 B（与「填完 options 要 sync」同一条）。 */
-              if (p.ctl.tagName === 'SELECT' && window.Dropdowns) Dropdowns.sync(p.ctl);
-              /* 图片那一栏：值变了要把缩略图一起换掉（隐藏 input 自己不会画） */
-              const box = dlg.querySelector('[data-picbox="' + p.ctl.id + '"]');
-              if (box) box.innerHTML = pfPicHTML(p.ctl.value);
             }
             if ('hidden' in v) p.row.hidden = !!v.hidden;
           },
@@ -1831,7 +1844,9 @@ function keepBodyScroll(el, fn) {
             if (el.hidden) return;
             const k = el.dataset.key, ctl = el.querySelector('textarea,input,select');
             const pf = picOf[ctl.id];
-            out[k] = (pf && pf.type === 'pics') ? pfPicsVal(ctl.value) : ctl.value.trim();
+            /* 勾选框读 .checked（.value 是那个 value 属性，与勾没勾无关）。 */
+            out[k] = ctl.type === 'checkbox' ? (ctl.checked ? '1' : '')
+              : (pf && pf.type === 'pics') ? pfPicsVal(ctl.value) : ctl.value.trim();
             if (el.dataset.required && !out[k]) {
               const lab = el.querySelector('label');
               miss.push((lab && lab.textContent) || k);

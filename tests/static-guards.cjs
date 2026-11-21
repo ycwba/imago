@@ -84,7 +84,7 @@ const G3_EMPTY_CATCH = [
   { file: 'web/boot-assistant.js', max: 2, why: '存量：开机助手吞错的一批；2026-10-25 新增一条 —— 空闲补载 needAll 那一路的 .catch（助手在各页的取数都自带兜底，补载失败不该变成 unhandled rejection，也不该打断串行链）' },
   { file: 'web/core/activity.js', max: 1, why: '存量：活动记录吞错的一批' },
   { file: 'web/director/fcpxml.js', max: 1, why: '存量：FCPXML 导出吞错的一批' },
-  { file: 'web/director/split-assets.js', max: 1, why: '存量：拆素材吞错的一批' },
+  { file: 'web/director/split-assets.js', max: 0, why: '拆素材这一类吞错已逐处补原因（localStorage 存不进去那一批），这一类归零' },
   { file: 'web/domain/asr.js', max: 1, why: '存量：转写吞错的一批' },
   { file: 'web/ui/toast.js', max: 1, why: '存量：提示条吞错的一批' },
 ];

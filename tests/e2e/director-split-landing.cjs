@@ -161,6 +161,14 @@ const wsOf = () => ({ projects: [{ id: 'pr_land', name: '未命名短片', curSc
     };
 
     await page.setSize(1440, 900);
+    /* 这一版的默认落点是「不新建素材」—— 这条 e2e 要走**建档 + 出图**那条链，
+       所以显式把档位与勾选框写成「不导入 + 允许新建」（= 旧行为），
+       免得被「旧默认迁一次」顺手迁走。 */
+    await page.eval(() => {
+      localStorage.setItem('dir_asset_scope', 'none');
+      localStorage.setItem('dir_asset_no_new', '0');
+      localStorage.setItem('dir_asset_scope_migr', '1');
+    });
     /* 打开表单 → 填文案 → 开始。 */
     await page.eval(() => { const b = document.getElementById('scriptBtn'); if (b) b.click(); });
     await page.waitFor(() => !!document.querySelector('#pfDlg'), 8000);
@@ -264,6 +272,7 @@ const wsOf = () => ({ projects: [{ id: 'pr_land', name: '未命名短片', curSc
       assert.equal(!!a.saved.face, a.name !== '路灯', '图片与描述一起保存');
     }
     assert.equal(generated.assets[0].saved.voiceNote, '清亮的年轻女声', '不修改音色描述');
+
 
     const partial = await page.eval(async () => {
       let n = 0;
@@ -393,6 +402,93 @@ const wsOf = () => ({ projects: [{ id: 'pr_land', name: '未命名短片', curSc
     assert.deepEqual(shotState(reloaded.data.projects[0]), landedShots, '刷新后镜头、时长和接续保持一致');
     assert.deepEqual(await page.eval(() => window.__LAND_PAID), [], '刷新没有触发真实付费请求');
     if (page.errors.length) throw new Error('控制台错误：' + page.errors.join(' | '));
+
+    /* ②′ 放在最后：这一段会往项目里落一镜，放在中间会冲掉后面「已有镜头」快照的比对。 */
+    const noNewProbe = await page.eval(async () => {
+      /* 清掉刚才显式写的那三样 → 回到这一版的默认落点。 */
+      localStorage.removeItem('dir_asset_scope');
+      localStorage.removeItem('dir_asset_no_new');
+      localStorage.removeItem('dir_asset_scope_migr');
+      const before = window.Chars.Lib.list().length;
+      window.__NO_NEW_CHAT = 0;
+      /* 反问那一轮与素材判定都打桩（这一段在页面重载之后，桩要重新挂）。 */
+      window.TextAI.shouldAsk = () => false;
+      window.TextAI.askPolish = async () => ({ need: false, questions: [] });
+      window.TextAI.chat = async () => { window.__NO_NEW_CHAT++; return JSON.stringify({ newAssets: [] }); };
+      window.TextAI.chatStream = async (_reg, _sys, _user, _opts, onDelta) => {
+        const t = JSON.stringify({ title: '不新建短片', scenes: [{ name: '不新建场', shots: [
+          { prompt: '一个不建素材的镜头', duration: 5, name: '单镜', note: '', chain: '' },
+        ] }] });
+        if (onDelta) { try { onDelta(t, 'content'); } catch (e) {} }
+        return t;
+      };
+      document.getElementById('scriptBtn').click();
+      const t0 = Date.now();
+      let dlg = null;
+      while (Date.now() - t0 < 8000) {
+        dlg = document.querySelector('#pfDlg');
+        if (dlg && dlg.querySelector('[data-key="assetSrc"] select')) break;
+        await new Promise(r => setTimeout(r, 100));
+      }
+      /* data-key 在**行**上，控件在行里面 —— 取 select / 那一行的 hidden。 */
+      const sel = dlg && dlg.querySelector('[data-key="assetSrc"] select');
+      const row = dlg && dlg.querySelector('[data-key="assetNoNew"]');
+      const ta = dlg && dlg.querySelector('textarea');
+      if (ta) { ta.value = '一镜到底，不建任何素材'; ta.dispatchEvent(new Event('input', { bubbles: true })); }
+      /* 换到别的档位 → 勾选框那一行要露出来，且**默认不勾**（不勾 = 允许新建 = 旧行为）。 */
+      let shown = null;
+      if (sel) {
+        sel.value = 'none';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        await new Promise(r => setTimeout(r, 200));
+        const box = dlg.querySelector('[data-key="assetNoNew"] input[type="checkbox"]');
+        shown = { hidden: !!(row && row.hidden), checked: !!(box && box.checked) };
+        sel.value = 'no-new';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        await new Promise(r => setTimeout(r, 200));
+      }
+      return {
+        before, scope: sel ? String(sel.value) : '',
+        checkRowHidden: row ? !!row.hidden : true,
+        shown,
+      };
+    });
+    assert.equal(noNewProbe.scope, 'no-new', '默认落点是不新建那一档');
+    assert.equal(noNewProbe.checkRowHidden, true, '不新建那一档不露勾选框');
+    assert.deepEqual(noNewProbe.shown, { hidden: false, checked: false },
+      '选了别的档位：勾选框露出来且默认不勾');
+    await page.eval(() => { const b = document.querySelector('#pfDlg #pfOk'); if (b) b.click(); });
+    await page.waitFor(() => {
+      const d = Array.from(document.querySelectorAll('dialog')).find(x => /分镜方案/.test(x.textContent || ''));
+      return !!(d && d.querySelector('.pr-row'));
+    }, 30000, 300);
+    const noNewReview = await page.eval(() => {
+      const d = Array.from(document.querySelectorAll('dialog')).find(x => /分镜方案/.test(x.textContent || ''));
+      const b = d && d.querySelector('#prOk');
+      if (b) b.click();
+      return {
+        hasAssetsBlock: !!(d && d.querySelector('.pr-assets')),
+        chat: Number(window.__NO_NEW_CHAT || 0),
+      };
+    });
+    assert.equal(noNewReview.hasAssetsBlock, false, '不新建素材时审查弹窗没有「待建素材」块');
+    assert.equal(noNewReview.chat, 0, '不新建素材时不问 AI「哪些要新建」');
+    /* 确认后这一镜要落盘（落盘本身照旧，只有素材库不碰）。 */
+    let landed = false;
+    for (let t = 0; t < 40; t++) {
+      await sleep(250);
+      const r = await fetch(proxy.base + '/data/workspace', { headers: { cookie: proxy.cookie } });
+      const j = await r.json();
+      const p0 = j && j.data && j.data.projects && j.data.projects[0];
+      const shots = p0 ? (p0.scenes || []).flatMap(sc => sc.shots || []) : [];
+      if (shots.some(sh => String(((sh.candidates || [])[0] || {}).prompt || '').indexOf('一个不建素材的镜头') >= 0)) {
+        landed = true;
+        break;
+      }
+    }
+    if (!landed) throw new Error('不新建素材那一趟没有落盘');
+    const afterNoNew = await page.eval(() => window.Chars.Lib.list().length);
+    assert.equal(afterNoNew, noNewProbe.before, '不新建素材时素材库一条不多');
     console.log('拆分镜落地链通过：桌面/520窄窗各阶段固定尺寸、正文内滚与固定页脚 + 自动接续 / 取消 / 刷新 + 素材实际提示词追加与持久化');
   } catch (e) {
     if (page) console.error('页面状态：', await page.eval(() => ({ dialogs: [...document.querySelectorAll('dialog')].map(d => d.textContent),

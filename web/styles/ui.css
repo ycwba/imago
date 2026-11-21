@@ -1299,8 +1299,15 @@ dialog.ui-dlg:has(.pl-scope) .pr-foot { justify-content: flex-end; }
 #pfDlg textarea { width: 100%; min-height: 150px; font-size: var(--fs-13); line-height: var(--lh-1-7); padding: var(--sp-8) var(--sp-12);
   background: var(--input); border: var(--hair) solid var(--line); border-radius: var(--radius-6);
   color: var(--txt); font-family: inherit; resize: vertical; }
-#pfDlg input, #pfDlg select { width: 100%; padding: var(--sp-8) var(--sp-12); font-size: var(--fs-13); background: var(--input);
+/* 勾选框不进这一档：它自己那套 :where 基样式（方框 + 对勾 + focus 环）才成立，
+   满宽的输入框外观会把勾选框拉成一条横杠。 */
+#pfDlg input:not([type="checkbox"]), #pfDlg select { width: 100%; padding: var(--sp-8) var(--sp-12); font-size: var(--fs-13); background: var(--input);
   border: var(--hair) solid var(--line); border-radius: var(--radius-6); color: var(--txt); font-family: inherit; }
+/* 勾选框那一行：框在前、字在后，行改横排（说明行另起一行）。 */
+#pfDlg .pf-field.pf-check { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
+#pfDlg .pf-field.pf-check .pf-check-l { display: inline-flex; align-items: center; gap: var(--sp-8);
+  margin-bottom: 0; font-size: var(--fs-13); color: var(--txt); }
+#pfDlg .pf-field.pf-check .hint { flex: 0 0 100%; }
 #pfDlg textarea:focus, #pfDlg input:focus, #pfDlg select:focus { border-color: var(--acc); }
 #pfDlg .pf-field .hint { font-size: var(--fs-11); margin-top: var(--sp-4); }
 #pfDlg .pf-foot .hint { color: var(--err); }

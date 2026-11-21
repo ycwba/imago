@@ -339,6 +339,7 @@ frame-ancestors 'none'; worker-src 'self' blob:
 | 胶片条与取帧 | `tl-filmstrip.js` / `slice.js` / `engine/frames.js` |
 | 切片打包 | `slice-pack.js` + `slice-worker.js` |
 | 拆分镜 / 请求预览 / 候选地址 | `board.js` / `split-assets.js` / `board-preview.js` / `media.js` / `util.js` |
+| 拆分镜素材范围 / 新建策略 | `split-assets.js` 的 `scopes` / `resolve` / `last` / `noNewOf`（档位 `NO_NEW` = 不新建素材） |
 | FCPXML / 项目文件 | `fcpxml.js` / `project-pack.js` |
 | 浏览器内 ASR | `asr-worker.js` + `asr-text.js` |
 | 用户目录 / 库根 | `server/user-dirs.js` / `server/local-root.js` |
@@ -420,6 +421,12 @@ frame-ancestors 'none'; worker-src 'self' blob:
 - ＋候选 = 克隆当前那条；「生成全部分镜」就地更新已有待生成候选，不够才补建克隆（`takeBatchOf`）。
 - 接续链按候选：`linkPrev` 在候选上；上一镜尾帧取参考候选（`tailCandOf`）。
 - 剧本视图按分镜现算，候选各一行；旧工程由 `sanitizeTakes` 一次性转形状。
+
+### 拆分镜的素材范围与新建策略
+- **导入哪几个已有素材**只有 `split-assets.js` 的 `scopes` / `resolve` 一份；档位 `NO_NEW`（不新建素材，不碰素材库）是默认落点，这一行空库时也照样画。
+- **建不建新素材**是另一轴：档位 `NO_NEW` 一律不建；别的档位看那颗「不新建素材」勾选框（**默认不勾** = 允许新建 = 旧行为）。
+- 不建新档时：不问 AI「哪些要新建」（`board_assets` 那一次文字 AI 调用跳过）、审查弹窗不画「待建素材」块、不建档、不写 `@待建:` 占位符。
+- 范围与勾选框只存本机（`dir_asset_scope` / `dir_asset_no_new`）；旧默认 'none' 首读迁一次（`dir_asset_scope_migr` 记一次），之后用户自选的档位照旧。
 
 ### 助手写入桥
 - 唯一写入桥 `WBBridge.director`（`engine/bridge.js`）：`check` 纯读 + 记身份，`run` 按同一参数重解析；对不上当场拒。

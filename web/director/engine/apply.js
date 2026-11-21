@@ -326,7 +326,8 @@ async function aiStoryboard() {
   const refRule = (window.WbSkills && WbSkills.refRule) ? await WbSkills.refRule() : { assetGroups: [] };
   if (projOf() !== project) return;
   /* 「素材范围」那一排的名单这一刻现数（新加了素材不必重开页面）；
-     库还是空的就整项不画 —— 只有一项可选的下拉等于一颗点下去什么都不会变的按钮。
+     这一行**永远画** —— 库还是空的也照样给「不新建素材 / 不导入素材」两项：
+     「这台机器还没攒素材」不该让这一行整个消失。
      Skill 声明的组**排在前面**（不排除其它组）。 */
   const scopes = SplitAssets.scopes(refRule.assetGroups);
   /* 文件 → 随附素材条目（{label, src, kind}）：图片就地压缩定型，音视频原样转 dataURL
@@ -369,8 +370,13 @@ async function aiStoryboard() {
         if (cur.length) api.set('media', cur);
       } },
   ];
-  if (scopes.length) fields.push({ key: 'assetSrc', type: 'select', label: '素材范围',
-    value: SplitAssets.last(), options: scopes });
+  const scopeVal = SplitAssets.last();
+  fields.push({ key: 'assetSrc', type: 'select', label: '素材范围', value: scopeVal, options: scopes });
+  /* 「不新建素材」勾选框：**默认不勾**（不勾 = 允许新建 = 旧行为）——
+     「默认不新建」由档位 'no-new' 承担，这颗勾选框是选了别的档位之后的额外一道。
+     档位就是 'no-new' 时整行藏起来（那一档本来就不建新档，不必再问一次）。 */
+  fields.push({ key: 'assetNoNew', type: 'checkbox', label: '不新建素材', hint: '不往素材库建新档',
+    value: SplitAssets.lastNoNew() === '1', hidden: scopeVal === SplitAssets.NO_NEW });
   fields.push({ key: 'note', type: 'text', label: '备注（可选）',
     placeholder: '风格、节奏等要求', hint: '不写入提示词' });
   const v = await PromptForm.open({
@@ -378,12 +384,23 @@ async function aiStoryboard() {
     title: '拆分镜',
     okLabel: '开始',
     fields,
+    /* 换档位时把「不新建素材」那一行藏 / 露（'no-new' 档本身就不建新档，不必再问一次）。 */
+    onChange: (key, api) => {
+      if (key !== 'assetSrc') return;
+      const cur = String((api.values().assetSrc) || '');
+      api.set('assetNoNew', { hidden: cur === SplitAssets.NO_NEW });
+    },
     validate: o => splitScriptGate(o.script),
   });
   if (!v || projOf() !== project) return;
   if (v.assetSrc) SplitAssets.remember(v.assetSrc);
+  /* 勾选框那一行藏着时不递值（forms.js 的规矩）—— 那时档位是 'no-new'，本来就不建新档。 */
+  if (v.assetNoNew !== undefined) SplitAssets.rememberNoNew(v.assetNoNew);
   /* 「素材范围优先」跟着这一趟走（Skill 声明了哪些组排在前面）。 */
   v.refRule = refRule;
+  /* 这一趟建不建新素材：入表单那一刻定下来，一趟之内不改口
+     （审查弹窗里的「重新规划」「按这句再改」沿用同一份）。 */
+  v.noNew = SplitAssets.noNewOf(v.assetSrc, v.assetNoNew);
   await aiBoardRun(v);
 }
 /* 第 4 段喂给 AI 的那份清单：`items` 是**扁平**的镜头数组（场名在每一项上），
@@ -432,8 +449,11 @@ async function aiBoardRun(v) {
   /* 反问那一轮的回答（'' = 没问出来 / 用户跳过；非空 = 逐题答的正文）。一趟只问一次：
      生成轮与「重新规划」都按这一份跑 —— 答案在生成轮是硬约束，重新问一遍等于替用户改主意。 */
   let answers = null;
-  /* 新素材（要建档的那些角色/场景/物品）也只问一次：同样在「重新规划」时复用。 */
-  let newAssets = null;
+  /* 新素材（要建档的那些角色/场景/物品）也只问一次：同样在「重新规划」时复用。
+     这一趟不建新档时（'no-new' 档或勾了「不新建素材」）：**不问** AI「哪些要新建」——
+     省一次文字 AI 调用，审查弹窗也不画「待建素材」那一块。 */
+  const noNew = !!v.noNew;
+  let newAssets = noNew ? { raw: [], plan: [], skipped: [] } : null;
   /* ask() 最近一次拆出的镜头清单：审查弹窗里「重新规划（新素材）」只重问第 4 段。 */
   let lastOut = null;
   /* 用户在审查弹窗里**最终认下的**那几条（可逐条改 / 可删）—— 落盘按这一份建档。 */
@@ -584,8 +604,9 @@ ${fillSkillVars(splitSysOf(), varsOf())}
     pics: mediaPrep.pics,
     retry: ask,
     mode: 'board', durEditable: durWritable(), estimate: boardEstimate,
-    /* 「待建素材」那块（可逐条改 / 可删）：确认后建档到项目组同名素材组 + 出图 + 绑音色描述。 */
-    assetEditable: true,
+    /* 「待建素材」那块（可逐条改 / 可删）：确认后建档到项目组同名素材组 + 出图 + 绑音色描述。
+       这一趟不建新档时整块不画（没有要建的东西）。 */
+    assetEditable: !noNew,
     assets: (newAssets && newAssets.plan) || [],
     onAssets: (list) => { chosenAssets = list || []; },
     /* 「按这句再改」（审查弹窗里那一行）：弹窗把**此刻这份**（含用户手改）递回来当底稿，
@@ -611,9 +632,11 @@ ${fillSkillVars(TextAI.prompt('split_follow'), varsOf(boardListOfItems(current),
       });
       const next = splitInfo.items;
       lastOut = next;
-      newAssets = null;
-      if (typeof ctl.note === 'function') ctl.note('正在看这份方案里有哪些要新建的素材…');
-      await stageAssetsOf(next);
+      newAssets = noNew ? { raw: [], plan: [], skipped: [] } : null;
+      if (!noNew) {
+        if (typeof ctl.note === 'function') ctl.note('正在看这份方案里有哪些要新建的素材…');
+        await stageAssetsOf(next);
+      }
       if (!splitAlive(run)) throw new Error('项目已切换或拆分已取消');
       /* 这一轮 AI 又把图点给接续镜时，弹窗底行照实说一句（清单里那些图已经摘掉）。 */
       const chainDropN = draftPicChain.length + ((splitInfo && splitInfo.picDropped) || []).length;
@@ -625,7 +648,9 @@ ${fillSkillVars(TextAI.prompt('split_follow'), varsOf(boardListOfItems(current),
     followPlaceholder: '调整要求',
     retryAssets: async () => {
       /* 「重新规划」只重问**第 4 段**（新素材判定，stageAssetsOf）：
-         以前整体重跑 ask()，把拆分镜那次文字 AI 也再花一遍钱。 */
+         以前整体重跑 ask()，把拆分镜那次文字 AI 也再花一遍钱。
+         这一趟不建新档时没有这一段（弹窗那块也不画，压根不会调到这里）。 */
+      if (noNew) return [];
       newAssets = null;
       await stageAssetsOf(lastOut || items);
       return (newAssets && newAssets.plan) || [];

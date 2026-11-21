@@ -3,6 +3,10 @@
 import { parseJsonLoose, ctxClip } from './util.js';
 import { shotPromptOf, promptTextsOf } from './takes.js';
 
+/* 「不新建素材」那一档的取值：这一趟既不导入已有素材、也不往素材库建新档。
+   导出给页面与判据共用（判据不认字符串字面量）。 */
+export const NO_NEW = 'no-new';
+
 export function createSplitAssets(ctx) {
   const { BOARD_CTX_SHORT, BOARD_CTX_PROMPT, PICK_SOFT_MAX, RULE_WITHOUT, RULE_WITH, AT_TAIL, libIdx, libPicChoices, addLibPicToShot, bindShotPics, nameKey, TextAI } = ctx;
   /* 占位符 `@待建:名字` 的前缀（与 board-assets.js 的 PREFIX 同一个）——
@@ -29,16 +33,18 @@ export function createSplitAssets(ctx) {
   }
 
 const SplitAssets = {
+  NO_NEW,
   /* 库里所有**有名**条目 —— `@名字` 认的是名字，没名字的条目喂过去 AI 也指不回来。 */
   named() {
     const D = window.Chars;
     return ((D && D.Lib && D.Lib.list()) || []).filter(x => x && String(x.name || '').trim());
   },
-  /* 一个范围值对应哪些条目：'none' / 'all' / 'g:<组名>'（'g:__none' = 未分组）。 */
+  /* 一个范围值对应哪些条目：'no-new' / 'none' / 'all' / 'g:<组名>'（'g:__none' = 未分组）。
+     'no-new' 与 'none' 同样不喂条目 —— 两档的差别在「建不建新档」，不在「导不导入」。 */
   resolve(v) {
     const D = window.Chars;
     const none = { kind: 'none', name: '', entries: [] };
-    if (!D || !D.Lib || !v || v === 'none') return none;
+    if (!D || !D.Lib || !v || v === 'none' || v === NO_NEW) return none;
     if (v === 'all') return { kind: 'all', name: '', entries: SplitAssets.named() };
     if (String(v).indexOf('g:') !== 0) return none;        // 认不出的取值（分组被删了）当不导入
     const g = String(v).slice(2);
@@ -46,16 +52,19 @@ const SplitAssets = {
     return { kind: 'group', name: g === '__none' ? '未分组' : g,
       entries: SplitAssets.named().filter(x => D.Lib.groupMatch(x, g)) };
   },
-  /* 表单里那一排选项（条数这一刻现数）。库为空返回空表 —— 调用方整块不画这一行，
-     「这一排存在但只有『不导入』一项可点」与「这台机器还没攒素材」是两件事。
+  /* 表单里那一排选项（条数这一刻现数）。
+     **头两档永远在**：'no-new'（这一版的默认落点：这一趟完全不碰素材库）与
+     'none'（不导入已有，但 AI 自己起名 → 允许建新档 = 旧行为）。
+     库为空也照样给这两档 —— 「这台机器还没攒素材」不该让这一行整个消失。
      `prefer` 是 Skill 声明的「本项目引用哪些素材组」—— **排前面**（不排除其它组）：
      用户写的那几组是他这个项目真正要用的，理应一眼看见。 */
   scopes(prefer) {
     const D = window.Chars;
     const cnt = v => SplitAssets.resolve(v).entries.length;
-    if (!D || !D.Lib || !cnt('all')) return [];
-    const out = [{ v: 'none', t: '不导入素材（AI 自己起名）' },
-      { v: 'all', t: '整个素材库（' + cnt('all') + ' 条）' }];
+    const out = [{ v: NO_NEW, t: '不新建素材（不碰素材库）' },
+      { v: 'none', t: '不导入素材（AI 自己起名）' }];
+    if (!D || !D.Lib || !cnt('all')) return out;
+    out.push({ v: 'all', t: '整个素材库（' + cnt('all') + ' 条）' });
     const n = cnt('g:__none');
     if (n) out.push({ v: 'g:__none', t: '未分组（' + n + ' 条）' });
     const gs = (D.Lib.groups() || []);
@@ -70,17 +79,44 @@ const SplitAssets = {
     return out.concat(first, rest);
   },
   scopeText(v) {
+    if (String(v || '') === NO_NEW) return '不新建素材';
     const s = SplitAssets.resolve(v);
     if (s.kind === 'group') return '分组「' + s.name + '」 ' + s.entries.length + ' 条';
     if (s.kind === 'all') return '整个素材库 ' + s.entries.length + ' 条';
     return '不导入素材';
   },
+  /* 上一趟选的范围（只存本机、不进项目文件）：分组下一次可能就被删掉，
+     所以读回来先验一遍它还在不在名单里，认不出落回默认档 'no-new'。
+     **旧默认迁一次**：旧版把「不导入但 AI 自己起名」自动存成 'none'（多数人从没主动挑过它），
+     这一版起默认是 'no-new' —— 第一次读到这一栏时把旧值迁过去（旗标记一次），
+     之后用户自己挑的档位照旧生效（哪怕他挑的就是 'none'）。 */
   last() {
     let v = '';
     try { v = localStorage.getItem('dir_asset_scope') || ''; } catch (e) { v = ''; }
-    return SplitAssets.scopes().some(o => o.v === v) ? v : 'none';
+    if (!SplitAssets.migrated()) {
+      SplitAssets.markMigrated();
+      if (v === 'none') { v = NO_NEW; SplitAssets.remember(v); }
+    }
+    return SplitAssets.scopes().some(o => o.v === v) ? v : NO_NEW;
   },
-  remember(v) { try { localStorage.setItem('dir_asset_scope', String(v || 'none')); } catch (e) {} },
+  remember(v) { try { localStorage.setItem('dir_asset_scope', String(v || NO_NEW)); } catch (e) { /* 隐私模式存不进去：这一趟照样按当次选的走 */ } },
+  /* 旧默认迁移旗标：写过一次就不再迁。 */
+  migrated() { try { return localStorage.getItem('dir_asset_scope_migr') === '1'; } catch (e) { return false; } },
+  markMigrated() { try { localStorage.setItem('dir_asset_scope_migr', '1'); } catch (e) { /* 旗标存不进去：下次再迁一次，不影响这一趟 */ } },
+  /* 「不新建素材」勾选框：'1' = 勾上（这一趟不建新档），'0' = 不勾（= 允许新建 = 旧行为）。
+     缺省是**不勾** —— 「默认不新建」由档位 'no-new' 承担，勾选框是给别的档位用的额外一道。 */
+  lastNoNew() {
+    let v = '';
+    try { v = localStorage.getItem('dir_asset_no_new') || ''; } catch (e) { v = ''; }
+    return v === '1' ? '1' : '0';
+  },
+  rememberNoNew(v) { try { localStorage.setItem('dir_asset_no_new', v === '1' ? '1' : '0'); } catch (e) { /* 存不进去：下一趟按默认重来 */ } },
+  /* 这一趟建不建新素材：档位 'no-new' 一律不建；别的档位看勾选框（没给值按 lastNoNew）。 */
+  noNewOf(scopeVal, flagVal) {
+    if (String(scopeVal || '') === NO_NEW) return true;
+    const f = (flagVal === undefined || flagVal === null) ? SplitAssets.lastNoNew() : String(flagVal);
+    return f === '1';
+  },
   /* 第 1 段：每条一行，只需要让 AI 认得出「是谁」。没有预览图的那几条照实标出来 ——
      它们挂得上名字、挂不上图，与其让 `bind` 报一句「还没有预览图」不如先让 AI 少选。 */
   catalog(entries) {
@@ -139,7 +175,7 @@ const SplitAssets = {
      assetGroups 决定下拉怎么排、refStyle 决定喂给 AI 的引用写法那句话。 */
   async stage(reg, text, scopeVal, ref) {
     const r = ref || {};
-    const v = SplitAssets.scopes(r.assetGroups).some(o => o.v === scopeVal) ? scopeVal : 'none';
+    const v = SplitAssets.scopes(r.assetGroups).some(o => o.v === scopeVal) ? scopeVal : NO_NEW;
     const out = { scopeVal: v, picked: [], full: '', unknown: 0, sub: '', rule: RULE_WITHOUT, warn: '' };
     const cat = SplitAssets.resolve(v);
     /* 「不导入」是默认档，也是这一趟真的什么都没做：那一条什么都不报 ——
