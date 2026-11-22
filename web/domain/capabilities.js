@@ -676,8 +676,21 @@ window.Capabilities = {  /* 把上游 models 结构归一化成前端用的 opti
     const cb = this.comboOf(model, id);
     if (!cb) return base;
     const o = Object.assign({}, base);
-    ['tiers', 'resolutions', 'aspect_ratios', 'upscale', 'durations'].forEach(k => {
-      if (cb[k] !== undefined && cb[k] !== null) o[k] = cb[k];
+    /* 模式覆盖键**不写死清单**：`cb` 上除了「这一档自己是什么」的那几项（id / mode / intent /
+       roles / states / defaults / label）之外，凡是**这个型号本来就声明过的键**、或是标准参数档
+       （`AdvParams.SPEC` 的 opt）、或写在声明 `fields` 里的键，都照抄过来。
+       以前只抄 tiers / resolutions / aspect_ratios / upscale / durations 五个 ——
+       平台将来在某一档只给部分声明项、或多给一格配置时，页面要跟着改代码；
+       判据改成「声明里有就跟随」，声明里没有的一律不凭空长出来。 */
+    const STRUCT = { id: 1, mode: 1, intent: 1, roles: 1, states: 1, defaults: 1, label: 1 };
+    const known = k => Object.prototype.hasOwnProperty.call(base, k)
+      || (base.fields && typeof base.fields === 'object' && Object.prototype.hasOwnProperty.call(base.fields, k))
+      || !!(window.AdvParams && window.AdvParams.SPEC
+        && Object.values(window.AdvParams.SPEC).some(s => s.opt === k));
+    Object.keys(cb).forEach(k => {
+      if (STRUCT[k] || !known(k)) return;
+      if (cb[k] === undefined || cb[k] === null) return;
+      o[k] = cb[k];
     });
     if (cb.defaults) o.defaults = Object.assign({}, base.defaults || {}, cb.defaults);
     return o;

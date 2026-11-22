@@ -7,6 +7,7 @@
    弹层、拖拽示意与键盘监听不会挂到别的常驻页面上。 */
 import { parseJsonLoose, reEscape } from '../util.js';
 import { splitLongShots } from '../chain.js';
+import * as ShotCfg from '../shot-cfg.js';
 import { isUntouchedShot, isDefaultSceneName, isDefaultProjName } from '../board.js';
 import { splitScriptGate } from '../split-form.js';
 import { defaultTakeOf } from '../takes.js';
@@ -29,6 +30,8 @@ export function createApply(E, document, window) {
     clampNote,
     chainModelList,
     ensureChainModel,
+    shotModels,
+    newShot,
     snapBoard,
     boardListText,
     boardFullItemsOf,
@@ -47,6 +50,18 @@ export function createApply(E, document, window) {
    它只进这一次请求的正文，不落到任何镜头的提示词上。 */
 function userNoteLine(v) {
   return v.note ? '\n\n用户备注：' + v.note : '';
+}
+/* 这一次可选的视频型号与它们**声明里的全部配置**：目录与文本都归 `shot-cfg.js`。
+   5 秒 TTL 记忆与 chainModelList 同一立场 —— 一趟拆分要问三次（反问 / 生成 / 再改），
+   而能力清单逐家到货（wb:cap-ready）时必须立刻重算，否则新到货那一家写不进方案。
+   这一段文本同时是助手 `shot_models` 的正文（桥那边取同一个函数），不另拼一份。 */
+let textMemo = { cat: null, text: '' };
+window.addEventListener('wb:cap-ready', () => { ShotCfg.bustCatalog(); textMemo = { cat: null, text: '' }; });
+function shotCatalog() { return ShotCfg.catalogCached(shotModels(null)); }
+function modelsTextOf() {
+  const cat = shotCatalog();
+  if (textMemo.cat !== cat) textMemo = { cat: cat, text: ShotCfg.modelsText(cat) };
+  return textMemo.text;
 }
 /* 随附素材（图片 / 视频 / 音频）→ 喂给文字 AI 的多模态输入。
    能力闸按**逐件**放行（prepareMedia 逐条记原因进 note）：型号不识图 / 不收视频音频、
@@ -422,11 +437,168 @@ function boardListOfItems(items) {
         name: t.name || '', prompt: String(t.text || '').trim(),
         dur: Number(t.dur) > 0 ? Number(t.dur) : 0,
         chain: t.chain === 'tail' ? 'tail' : '',
+        /* 型号与配置也带回去（与 snapBoard 的 `cfgText` 同一份拼法）：AI 改这一镜时
+           要看得见它现在是什么型号、哪些配置，才不会把「换成横屏」当成改提示词。 */
+        cfgText: (() => {
+          const c = t.cfg || t.base;
+          return c ? ShotCfg.summaryOf(c, shotCatalog(), { withDur: false }) : '';
+        })(),
         /* 挂图跟着行走（「按这句再改」的快照把图号原样带回来）：AI 要看得见「这一镜挂了哪几张」
            才能在改这一镜时说清图是留是换（图N 对照消息末尾的【随附素材】清单）。 */
         pics: Array.isArray(t.pics) ? t.pics : [] })) });
   });
   return boardListText(scenes);
+}
+
+/* 把 AI 回的每一行「型号 + params」按**声明**归一（判据只在 `shot-cfg.js`，这里不认第二个型号表）。
+   · 现有镜头（带 shotId）：底稿取这一镜的默认候选 —— AI 没点名配置时 `cfg = null`，落盘一个字都不动；
+   · 新镜头：底稿取一条新镜头的默认候选（只为估价与展示，不落盘）；
+   · `it.base` 挂在行上：`cfg` 为空时估价仍按「这一镜现在是什么」算，不拿 0 充数。
+   非 strict：认不出 / 越界 / 不认识的键都会**回落并记一条**（`cfgNotes`），不拦这一趟拆分；
+   这些说明进审查弹窗的报数，让用户知道哪几处被程序收正了。 */
+function normalizeItems(items, scenes, cat) {
+  const shotById = id => {
+    for (const sc of scenes || []) {
+      const hit = ((sc && sc.shots) || []).find(x => x && x.id === id);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  let fresh = null;
+  return (items || []).map(it => {
+    if (!it) return it;
+    const sh = it.upd && it.shotId ? shotById(it.shotId) : null;
+    if (!sh) { fresh = fresh || newShot(); }
+    const base = defaultTakeOf(sh || fresh);
+    let r = { cfg: null, notes: [] };
+    try {
+      r = ShotCfg.normalize({ model: it.model, duration: it.dur, params: it.params, chain: it.chain }, {
+        catalog: cat, base: base, chain: it.chain === 'tail', canDur: durWritable(),
+      });
+    } catch (e) {
+      /* 非 strict 不该抛；真抛了也不能让整趟拆分白跑 —— 这一行按「不动配置」处理并说一句。 */
+      r = { cfg: null, notes: ['配置没认出来（' + errText(e) + '），这一镜按原样'] };
+    }
+    it.cfg = r.cfg;
+    it.base = base ? ShotCfg.cfgOfTake(base, cat) : null;
+    if (r.notes.length) it.cfgNotes = r.notes;
+    /* 时长以归一后的为准（型号上限夹过）：长镜头拆分与落盘都读这一个数。 */
+    if (r.cfg && r.cfg.dur != null) it.dur = r.cfg.dur;
+    return it;
+  });
+}
+
+/* 审查弹窗「型号与配置」那一条的适配器：公共弹窗（forms.js）不认识型号目录，也不认识任何
+   配置键 —— 它只按 `fields()` 画控件、把改动交回来；认型号、按声明回落、写回 cfg 全在这里。
+   `catalog` 也递过去：型号下拉按平台分组就靠它（弹窗不自己请求目录）。
+   六个方法的分工与 plan 一致：fields / advDecls / setModel / setParam / readAdv，另加
+   `start`（第一次改时把底稿落实成可写的 cfg）与 `toggleTopBool`（磁贴翻状态要问声明默认值）。 */
+function cfgAdapter(cat) {
+  const curOf = row => (row && (row.cfg || row.base)) || null;
+  const baseCfgOf = row => {
+    const c = curOf(row);
+    if (!c) return null;
+    const out = JSON.parse(JSON.stringify(c));
+    if (!out.adv || typeof out.adv !== 'object') out.adv = { bools: {}, topBools: {}, shape: {} };
+    if (!out.opts || typeof out.opts !== 'object') out.opts = {};
+    if (out.modelChosen === undefined) out.modelChosen = !!(out.model && out.model !== 'auto');
+    return out;
+  };
+  const rowFields = row => {
+    const c = curOf(row);
+    if (!c) return [];
+    return ShotCfg.fieldsOf(c, cat, { combo: c.combo });
+  };
+  const advOf = row => {
+    const c = curOf(row);
+    return c ? ShotCfg.advCtxOf(c, cat) : null;
+  };
+  return {
+    catalog: cat,
+    start: baseCfgOf,
+    fields: rowFields,
+    advDecls(row) {
+      const c = curOf(row);
+      return c ? ShotCfg.advDeclsOf(c, cat) : { bools: [], topBools: [], shape: [], count: 0 };
+    },
+    /* 高级那三排的标记只有一份（`AdvExtras.html.*`，与工作台 / 右栏同一份画法）：
+       这里只按当前配置问一次「这一行给什么」，不另写一套 innerHTML。 */
+    advHTML(row) {
+      const a = advOf(row);
+      const X = window.AdvExtras;
+      if (!a || !X) return '';
+      const st = a.st || {};
+      const b = X.html.bools(a.model, { av: st.bools || {} });
+      const t = X.html.topBools(a.prov, a.model, a.ctx, st.topBools || {});
+      const s = X.html.shapeFields(a.prov, a.caps, a.ctx, st.shape || {});
+      return b.html + t.html + s.html;
+    },
+    /* 换型号：把这一行现在这份配置**喂回 normalize**，按新声明重新认领（旧键自然清掉、
+       越界的值按新声明回落并记一条）。不在这里手写「换型号要清哪些键」。
+       空选项（（不指定，按程序默认））= 交回程序默认：型号清空、参数按程序默认。 */
+    setModel(row, key) {
+      if (!row) return;
+      const c = row.cfg || baseCfgOf(row);
+      if (!c) return;
+      if (!key) { row.cfg = null; return; }
+      const r = ShotCfg.normalize({
+        model: key, duration: c.dur != null ? c.dur : row.dur, params: ShotCfg.paramsOfCfg(c),
+      }, { catalog: cat, base: row.base || null, chain: row.chain === 'tail', canDur: durWritable() });
+      if (!r.cfg) return;
+      r.cfg.base = row.base || null;
+      row.cfg = r.cfg;
+      if (r.cfg.dur != null) row.dur = r.cfg.dur;
+      row.cfgNotes = r.notes;
+    },
+    /* 改任意一项：标准字段写回它自己的落点（`field` 由 fieldsOf 给出），
+       通用配置写 `opts`。数值格空着 / 半截数字时不改原值（等 change 再落）。 */
+    setParam(row, key, value) {
+      const c = row.cfg;
+      if (!c) return;
+      const f = rowFields(row).find(x => x.key === key);
+      if (!f) return;
+      let v = value;
+      if (f.kind === 'int' || f.kind === 'number') {
+        let n = Number(value);
+        if (!Number.isFinite(n)) return;
+        if (f.kind === 'int') n = Math.round(n);
+        if (Number.isFinite(Number(f.min))) n = Math.max(Number(f.min), n);
+        if (Number.isFinite(Number(f.max))) n = Math.min(Number(f.max), n);
+        v = n;
+      }
+      if (f.standard) c[f.field] = v;
+      else c.opts[key] = v;
+    },
+    /* 读回高级区：三排一次读完（`AdvExtras.read` 是唯一读法，含越界校验 `bad`）。 */
+    readAdv(row, root) {
+      const a = advOf(row);
+      const X = window.AdvExtras;
+      if (!a || !X) return null;
+      if (!row.cfg) row.cfg = baseCfgOf(row);
+      if (!row.cfg) return null;
+      if (!row.cfg.adv || typeof row.cfg.adv !== 'object') {
+        row.cfg.adv = { bools: {}, topBools: {}, shape: {} };
+      }
+      const adv = row.cfg.adv;
+      const ex = X.read({
+        root: root, prov: a.prov, ctx: a.ctx, caps: a.caps,
+        topBoolState: adv.topBools || {}, shapeState: adv.shape || {},
+        bools: X.boolsFromDom(root, adv.bools),
+      });
+      return { bools: adv.bools || {}, topBools: ex.topBools || {}, shape: ex.shapeFields || {}, bad: ex.bad || [] };
+    },
+    /* 顶层开关的磁贴：现在开着没有 = 这一镜记的值，没记过就是声明的默认值（判据在公共层）。 */
+    toggleTopBool(row, key) {
+      const a = row && row.cfg ? ShotCfg.advCtxOf(row.cfg, cat) : null;
+      const X = window.AdvExtras;
+      if (!a || !X) return;
+      const c = row.cfg;
+      if (!c.adv || typeof c.adv !== 'object') c.adv = { bools: {}, topBools: {}, shape: {} };
+      const decl = (X.topBoolDecls(a.prov) || []).find(x => x[0] === key);
+      const s = X.topBoolStateOf(decl && decl[1], a.ctx);
+      c.adv.topBools[key] = c.adv.topBools[key] === undefined ? !s.def : !c.adv.topBools[key];
+    },
+  };
 }
 
 /* 统一链：素材挑选 → 反问 → 一次 AI 调用（split 契约）→ 审查 → 落盘。 */
@@ -489,6 +661,7 @@ async function aiBoardRun(v) {
     assets: BoardVars.assetsOf(staged ? staged.picked : [], x => (window.Chars && Chars.descOf) ? Chars.descOf(x) : ''),
     board: boardText2 == null ? boardText : boardText2,
     dur: boardDurNote(),
+    models: modelsTextOf(),
   });
   /* 第 4 段：问「这份方案里有哪些主体要新建素材」。ask() 首趟与
      「重新规划（新素材）」那颗共用 —— 后者只调它，不重跑拆分那一段。 */
@@ -546,10 +719,14 @@ ${fillSkillVars(splitSysOf(), varsOf())}
     draftPicUnknown = parsed.unknownRefs;
     draftPicChain = parsed.picChain;
     lastParsed = parsed;
-    /* 长镜头在**打开审查弹窗之前**按接续型号拆成几段：整段没有任何型号吃得下时才拆，
+    /* 先把每一行的「型号 + params」按声明归一（唯一判据在 shot-cfg.js），
+       再交给长镜头拆分 —— 拆段要读**这一行选中型号**的时长上限，读的就是归一后的 cfg。
+       长镜头在**打开审查弹窗之前**按接续型号拆成几段：整段没有任何型号吃得下时才拆，
        总秒数守恒、第 2 段起标 `chain:'tail'`，拆完的每一段都进同一个弹窗。
        带 ref 的现有镜头**原样放行**（keep）：它们的时长落盘时已按各自型号夹过，
        再拆等于把已经生成过内容的镜头换成空壳。 */
+    const cat = shotCatalog();
+    parsed.items = normalizeItems(parsed.items, projOf().scenes, cat);
     splitInfo = splitLongShots(parsed.items, {
       models: chainModelList(), canDur: durWritable(), maxName: 12, keep: it => !!it.upd,
     });
@@ -583,13 +760,21 @@ ${fillSkillVars(splitSysOf(), varsOf())}
       : '<span class="err">' + e.message + '</span>');
     return;
   }
-  const boardReviewSummary = rows => [
-    '改 ' + rows.filter(it => it.upd).length + ' 镜 · 新增 ' + rows.filter(it => !it.upd).length + ' 镜',
-    lastParsed.unknownRefs ? lastParsed.unknownRefs + ' 个 ref 对不上，按新镜头写入' : '',
-    splitInfo && splitInfo.split ? '长镜头拆分 ' + splitInfo.split + ' 镜' : '',
-    mediaInfoOf(mediaPrep, draftPicUnknown, unusedPicsOf(mediaPrep.pics, rows.map(it => it.pics)),
-      draftPicChain.length + ((splitInfo && splitInfo.picDropped) || []).length),
-    staged.sub].filter(Boolean).join(' · ');
+  const boardReviewSummary = rows => {
+    const cfgN = rows.filter(it => it.cfg && it.cfg.modelChosen).length;
+    const fixN = rows.filter(it => it.cfgNotes && it.cfgNotes.length).length;
+    return [
+      '改 ' + rows.filter(it => it.upd).length + ' 镜 · 新增 ' + rows.filter(it => !it.upd).length + ' 镜',
+      lastParsed.unknownRefs ? lastParsed.unknownRefs + ' 个 ref 对不上，按新镜头写入' : '',
+      splitInfo && splitInfo.split ? '长镜头拆分 ' + splitInfo.split + ' 镜' : '',
+      /* 「谁指定了型号」与「哪几镜的配置被程序按声明收正过」各报一句：
+         前者是用户要看的决定，后者是「AI 写的值与声明对不上」的实数。 */
+      cfgN ? cfgN + ' 镜指定了型号' : '',
+      fixN ? fixN + ' 镜的配置按声明收正' : '',
+      mediaInfoOf(mediaPrep, draftPicUnknown, unusedPicsOf(mediaPrep.pics, rows.map(it => it.pics)),
+        draftPicChain.length + ((splitInfo && splitInfo.picDropped) || []).length),
+      staged.sub].filter(Boolean).join(' · ');
+  };
   /* 审阅就地接手这张弹窗（shell）：不关不重开，屏幕中间只换一层内容。 */
   splitDlgReview = true;
   const reviewed = await PromptReview.openList({
@@ -604,6 +789,8 @@ ${fillSkillVars(splitSysOf(), varsOf())}
     pics: mediaPrep.pics,
     retry: ask,
     mode: 'board', durEditable: durWritable(), estimate: boardEstimate,
+    /* 型号与配置那一行（只有导演台会递这一份适配器）：公共弹窗按它画控件、把改动交回来。 */
+    cfg: cfgAdapter(shotCatalog()),
     /* 「待建素材」那块（可逐条改 / 可删）：确认后建档到项目组同名素材组 + 出图 + 绑音色描述。
        这一趟不建新档时整块不画（没有要建的东西）。 */
     assetEditable: !noNew,
@@ -627,6 +814,8 @@ ${fillSkillVars(TextAI.prompt('split_follow'), varsOf(boardListOfItems(current),
       draftPicUnknown = parsed2.unknownRefs;
       draftPicChain = parsed2.picChain;
       lastParsed = parsed2;
+      /* 「按这句再改」回来的完整方案走**同一条**归一（不另写一份认领）。 */
+      parsed2.items = normalizeItems(parsed2.items, run.project.scenes, shotCatalog());
       splitInfo = splitLongShots(parsed2.items, {
         models: chainModelList(), canDur: durWritable(), maxName: 12, keep: it => !!it.upd,
       });

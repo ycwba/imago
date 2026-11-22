@@ -1256,6 +1256,29 @@ dialog.ui-dlg:has(.pl-scope) .pr-foot { justify-content: flex-end; }
 #prDlg .pr-row.brow .bline .pb-who { flex: 0 0 104px; min-width: 0; height: var(--sz-ctl-sm); font-size: var(--fs-12); }
 #prDlg .pr-row.brow .bline .pb-line { flex: 1 1 auto; min-width: 0; height: var(--sz-ctl-sm); min-height: var(--sz-ctl-sm); padding: var(--sp-4) var(--sp-8);
   font-size: var(--fs-12); line-height: var(--lh-1-5); resize: vertical; }
+/* 型号与配置条（只有导演台的拆分镜审阅会画）：一行压缩控件，项多就换行、不折叠 ——
+   用户要一眼看全这一镜按什么规格出。控件比正文小一档（--sz-ctl-sm / --fs-12），
+   与右栏高级设置同一副观感；高级区用 --panel 浅底、--radius-6 包一层。 */
+#prDlg .pr-row.brow .bcfg { display: flex; flex-direction: column; gap: var(--sp-4); }
+#prDlg .pr-row.brow .bcfg-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+#prDlg .pr-row.brow .bcfg-i { display: inline-flex; align-items: center; gap: var(--sp-4); min-width: 0; }
+#prDlg .pr-row.brow .bcfg-i > i { font-style: normal; font-size: var(--fs-11); color: var(--sub); white-space: nowrap; }
+#prDlg .pr-row.brow .bcfg-m > select { max-width: 220px; }
+#prDlg .pr-row.brow .bcfg-sel,
+#prDlg .pr-row.brow .bcfg-in { height: var(--sz-ctl-sm); font-size: var(--fs-12); padding: 0 var(--sp-8);
+  border-radius: var(--radius-6); background: var(--input); border: var(--hair) solid var(--line);
+  color: var(--txt); font-family: inherit; max-width: 160px; }
+#prDlg .pr-row.brow .bcfg-in { width: 88px; }
+#prDlg .pr-row.brow .bcfg-sel:focus,
+#prDlg .pr-row.brow .bcfg-in:focus { border-color: var(--acc); }
+#prDlg .pr-row.brow .bcfg-adv { height: var(--sz-chip); padding: 0 var(--sp-8); border-radius: var(--radius-999);
+  font-size: var(--fs-11); color: var(--sub); background: transparent;
+  border: var(--hair) solid var(--line); cursor: pointer; }
+#prDlg .pr-row.brow .bcfg-adv.on { color: var(--acc); background: var(--acc-tint-10); border-color: var(--acc-line-32); }
+#prDlg .pr-row.brow .bcfg-advbox { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-8);
+  padding: var(--sp-8); background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-6); }
+#prDlg .pr-row.brow .bcfg-advbox:empty { display: none; }
+
 /* 行上挂图缩略（AI 分配的随附图）：整行摊在正文格内部顶上，小格横排、多了才换行 ——
    行上左右各列（序号 / 名字 / 时长）的位置因此不随张数挪动。× 角标浮在图上：
    实底强调色 + 反白字（压在任意画面上都要读得出，与大卡实心档同一副画法）。

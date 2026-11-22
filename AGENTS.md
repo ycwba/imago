@@ -359,6 +359,7 @@ frame-ancestors 'none'; worker-src 'self' blob:
 | 导演台台词 / 导出格式 | `film.js` 的 `speakerOf` / `lineTimeOf` / `lineRowHTML`；`export-formats.js` |
 | 字幕 / 剧本 / 候选语义 | `srt.js` / `script.js` / `takes.js` |
 | 拆分镜文案闸门 / 接续调度 | `split-form.js` / `chain.js` |
+| 拆分镜型号与配置（目录 / 归一 / 写入口 / 报价键） | `shot-cfg.js`（选项与校验仍只走 `Capabilities` / `AdvParams` / `AdvExtras`） |
 | 场景镜头命名 / 项目组 / 拆分素材 | `naming.js` / `groups.js` / `board-assets.js` |
 | 一镜素材编号 | `ref-plan.js` 的 `shotRefPlanOf` / `tokenizeRefPrompt` / `applyProviderRefSyntax` |
 | 请求预览 / 原始请求 | `Api.buildBody` / `Api.preview`；`RawRequest` |
@@ -428,10 +429,21 @@ frame-ancestors 'none'; worker-src 'self' blob:
 - 不建新档时：不问 AI「哪些要新建」（`board_assets` 那一次文字 AI 调用跳过）、审查弹窗不画「待建素材」块、不建档、不写 `@待建:` 占位符。
 - 范围与勾选框只存本机（`dir_asset_scope` / `dir_asset_no_new`）；旧默认 'none' 首读迁一次（`dir_asset_scope_migr` 记一次），之后用户自选的档位照旧。
 
+### 拆分镜的型号与配置
+- **只认声明，不写死配置名**：型号有哪些配置、各能取什么值、默认是什么，全问 `Capabilities` / `AdvParams` / `AdvExtras`。
+- 唯一编排层 `web/director/shot-cfg.js`：`catalogOf` / `modelsText` / `fieldsOf` / `normalize` / `applyToTake` / `quoteArgsOf` / `quoteKeyOf` / `advDeclsOf`。
+- 声明里任何「数组型、非结构键、元素是标量」的键自动成为配置项（`AdvParams.dynamicOf`）；平台新增一格配置，`{models}` 文本、审查弹窗、助手目录、提交体与报价体一起出现，不改代码。
+- 型号与配置的持有者是**候选**；拆分镜只写 `defaultTakeOf(sh)`，`cfg = null` 表示「不动这一镜」。
+- 标准字段的落点只由 `AdvParams.SPEC` 决定；通用配置存 `take.opts`，提交并入 `params`（`Api.createBody` 泛型通道），报价走同一条 `params`（`AssetLib.estimateCost` 泛型通道）。
+- 时长只认顶层 `duration`；条数由用户控制，`params.count` 不接受。
+- 审查弹窗的配置条通过 `o.cfg` 适配器注入：`forms.js` 不认识型号目录与任何配置键。
+
 ### 助手写入桥
 - 唯一写入桥 `WBBridge.director`（`engine/bridge.js`）：`check` 纯读 + 记身份，`run` 按同一参数重解析；对不上当场拒。
-- 只有导演台在前台可用；op 只有 `select` / `cut` / `set` / `undo`。
+- 只有导演台在前台可用；op 只有 `select` / `cut` / `set` / `shot` / `undo`。
 - 写入前由 `Edit.openUndoWindow` 压快照，收尾统一重画；批量 `timeline_apply` 每条 op 各占一个撤销条目。
+- `shot` 是「改某一镜的型号与配置」：校验走 `shot-cfg.js` 的 `normalize({ strict: true })`，写只走 `applyToTake`（默认候选；`take` 点名时按第几条）。
+- `shotModels` 是只读面：返回 `modelsText(catalog)`，与拆分镜 Skill 的 `{models}` 同一份文本。
 
 ## AI 助手与 Skill
 - UI 外壳 `features/chat.js`；工具循环与动作目录 `features/chat-tools.js`（`TOOLS` / `ACTS` / `TOOL_INPUT` / `ACTION_META`），经 `window.AiChatTools.build(C)` 取共享函数。
@@ -444,7 +456,7 @@ frame-ancestors 'none'; worker-src 'self' blob:
 - 只读工具 `task_detail`。
 - 写动作只经 `ActionRegistry`；`inject` 不提供；内容写动作必须有 `undo` 或显式 `irreversible`；花钱动作声明 `cancel`。
 - Skill：`skills/<id>/SKILL.md`，按页面 + 触发词自动加载（最多 2 个）；内置正文退回副本由 `sync-skill-contracts` 生成，别手抄。
-- 项目引用规则 = `{cast}` `{what}` `{board}` `{assets}` `{dur}` 等占位符，由 `TplVars.fill` 填；`@素材` 是另一件事。
+- 项目引用规则 = `{cast}` `{what}` `{board}` `{assets}` `{dur}` `{models}` 等占位符，由 `TplVars.fill` 填；`@素材` 是另一件事。
 - 「素材范围优先」读 `WbSkills.refRule`。
 - contract 白名单在 `server/data-hub.js` 的 `CONTRACTS`，页面侧 `TextAI.SKILL_CONTRACT` 同步。
 - 占同一 contract 的 Skill 恰好一份启用（服务端硬约束）；停最后一份被拒；卸载自动顶回内置。

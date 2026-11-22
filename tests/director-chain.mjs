@@ -3,7 +3,7 @@
    这些规则一旦错，表现分别是「接错上一镜」「长镜头被悄悄截短」「预计价当 0」，都很难从界面看出来。 */
 import assert from 'node:assert/strict';
 import { shotPlacement, hasTailFrame, isRunning, chainDeps, pickChainModel, chainModelRepick,
-  splitLongShots, quoteKeyOf, sumQuotes } from '../web/director/chain.js';
+  splitLongShots, takeQuoteKeyOf, sumQuotes } from '../web/director/chain.js';
 
 /* ---------- 全片顺序：跨场景连续，上一镜就是排在它前面的那一镜 ---------- */
 const a = { id: 'a', name: 'A' }, b = { id: 'b', name: 'B' }, c = { id: 'c', name: 'C' };
@@ -131,6 +131,61 @@ assert.equal(already.split, 1);
 assert.equal(already.items[0].chain, 'tail', '原镜头本来接上一镜，第一段仍然接');
 assert.equal(already.items[1].chain, 'tail');
 
+/* ---------- 行上带 cfg（拆分镜选的型号与配置）：按**那一型**的上限拆，段继承整份配置 ---------- */
+const cfgOf = (model, extra) => Object.assign({
+  model: model, modelAuto: '', modelChosen: true, provider: 'p', modelKey: 'p/' + model,
+  dur: 30, tier: 'fast', res: '1080p', opts: { looks: 'a' },
+  adv: { bools: { bool_x: '1' }, topBools: { tb: true }, shape: { upscale: '2x' } },
+}, extra || {});
+{
+  /* 全片有型号能吃下 30 秒（big 上限 30），但这一行点的是 small（上限 12）：
+     老逻辑按「全型号最大」判，会放过这一行，提交时被平台按 12 秒截断 —— 这是本条要守的。 */
+  const models2 = [
+    { id: 'small', name: '小', min: 2, max: 12, first: true, last: true },
+    { id: 'big', name: '大', min: 2, max: 30, first: true, last: true },
+  ];
+  const out2 = splitLongShots([{ key: 'k', name: '三十秒', dur: 30, text: '', cfg: cfgOf('small') }],
+    { models: models2, canDur: true });
+  assert.equal(out2.split, 1, '按这一行选中型号的上限拆（不是按全型号最大）');
+  assert.equal(out2.items.length, 3);
+  assert.ok(out2.items.every(x => x.dur >= 2 && x.dur <= 12), '每一段都在所选型号的区间里');
+  assert.ok(out2.items.every(x => x.cfg && x.cfg.model === 'small'), '拆出的段继承型号');
+  assert.ok(out2.items.every(x => x.cfg.opts.looks === 'a' && x.cfg.adv.bools.bool_x === '1'
+    && x.cfg.adv.shape.upscale === '2x'), '拆出的段继承 opts 与 adv');
+  assert.ok(out2.items.every(x => x.chainModel === ''), '显式型号不算「程序代选」');
+  assert.equal(out2.items[1].cfg.dur, out2.items[1].dur, 'cfg 上的时长跟着分段走');
+
+  /* 显式型号不收首帧、这一行本身不接续：第 1 段保留它，第 2 段起换接续型号。 */
+  const models3 = [
+    { id: 'nofirst', name: '不收首帧', min: 2, max: 60, first: false, last: false },
+    { id: 'chainer', name: '接续型', min: 2, max: 12, first: true, last: true },
+  ];
+  const out3 = splitLongShots([{ key: 'k', name: '七十秒', dur: 70, text: '', cfg: cfgOf('nofirst', { dur: 70 }) }],
+    { models: models3, canDur: true });
+  assert.equal(out3.split, 1);
+  assert.equal(out3.items[0].cfg.model, 'nofirst', '第 1 段保留显式型号');
+  assert.equal(out3.items[0].cfg.modelChosen, true);
+  assert.equal(out3.items[0].chainModel, '', '第 1 段不是程序代选');
+  assert.ok(out3.items.slice(1).every(x => x.cfg.model === 'chainer'), '第 2 段起换能接首帧的型号');
+  assert.ok(out3.items.slice(1).every(x => x.cfg.modelAuto === 'chain' && x.cfg.modelChosen === false));
+  assert.ok(out3.items.slice(1).every(x => x.chainModel === 'chainer'), '程序代选的型号给 chainModel');
+  assert.ok(out3.items.every(x => x.dur >= 2 && x.dur <= 12), '分段秒数取两个型号区间的交集');
+
+  /* 这一行本身就是接续镜、显式型号又不收首帧：整条改用接续型号。 */
+  const out4 = splitLongShots([{ key: 'k', name: '七十秒', dur: 70, text: '', chain: 'tail', cfg: cfgOf('nofirst', { dur: 70 }) }],
+    { models: models3, canDur: true });
+  assert.equal(out4.split, 1);
+  assert.ok(out4.items.every(x => x.cfg.model === 'chainer' && x.cfg.modelAuto === 'chain'));
+  assert.ok(out4.items.every(x => x.chainModel === 'chainer'));
+
+  /* 显式型号自己不声明时长区间：区间按接续型号算，段仍用显式型号（能接首帧）。 */
+  const out5 = splitLongShots([{ key: 'k', name: '六十秒', dur: 60, text: '', cfg: cfgOf('nodur', { dur: 60 }) }],
+    { models: [{ id: 'nodur', name: '没区间', min: 0, max: 0, first: true, last: true }].concat(models2), canDur: true });
+  assert.equal(out5.split, 1);
+  assert.ok(out5.items.every(x => x.cfg && x.cfg.model === 'nodur'), '没有区间时不换型号，只按上限拆');
+  assert.ok(out5.items.every(x => x.chainModel === ''), '显式型号不是程序代选');
+}
+
 /* ---------- 首尾帧与参考图互斥：接上一镜的镜头不带随附图 ---------- */
 const chainedPics = splitLongShots([{ key: 'k', name: '接续镜', dur: 30, text: '', chain: 'tail', pics: [0, 2] }],
   { models: [splitBig], canDur: true, currentModel: 'big' });
@@ -158,12 +213,12 @@ assert.deepEqual(shortPlain.picDropped, []);
 const sh = { dur: 5, res: '1080p', tier: 'pro', ar: '16:9', size: '', draw: 3 };
 const qctx = { provider: 'p', model: 'm', intent: 'i', mode: 'v',
   topBools: { b: true, a: false }, shapeFields: { s: 1 }, caps: ['x'], combo: '' };
-const k1 = quoteKeyOf(sh, qctx);
-assert.equal(k1, quoteKeyOf(Object.assign({}, sh, { draw: 9 }), qctx), 'count/draw 不进键');
-assert.equal(k1, quoteKeyOf(sh, Object.assign({}, qctx, { topBools: { a: false, b: true } })),
+const k1 = takeQuoteKeyOf(sh, qctx);
+assert.equal(k1, takeQuoteKeyOf(Object.assign({}, sh, { draw: 9 }), qctx), 'count/draw 不进键');
+assert.equal(k1, takeQuoteKeyOf(sh, Object.assign({}, qctx, { topBools: { a: false, b: true } })),
   '对象键顺序不影响');
-assert.notEqual(k1, quoteKeyOf(sh, Object.assign({}, qctx, { model: 'm2' })));
-assert.notEqual(k1, quoteKeyOf(Object.assign({}, sh, { dur: 6 }), qctx));
+assert.notEqual(k1, takeQuoteKeyOf(sh, Object.assign({}, qctx, { model: 'm2' })));
+assert.notEqual(k1, takeQuoteKeyOf(Object.assign({}, sh, { dur: 6 }), qctx));
 
 /* ---------- 报价合计：缺金额绝不当 0；多币种不合计 ---------- */
 const usd = sumQuotes([

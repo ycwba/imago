@@ -318,6 +318,29 @@ const wsOf = () => ({ projects: [{ id: 'pr_land', name: '未命名短片', curSc
     const splitDurations = await page.eval(() => [...document.querySelectorAll('#prDlg .pb-dur')].map(el => Number(el.value)));
     assert.ok(splitDurations.length > 1, '长镜头自动匹配可用接续能力拆段');
     assert.equal(splitDurations.reduce((n, sec) => n + sec, 0), longSeconds, '自动拆段保持总时长');
+    /* 每一镜都带「型号与配置」条：型号下拉里有这一次可选的型号；换一个型号后这一行
+       打上「改过」的标记、下拉停在新型号上（配置条按新声明重画，不是整表重画）。 */
+    const cfgBar = await page.eval(() => {
+      const rows = [...document.querySelectorAll('#prDlg .bcfg')];
+      const first = rows[0];
+      const sel = first && first.querySelector('.bcfg-model');
+      return { rows: rows.length, opts: sel ? sel.options.length : 0 };
+    });
+    assert.equal(cfgBar.rows, splitDurations.length, '每一镜都有一条型号与配置条');
+    assert.ok(cfgBar.opts > 1, '型号下拉里有这一次可选的型号');
+    const cfgPick = await page.eval(() => {
+      const row = document.querySelector('#prDlg .brow');
+      const bar = row.querySelector('.bcfg');
+      const sel = bar.querySelector('.bcfg-model');
+      const want = [...sel.options].map(o => o.value).filter(Boolean).pop();
+      if (!want) return { skip: true };
+      sel.value = want;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      return { skip: false, want: want, pinned: row.classList.contains('pin'),
+        now: (row.querySelector('.bcfg-model') || {}).value || '' };
+    });
+    assert.ok(cfgPick.skip || (cfgPick.pinned && cfgPick.now === cfgPick.want),
+      '换型号后这一行打上改过标记、下拉停在新型号上：' + JSON.stringify(cfgPick));
     await page.eval(() => document.querySelector('#prCancel').click());
 
     await page.eval(() => {

@@ -192,7 +192,7 @@
     return [{ ...base, kind: 'task', id: base.genId, status: 'failed', failMsg: g('error') || '' }];
   }
   /* 解析 + 本地镜像装饰（decorate 只对资产条目做处理，任务条目原样返回） */
-  function normalize(prov, spec, raw) {
+  function normalizeEntry(prov, spec, raw) {
     /* 本机资产库的每一行都顺手把镜像身份认回来（浏览器那一份索引丢了也能接上，见 AssetLocal.learn）。
        认回必须在 decorate 之前 —— 同一批里平台那一条要靠这个键与本机那条合成一张卡。 */
     if (spec.selfAsset && window.AssetLocal) AssetLocal.learn(raw);
@@ -300,7 +300,7 @@
       const batch = [];
       items.forEach(raw => {
         try {
-          normalize(prov, spec, raw).forEach(entry => { if (!want || want(entry)) batch.push(entry); });
+          normalizeEntry(prov, spec, raw).forEach(entry => { if (!want || want(entry)) batch.push(entry); });
         }
         catch (e) { skipped++; console.warn('[AssetLib] 条目解析失败（已跳过）', e, raw); }
       });
@@ -628,7 +628,7 @@
       const d = await Api.request(prov, 'list', { query });
       const items = (spec.dataField ? d[spec.dataField] : d.data) || [];
       const keys = new Set();
-      items.forEach(raw => normalize(prov, spec, raw).forEach(e => keys.add(String(e.assetId || e.id))));
+      items.forEach(raw => normalizeEntry(prov, spec, raw).forEach(e => keys.add(String(e.assetId || e.id))));
       return keys;
     },
     /* 条目标识：同一条目在两次拉取之间必须得到同一个 key（增量合并去重靠它） */
@@ -1098,6 +1098,27 @@ window.AssetLib.estimateCost = async function (prov, model, p = {}, opts = {}) {
         const tDecl2 = (prov && prov.create && prov.create.topBools) || {};
         for (const [field, on] of Object.entries(p.topBools || {})) {
           if (tDecl2[field] && !window.Capabilities.fieldState(tDecl2[field], qctx).hidden) qbody[field] = topBoolValue(tDecl2[field], on);
+        }
+        /* 泛型参数通道（与 `Api.createBody` 同一立场）：调用方把「型号声明里的配置」
+           原样交过来（`p.params`，导演台的 `take.opts` + 型号级布尔走这一条）。
+           平台级开关 / 形状字段已经声明过的键仍走上面的顶层处理；已在报价体字段映射里
+           出现过的键不重复写；其余并进 `pricing.nest.parent`（有声明）或报价体顶层。
+           这样平台新增一格配置，报价也跟着算 —— 不会「界面选了、报价没算」。 */
+        const pv = (p.params && typeof p.params === 'object' && !Array.isArray(p.params)) ? p.params : null;
+        if (pv) {
+          const shp2 = (prov && prov.create && prov.create.shapeFields) || {};
+          const localMapped = new Set(Object.values(pr.body || {}).map(String));
+          const topKeys = new Set(Object.keys(qbody));
+          if (qParent) Object.keys(qbody[qParent] || {}).forEach(k => topKeys.add(k));
+          Object.keys(pv).forEach(k => {
+            const v = pv[k];
+            if (v === undefined || v === null || v === '') return;
+            if (topKeys.has(k) || localMapped.has(k)) return;
+            if (Object.prototype.hasOwnProperty.call(tDecl2, k)) return;
+            if (Object.prototype.hasOwnProperty.call(shp2, k)) return;
+            if (qParent) qbody[qParent] = Object.assign({}, qbody[qParent] || {}, { [k]: v });
+            else qbody[k] = v;
+          });
         }
       }
       /* `noQuote: { when, why }` —— 这一档**没有报价这条路**，不是「报价失败了」。

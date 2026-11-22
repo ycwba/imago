@@ -753,10 +753,74 @@ window.AdvParams = {
     if (p != null && (kind === 'quality' || kind === 'tier' || kind === 'resolution')) t += ' · ' + p + '积分' + (unit ? '/' + unit : '');
     return t;
   },
+  /* 声明里的**通用配置**（`plan({ dynamic: true })` 才扫）：平台在型号声明里多写一格数组，
+     下拉 / 摘要 / 提交体 / 报价体 / `{models}` 文本与助手目录就一起多出来，不改一行代码。
+     `STRUCT_KEYS` 是**排除表**（只排声明结构本身，不是「允许的配置白名单」）：
+     默认值表、开关表、输入规格、模式与逐行能力表、预设与定价表、以及已被 SPEC 消费的那几档。
+     剩下的「数组型、元素是标量」的键一律算配置 —— 对象数组是表（预设 / 逐行能力 / 定价），不是可选值。 */
+  STRUCT_KEYS: ['defaults', 'bools', 'inputSpecs', 'inputRoles', 'modes', 'combos', 'states',
+    'sizePresets', 'perSecond', 'price', 'voices', 'formats', 'upscale'],
+  /* 扫出一份通用配置：返回 { items, extra }。
+     `skip` 由调用方点名（平台级开关 / 形状字段已经声明过的键，不重复画）。
+     每一项的形状与 `kinds` 里那几档一致（key / label / list / value / sent / kind / min / max /
+     default / unit / note），另带 `dynamic:true`；`extra` 是「键 → 真发出去的值」。 */
+  dynamicOf(raw, cur, skip) {
+    const items = [], extra = {};
+    if (!raw || typeof raw !== 'object') return { items, extra };
+    const fields = (raw.fields && typeof raw.fields === 'object' && !Array.isArray(raw.fields)) ? raw.fields : {};
+    const defs = (raw.defaults && typeof raw.defaults === 'object') ? raw.defaults : {};
+    const off = new Set(this.STRUCT_KEYS);
+    Object.values(this.SPEC).forEach(s => off.add(s.opt));
+    Object.keys(this.SPEC).forEach(k => off.add(k));
+    (skip || []).forEach(k => off.add(String(k)));
+    const scalar = x => x === null || ['string', 'number', 'boolean'].includes(typeof x);
+    Object.keys(raw).forEach(key => {
+      if (off.has(key)) return;
+      const arr = raw[key];
+      if (!Array.isArray(arr) || !arr.length || !arr.every(scalar)) return;
+      const list = arr.filter(x => x !== null && x !== undefined).map(String);
+      if (!list.length) return;
+      const f = (fields[key] && typeof fields[key] === 'object' && !Array.isArray(fields[key])) ? fields[key] : {};
+      const kind = f.kind === 'int' || f.kind === 'number' ? f.kind : 'select';
+      const nums = list.map(Number).filter(Number.isFinite);
+      const min = f.min !== undefined ? Number(f.min) : (nums.length ? Math.min.apply(null, nums) : undefined);
+      const max = f.max !== undefined ? Number(f.max) : (nums.length ? Math.max.apply(null, nums) : undefined);
+      /* 回落顺序：现值在清单里 → 声明默认值（`defaults[key]`，其次 `fields[key].default`）→ 第一项。
+         不在清单里的值不硬留着：发一个平台不认的值比退回默认更糟。 */
+      const inList = v => v !== undefined && v !== null && list.some(x => String(x) === String(v));
+      const dflt = inList(defs[key]) ? String(defs[key])
+        : (inList(f.default) ? String(f.default) : list[0]);
+      let value = inList(cur[key]) ? String(cur[key]) : dflt;
+      let sent = value;
+      if (kind === 'int' || kind === 'number') {
+        let n = Number(value);
+        if (!Number.isFinite(n)) n = Number(dflt);
+        if (!Number.isFinite(n)) n = Number(list[0]);
+        if (Number.isFinite(n)) {
+          if (min !== undefined && Number.isFinite(min)) n = Math.max(min, n);
+          if (max !== undefined && Number.isFinite(max)) n = Math.min(max, n);
+          if (kind === 'int') n = Math.round(n);
+          value = String(n);
+          sent = n;
+        }
+      }
+      const unit = String(f.unit || '');
+      items.push({
+        key: key, label: String(f.label || key), list: list, value: value, sent: sent,
+        kind: kind, default: dflt, min: min, max: max, unit: unit, note: String(f.note || ''),
+        dynamic: true, on: true,
+        text: v => String(v === undefined ? value : v) + (unit ? ' ' + unit : ''),
+      });
+      if (sent !== undefined && sent !== '') extra[key] = sent;
+    });
+    return { items: items, extra: extra };
+  },
   /* 一族的参数全算一遍：`o.kinds` 要算哪几档、`o.ids` 页面控件名（回显给调用方接线用）、
      `o.cur` 页面现在存的值、`o.touched` 用户亲手点过哪几档（没有这份账就传 null）、
      `o.follow` 空值时借用谁（只在型号声明里收这个值时才借，借不上就照实说）、
-     `o.combo` + `o.scoped` 按输入模式取档（Capabilities.scopedOptions）。 */
+     `o.combo` + `o.scoped` 按输入模式取档（Capabilities.scopedOptions）、
+     `o.dynamic` 连声明里的通用配置一起扫（默认关：不传这一项时行为逐字不变）、
+     `o.skip` 通用配置要跳过的键（平台级开关 / 形状字段已经声明过的那几项）。 */
   plan(model, o) {
     o = o || {};
     const m = model || {};
@@ -837,6 +901,10 @@ window.AdvParams = {
          对字符串时长连报「大于 15 / 小于 2 / 必须是整数」三条。 */
       if (list.length && sent !== undefined && sent !== '') payload[s.field] = s.numeric ? Number(sent) : sent;
     });
+    /* 通用配置（声明里那几格数组）：**不传 `o.dynamic` 时这一整段不存在**，
+       原有调用方的行为逐字不变。标准字段仍只走 `payload`，通用配置进 `extra`（两本账不混）。 */
+    const dyn = o.dynamic ? this.dynamicOf(raw, cur, o.skip) : null;
+    if (dyn) dyn.items.forEach(x => { kinds[x.key] = x; });
     /* 摘要：只列**这一族真会用到的**那几档 —— 画出来的、以及「声明了但只有一个取值、
        所以不摆下拉却照样发出去」的那几档（不列的话折叠状态下那句「发的是什么」就少一项，
        而少写一项与多写一项一样是编）。没声明的档一个字都不上账。
@@ -852,7 +920,11 @@ window.AdvParams = {
       else if (x.note) bits.push(x.label + x.note);
       else if (x.sent !== undefined && x.list.length === 1) bits.push(x.text());
     });
-    return { model: m, options: raw, defaults: defs, kinds: kinds, payload: payload, summary: bits.filter(Boolean).join(' · ') };
+    /* 通用配置也进摘要：折叠行只回答「这次发的是什么」，键与值并排写（控件本身已经说明了功能）。 */
+    if (dyn) dyn.items.forEach(x => bits.push(x.label + ' ' + x.text()));
+    return { model: m, options: raw, defaults: defs, kinds: kinds, payload: payload,
+      extra: dyn ? dyn.extra : {}, dynamic: dyn ? dyn.items : [],
+      summary: bits.filter(Boolean).join(' · ') };
   },
   /* 一档的 `<option>` 列表：`value` 属性是**声明里的原始值**（提交体用的那一个），
      看得见的文字过 `label()` —— 下拉与摘要因此永远不会一个写 `png` 一个写 `PNG`。

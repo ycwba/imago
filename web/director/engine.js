@@ -673,6 +673,9 @@ const Apply = createApply({
   clampNote: clampNote,
   chainModelList: chainModelList,
   ensureChainModel: ensureChainModel,
+  /* 型号目录（拆分镜写型号与配置那一层）：`shotModels(null)` 是右栏那一份视频平台分组，
+     每次现取（能力逐家到货时要跟着变），不在这里缓存第二份。 */
+  shotModels: (...a) => shotModels(...a),
   snapBoard: snapBoard,
   boardListText: boardListText,
   boardFullItemsOf: boardFullItemsOf,
@@ -1165,6 +1168,9 @@ const Estimate = createEstimate({
   $, addRefImage, allShots, curShot, ensureChainModel, loadCredits, newShot, provOf,
   renderEditor, renderSoft: (...a) => renderSoft(...a), resolvedModel, scheduleSave, setShotDur, setStatus,
   shotAdvCtx, shotAdvExtras, shotInputCaps, shotKeyframes,
+  /* 报价走 `shot-cfg.js` 的 `quoteArgsOf`：型号目录要从这一份视频平台分组里摊（Panel 的解构结果，
+     包成箭头避开 TDZ）。 */
+  shotModels: (...a) => shotModels(...a),
   regOf: () => REG,
 }, document, window);
 const {
@@ -1372,6 +1378,9 @@ createBridge({
   mediaInfo: (...a) => mediaInfo(...a),
   renderAll: (...a) => renderAll(...a),
   setStatus: (...a) => setStatus(...a),
+  scheduleSave: (...a) => scheduleSave(...a),
+  /* 「改某一镜的型号与配置」要读型号目录（助手 shot_models 同一份）。 */
+  shotModels: (...a) => shotModels(...a),
   Export: Export,
 }, document, window);
 

@@ -3,6 +3,7 @@
    区间内的代码由 engine.js 逐字搬出；REG 走访问器（engine 继续持有这一枚可变状态），
    这批「这一轮用什么参数」的选择值归模块自己，Panel 经 extraCode 里那几对读写。
    其余 E 名单在建包这一刻都已就绪；document / window 用参数名遮蔽全局。 */
+import * as ShotCfg from '../shot-cfg.js';
 
 
 export function createEstimate(E, document, window) {
@@ -28,6 +29,7 @@ export function createEstimate(E, document, window) {
     shotAdvExtras,
     shotInputCaps,
     shotKeyframes,
+    shotModels,
   } = E;
 
 /* ---------- 费用预估：统一按 REGISTRY 的 pricing 声明估价（新 API 只需在 proxy.js 声明 pricing）---------- */
@@ -226,34 +228,29 @@ function shotQuoteArgs(sh, over) {
   /* 报价前先把接续型号落到这一镜上：按「不收首帧的旧型号」问出来的价，
      与提交时真用的型号对不上（差价要到扣费那一刻才暴露）。 */
   ensureChainModel(sh);
-  const rm = resolvedModel(sh) || {};
-  const prov = provOf(rm.provider);
-  /* 时长就按这一镜现在记的值估：模型没声明时长时上面那段归一化不会去填它，
-     这里再 `|| 5` 等于凭空造一个平台没给过的秒数（报价跟着错）。 */
-  /* 顶层那两排也进报价：注册表在 `pricing.body` 里写了映射才带得过去，
-     而「这一档给不给」与提交体问的是同一个判据（AdvExtras.read → Capabilities）。
-     不递就等于「界面上勾了 Turbo、报价还是那一档的钱」—— 差价要到生成那一刻才暴露。 */
-  const ex = shotAdvExtras(sh);
-  const ctx = shotAdvCtx(sh);
-  const body = Object.assign({
-    count: sh.draw || 1, duration: cfg(sh).dur, res: cfg(sh).res, tier: cfg(sh).tier, ar: cfg(sh).ar, size: cfg(sh).size,
-    /* 这一镜选的输入模式进报价：`creation_intent` 走 `pricing.body` 的映射（换人档的价与时长算法
-       都不一样），`mode` 只当声明里 hide / def 的上下文。不递就等于「界面上切了换人档，报价还是
-       普通生成那一档的钱」—— 差价要到生成那一刻才暴露。 */
-    creation_intent: ctx.intent, mode: ctx.mode,
-    topBools: ex.topBools, caps: ctx.caps,
-    /* `over` 只给整批估价用（`count` 那一档）：这一屏没有「这一镜」，问的是「这几条同样的规格」。 */
-  }, over || {}, ex.shapeFields);
-  return { rm, prov, body };
+  const fallback = resolvedModel(sh) || {};
+  const cat = ShotCfg.catalogCached(shotModels(null));
+  /* 这一镜的配置摊成 cfg 再交给 `shot-cfg.js` 拼报价参数：
+     标准字段 / 输入模式 / 顶层开关 / 形状字段 / 通用 `opts` 全在那一份里（与提交体同一立场），
+     页面不再在这里另拼一遍。型号槽空着（自动）时按 `resolvedModel` 落一个，
+     与「生成这一镜」真会用的那一型对齐。 */
+  const c = ShotCfg.cfgOfTake(cfg(sh), cat) || {};
+  if (!c.model && fallback.id) { c.model = fallback.id; c.provider = fallback.provider || c.provider; }
+  const q = ShotCfg.quoteArgsOf(c, cat, over);
+  if (!q) return null;
+  return { rm: q.rm, prov: provOf(q.entry.provider) || q.prov, body: q.body };
 }
 async function shotQuote(sh, over) {
-  const { rm, prov, body } = shotQuoteArgs(sh, over);
-  const r = await estimateCost(prov, rm, body);
-  return { r, rm, prov };
+  const a = shotQuoteArgs(sh, over);
+  if (!a) return { r: { ok: false, reason: '这一镜还没有能报价的型号' }, rm: {}, prov: null };
+  const r = await estimateCost(a.prov, a.rm, a.body);
+  return { r, rm: a.rm, prov: a.prov };
 }
 async function getPriceEstimate(sh) {
   if (!sh) return '';
-  const { rm, prov, body } = shotQuoteArgs(sh);
+  const args = shotQuoteArgs(sh);
+  if (!args) return '报价不可用（这一镜还没有能报价的型号）';
+  const { rm, prov, body } = args;
   /* 参数指纹：右栏一帧里 `renderAll` 会问三次估价，切镜头/改字也会重画 ——
      参数没动就交回上一句，不再打一趟平台。指纹取「真的发出去的那一份体」，
      与 `shotQuote` 共用 `shotQuoteArgs`，不在这里另拼一遍。 */
@@ -288,25 +285,39 @@ async function refreshEst() {
   estShown = txt;
   if (el.textContent !== txt) el.textContent = txt;
 }
-/* 审查弹窗的整批估价按秒数合并查询，规格取自动匹配的默认档，不预先写入镜头。
-   无法合计或档数超过上限时不报价；实际费用以各镜生成时的规格为准。 */
+/* 审查弹窗的整批估价：**按每一行自己的规格**分组（型号 + 标准字段 + `opts` + 三处高级开关 +
+   输入模式 + 时长），同组只问一次价、`count` = 本组条数。分组键与「生成时真发出去的那一份」
+   同源（`shot-cfg.js` 的 quoteKeyOf / quoteArgsOf），所以不会出现「估价按默认档、生成按你选的档」。
+   行上没有 cfg（AI 没点名配置）时用它带回来的 `base`（这一镜现有配置 / 新镜头的默认配置）。
+   任一组报不出价 → 整批返回空串（与以前一致，不拿 0 充数）。 */
 const EST_BAND_MAX = 8;
 async function boardEstimate(list) {
-  const rows = (list || []).filter(x => Number(x.dur) > 0);
-  if (!rows.length) return '';
-  const bands = new Map();
-  rows.forEach(x => { const k = Math.round(Number(x.dur)); bands.set(k, (bands.get(k) || 0) + 1); });
-  if (bands.size > EST_BAND_MAX) return '';
-  const tpl = newShot();
-  let sum = 0, cur = null;
-  for (const [sec, n] of bands) {
-    setShotDur(tpl, sec);
-    const q = await shotQuote(tpl, { count: n });
-    if (!q.r || !q.r.ok || typeof q.r.amount !== 'number') return '';
-    sum += q.r.amount;
-    if (cur == null) cur = (q.prov && q.prov.pricing && q.prov.pricing.currency) || '';
+  const all = (list || []).filter(x => Number(x.dur) > 0);
+  if (!all.length) return '';
+  const rows = all.filter(x => x.cfg || x.base);
+  if (rows.length !== all.length) return '';
+  const cat = ShotCfg.catalogCached(shotModels(null));
+  const groups = new Map();
+  for (const x of rows) {
+    const c = x.cfg || x.base;
+    const k = ShotCfg.quoteKeyOf(c, cat);
+    if (!k) return '';
+    const g = groups.get(k) || { cfg: c, n: 0 };
+    g.n++;
+    groups.set(k, g);
   }
-  return '约 ' + (Math.round(sum * 100) / 100) + (cur ? ' ' + cur : '') + '（默认档估算）';
+  if (groups.size > EST_BAND_MAX) return '';
+  let sum = 0, cur = null;
+  for (const g of groups.values()) {
+    const q = ShotCfg.quoteArgsOf(g.cfg, cat, { count: g.n });
+    if (!q) return '';
+    const prov = provOf(q.entry.provider) || q.prov;
+    const r = await estimateCost(prov, q.rm, q.body);
+    if (!r || !r.ok || typeof r.amount !== 'number') return '';
+    sum += r.amount;
+    if (cur == null) cur = (prov && prov.pricing && prov.pricing.currency) || '';
+  }
+  return '约 ' + (Math.round(sum * 100) / 100) + (cur ? ' ' + cur : '') + '（按各行所选规格估算）';
 }
 
 /* ---------- 时间切片参考图（画面素材）---------- */

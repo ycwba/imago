@@ -445,8 +445,16 @@ const residentBytes = resident.reduce((a, s) => a + (fs.existsSync(path.join(roo
        `web/domain/api.js` 长出 providerByUpstream（upstream 域名 → 注册表平台 id）；
        `web/pages/studio.js` 的 provLabelOf 补 local/本机 档与「语音合成」后缀剥离。
        归属判定全站只有 normalizeRaw 一处，没有按需拆载的落点。
-       实跑 30 枚 / 924940 字节（登记上限 927000）。 */
-const FIRST_SCREEN_MAX_SCRIPTS = 30, FIRST_SCREEN_MAX_BYTES = 927000;
+       实跑 30 枚 / 924940 字节（登记上限 927000）。
+     ·  +17.1KB（2026-11-22，拆分镜按镜头选型号与配置）：`web/domain/gen-forms.js` 的
+       AdvParams.dynamicOf（声明里数组型配置的通用扫描 / 取值回落 / 摘要）、
+       `web/domain/assetlib.js` 报价体的泛型 params 通道（新增配置也进报价）、
+       `web/ui/forms.js` 分镜审阅行内的「型号与配置」条（配置条 / 高级三排 / 只重画这一行）。
+       三处都是全站唯一实现：配置的选项与默认值只在 AdvParams（工作台与导演台同一份）、
+       报价落点只在 estimateCost（提交与报价同一条通道）、审阅弹窗只有一份（导演台经适配器注入，
+       弹窗本身不认识任何配置键）。首屏那几张表单与取数底座别的页面也直接用，没有按需拆载的落点。
+       实跑 30 枚 / 942081 字节（登记上限 945000）。 */
+const FIRST_SCREEN_MAX_SCRIPTS = 30, FIRST_SCREEN_MAX_BYTES = 945000;
 ok(`首屏同步脚本 ${resident.length} 枚 / ${(residentBytes / 1024).toFixed(0)}KB 不超登记（${FIRST_SCREEN_MAX_SCRIPTS} 枚 / ${(FIRST_SCREEN_MAX_BYTES / 1024).toFixed(0)}KB）`,
   resident.length <= FIRST_SCREEN_MAX_SCRIPTS && residentBytes <= FIRST_SCREEN_MAX_BYTES,
   `${resident.length} 枚 / ${residentBytes} 字节 —— 只许减：新挂一枚脚本要连着写下它为什么不能按需`);

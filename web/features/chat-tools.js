@@ -892,6 +892,14 @@
         + '改坏了先读它再决定 undo_edit（别一上来就连撤五步）',
       async run() { return dirRead('history', {}); },
     },
+    /* 镜头型号目录：拆分镜 / 改配置之前先读它 —— 型号 id、每个型号声明了哪些配置键、
+       各能取什么值、能不能接首帧，全在这一段里（与拆分镜 Skill 的 `{models}` 同一份）。 */
+    shot_models: {
+      arg: '无参数',
+      doc: '这一次可选的视频型号与它们声明的全部配置（一行一个型号：平台 · 型号 + 时长区间 / 各配置键与取值 / '
+        + '能不能接首帧）。改某一镜的型号或参数之前先读它；键名与取值只能照这里抄，别自己编。',
+      async run() { return dirRead('shotModels', {}); },
+    },
     subtitle_list: {
       arg: '{ "id": "可选：单条字幕 id", "voiceId": "可选：只看挂在哪条配音上的" }',
       doc: '读全片字幕轨：条数、被眼睛藏掉几条、没字几条，以及每条的 id / start / end（**成片秒**，'
@@ -1654,7 +1662,7 @@
      check 与 run 之间还有一道**身份对账**（桥按块 id 现对）：用户在「执行 / 取消」之间自己动过轨道，
      run 那一次就会因身份对不上当场拒掉，绝不拿旧计划盖新编辑 ——
      所以每一次 run 之前必须紧跟一次同参 check（directorCheck 画卡片、directorRun 执行，各自都这么走）。 */
-  const DIR_WRITE = ['select_take', 'cut_timeline', 'set_clip', 'undo_edit', 'timeline_apply',
+  const DIR_WRITE = ['select_take', 'configure_shot', 'cut_timeline', 'set_clip', 'undo_edit', 'timeline_apply',
     'subtitle_update', 'subtitle_resegment', 'subtitle_import_srt'];
   function stampWrite(name, arg, opId) {
     if (!arg || typeof arg !== 'object') return arg;
@@ -1930,6 +1938,18 @@
         + '不写 shot 就指当前镜；take 从 1 开始。动手前先看【当前界面】里的候选清单与选用状态。',
       check: a => directorCheck('select', a), run: a => directorRun('select', a),
     },
+    /* 改某一镜的型号与配置：目标解析 shotId > scene + shot > 当前镜；take 缺省 = 默认候选。
+       params 是**开放对象**：键来自 shot_models 里那个型号那一行，代码里没有固定清单。 */
+    configure_shot: {
+      arg: '{ "scene": 1, "shot": 2, "shotId": "可选", "take": "可选：默认这条镜头的默认候选", "model": "型号 id（来自 shot_models）", "duration": 5, "params": { "那个型号那一行里的键": "那一行里的取值" } }',
+      title: '改某一镜的型号与参数（导演台）',
+      doc: '改导演台某一镜的型号与配置。先读 shot_models 拿型号 id 与那个型号能填的键 / 取值。'
+        + '目标按 shotId，或 scene（第几场，从 1）+ shot（第几镜，从 1），都不给就指当前镜；'
+        + 'take 缺省 = 这一镜的默认候选。params 的键只能取该型号那一行列出的配置；'
+        + '时长写顶层 duration（不要放进 params）；生成条数由用户控制，不要给。'
+        + '型号不存在 / 键不认识 / 值越界会被当场拒绝并列出实际可用的键与值；改坏了用 undo_edit 退回。',
+      check: a => directorCheck('shot', a), run: a => directorRun('shot', a),
+    },
     cut_timeline: {
       arg: '{ "way": "split|left|right|remove|duplicate|merge", "id": "可选：画面段 id", "at": 4.2, "index": 1 }',
       title: '剪成片时间线（导演台）',
@@ -2031,7 +2051,7 @@
      跨页硬调不静默执行 —— runTool 与注册表都会按当前 route 拒绝并说明先切页。 */
   const DIRECTOR = 'director.html';
   const TOOL_ROUTE = {
-    timeline_get: DIRECTOR, timeline_history: DIRECTOR,
+    timeline_get: DIRECTOR, timeline_history: DIRECTOR, shot_models: DIRECTOR,
     subtitle_list: DIRECTOR, subtitle_export_srt: DIRECTOR,
     media_info: DIRECTOR, media_frames: DIRECTOR, media_transcription: DIRECTOR,
     export_status: DIRECTOR, export_list: DIRECTOR,
@@ -2060,6 +2080,7 @@
     fill: { effect: 'ui', route: '*' },
     click: { effect: 'ui', route: '*' },
     select_take: { effect: 'write', route: DIRECTOR, undo: 'undo_edit' },
+    configure_shot: { effect: 'write', route: DIRECTOR, undo: 'undo_edit' },
     cut_timeline: { effect: 'write', route: DIRECTOR, undo: 'undo_edit' },
     set_clip: { effect: 'write', route: DIRECTOR, undo: 'undo_edit' },
     undo_edit: { effect: 'write', route: DIRECTOR },
@@ -2128,6 +2149,12 @@
     position: { type: 'string', enum: ['top', 'middle', 'bottom'] } } };
   Object.assign(TOOL_INPUT, {
     select_take: { type: 'object', properties: SHOTREF },
+    /* `params` 是**开放对象**：键来自 `shot_models` 当前型号那一行，代码里不枚举固定键 ——
+       平台声明了一格新配置，这里什么都不用改。 */
+    configure_shot: { type: 'object', properties: Object.assign({}, SHOTREF, {
+      model: { type: 'string' }, duration: { type: 'number', min: 1 },
+      params: { type: 'object', additionalProperties: true },
+    }) },
     cut_timeline: { type: 'object', properties: {
       way: { type: 'string', enum: ['split', 'left', 'right', 'remove', 'duplicate', 'merge'] },
       id: { type: 'string' }, at: { type: 'number', min: 0 }, index: { type: 'integer', min: 1 } } },

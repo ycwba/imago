@@ -741,6 +741,84 @@ function keepBodyScroll(el, fn) {
   function openBoard(o, dlg, body, okBtn, resolve) {
     let uid = 0, rows = [];
     const canDur = !!o.durEditable, canEst = typeof o.estimate === 'function';
+    /* 「型号与配置」那一行只在调用方递了适配器时画（只有导演台会递）：
+       这一层不认识型号目录、也不认识任何配置键 —— 画几项、能取什么值、改一格写到哪儿，
+       全问 `o.cfg`。没有适配器时整块不出现，平铺与其它调用方一个字节都不变。 */
+    const CFG = (o.cfg && typeof o.cfg === 'object') ? o.cfg : null;
+    const cfgOfRow = r => r.cfg || r.base || null;
+    /* 第一次改这一行时把「底稿」落实成一份真正可写的 cfg（之后就一直跟着行走）。 */
+    const touchCfg = r => {
+      if (!r.cfg && CFG && typeof CFG.start === 'function') r.cfg = CFG.start(r);
+      return r.cfg;
+    };
+    const modelKeyOf = r => {
+      const c = cfgOfRow(r);
+      if (!c) return '';
+      if (c.modelKey) return c.modelKey;
+      const mid = String(c.model || '');
+      if (!mid) return '';
+      const bare = mid.slice(mid.lastIndexOf('/') + 1);
+      const hit = CFG && CFG.catalog && CFG.catalog.byId ? CFG.catalog.byId.get(bare) : null;
+      return hit ? hit.key : mid;
+    };
+    /* 配置条：型号下拉 + 声明里的每一项 + 「高级 (N)」。
+       ⚠ 只画控件、不写解释句（控件本身已经表达了功能）；项多时换行，不折叠 —— 用户要一眼看全。 */
+    function cfgStripHTML(r) {
+      if (!CFG) return '';
+      const modelOpts = (() => {
+        const cat = CFG.catalog || { list: [] };
+        const cur = modelKeyOf(r);
+        const groups = new Map();
+        (cat.list || []).forEach(e => {
+          const g = groups.get(e.providerName) || [];
+          g.push(e);
+          groups.set(e.providerName, g);
+        });
+        /* 「按程序默认」只在**还没选过型号**的行上给：已经定了型号的行摆一个空选项，
+           选了它又回落到底稿上那个型号，看着像点了没反应。 */
+        let html = cur ? '' : '<option value="">（按程序默认）</option>';
+        let hit = !cur;
+        groups.forEach((list, name) => {
+          html += '<optgroup label="' + esc(name) + '">' + list.map(e => {
+            if (e.key === cur) hit = true;
+            return '<option value="' + esc(e.key) + '"' + (e.key === cur ? ' selected' : '') + '>'
+              + esc(e.name) + '</option>';
+          }).join('') + '</optgroup>';
+        });
+        /* 目录里认不出这一镜现在的型号（下架 / 能力还没到货）：把它原样列出来，
+           下拉不能显示成「什么都没选」。 */
+        if (!hit && cur) html += '<option value="' + esc(cur) + '" selected>' + esc(cur) + '（当前）</option>';
+        return html;
+      })();
+      const flds = ((CFG.fields && CFG.fields(r)) || []).filter(f => f && f.draw !== false);
+      const cells = flds.map(f => {
+        const val = f.value === undefined || f.value === null ? '' : String(f.value);
+        if (f.kind === 'int' || f.kind === 'number') {
+          return '<span class="bcfg-i"><i>' + esc(f.label) + '</i>'
+            + '<input class="ui-inp bcfg-in" type="number" step="' + (f.kind === 'int' ? '1' : 'any') + '"'
+            + ' data-cfg="' + esc(f.key) + '" data-u="' + r.u + '" value="' + esc(val) + '"'
+            + (f.min !== undefined && Number.isFinite(Number(f.min)) ? ' min="' + f.min + '"' : '')
+            + (f.max !== undefined && Number.isFinite(Number(f.max)) ? ' max="' + f.max + '"' : '')
+            + '></span>';
+        }
+        return '<span class="bcfg-i"><i>' + esc(f.label) + '</i>'
+          + '<select class="bcfg-sel" data-cfg="' + esc(f.key) + '" data-u="' + r.u + '">'
+          + (f.list || []).map(v => '<option value="' + esc(v) + '"'
+            + (String(v) === val ? ' selected' : '') + '>' + esc(v) + '</option>').join('')
+          + '</select></span>';
+      }).join('');
+      const adv = (CFG.advDecls && CFG.advDecls(r)) || { count: 0 };
+      const advBtn = adv.count
+        ? '<button type="button" class="bcfg-adv" data-adv="' + r.u + '">高级 (' + adv.count + ')</button>'
+        : '';
+      const advBox = adv.count
+        ? '<div class="bcfg-advbox" data-advbox="' + r.u + '" hidden>'
+          + ((CFG.advHTML && CFG.advHTML(r)) || '') + '</div>'
+        : '';
+      return '<div class="bcfg-row"><span class="bcfg-i bcfg-m"><i>型号</i>'
+        + '<select class="bcfg-sel bcfg-model" data-model="' + r.u + '">' + modelOpts + '</select></span>'
+        + cells + advBtn + '</div>' + advBox;
+    }
     function normAll(arr) {
       const seen = new Map();
       const picsN = Array.isArray(o.pics) ? o.pics.length : 0;
@@ -763,6 +841,10 @@ function keepBodyScroll(el, fn) {
           chain: src.chain === 'tail' ? 'tail' : '',
           chainModel: String(src.chainModel == null ? '' : src.chainModel),
           text: String(src.text == null ? '' : src.text), raw: src, edited: false,
+          /* 型号与配置（只有导演台会给）：`cfg` = 归一后的那一份，`base` = 没指定配置时的底稿。
+             本层不认识它们的内容 —— 画什么、改一格写哪儿，全由调用方递进来的 `o.cfg` 适配器说。 */
+          cfg: (src.cfg && typeof src.cfg === 'object') ? src.cfg : null,
+          base: (src.base && typeof src.base === 'object') ? src.base : null,
           /* AI 点的随附图：只存合法下标。 */
           pics: pr ? pr.slice() : [] };
       });
@@ -770,7 +852,10 @@ function keepBodyScroll(el, fn) {
     rows = normAll(o.items);
     const snapshot = () => rows.map(r => Object.assign({}, r.raw, {
       key: r.key, scene: r.scene, name: r.name, dur: r.dur, text: r.text,
-      chain: r.chain, chainModel: r.chainModel, pics: (r.pics || []).slice() }));
+      chain: r.chain, chainModel: r.chainModel, pics: (r.pics || []).slice(),
+      /* 配置也要交回去：落盘（applyToTake）与整批估价（quoteKeyOf）读的就是这一份。
+         没归一的行走 `base` 兜底 —— 那表示「没点这一镜的配置，按现状算」。 */
+      cfg: r.cfg || null, base: r.base || null }));
     const byU = u => { for (const r of rows) if (r.u === u) return r; return null; };
 
     /* 三个读数摆在标题与清单之间：`mount()` 那份外壳里没有这一行（平铺那一路零足迹），
@@ -813,7 +898,10 @@ function keepBodyScroll(el, fn) {
               <img src="${p.src}" alt=""><button type="button" class="pr-picrm" data-picrm="${i}" data-u="${r.u}"
                 title="这次不挂这张图">${icon('close', 10)}</button></span>`;
           }).join('')}</span>` : '';
-      const bodyCell = picThumbs ? `<div class="bcol">${picThumbs}${textCell}</div>` : textCell;
+      /* 配置条挂在正文下面（在 `.bcol` 内）：只画控件，不写解释句。 */
+      const cfgCell = CFG ? `<div class="bcfg" data-u="${r.u}">${cfgStripHTML(r)}</div>` : '';
+      const bodyCell = (picThumbs || cfgCell)
+        ? `<div class="bcol">${picThumbs}${textCell}${cfgCell}</div>` : textCell;
       const chain = r.chain === 'tail'
         ? '<span class="bchain" title="尾帧接首帧">接上一镜</span>' : '';
       /* 带 ref 的行是「改这一镜现有内容」：把编号亮出来，与新增的行一眼分开。 */
@@ -886,7 +974,79 @@ function keepBodyScroll(el, fn) {
           markPin(r); paintSum();
         };
       });
+      if (CFG) bindCfg();
       bindDrag();
+    }
+    /* ---- 配置条：接线只在「这一行的 .bcfg」里找，不整表扫 ----
+       改型号会换掉这一行的配置清单（新声明多一项少一项），所以只重画**这一行的配置条**：
+       整表重画会把用户正在敲的正文换掉、光标跳走，也会把别的行的展开状态一起重置。 */
+    function bindCfg() { body.querySelectorAll('.bcfg').forEach(box => bindCfgBox(box, byU(+box.dataset.u))); }
+    function bindCfgBox(box, r) {
+      if (!box || !r || !CFG) return;
+      const modelSel = box.querySelector('.bcfg-model');
+      if (modelSel) {
+        modelSel.onchange = () => {
+          touchCfg(r);
+          if (CFG.setModel) CFG.setModel(r, modelSel.value);
+          if (r.cfg && r.cfg.dur != null) r.dur = r.cfg.dur;
+          markPin(r); paintCfgRow(r); paintSum();
+        };
+      }
+      box.querySelectorAll('[data-cfg]').forEach(el => {
+        /* 一律在 change 上落值：数值格打一半（空串 / 只有负号）不该被当成一个取值，
+           select 本来也只在选定后才触发 change。 */
+        el.onchange = () => {
+          touchCfg(r);
+          if (CFG.setParam) CFG.setParam(r, el.dataset.cfg, el.value);
+          markPin(r); paintSum();
+        };
+      });
+      const advBtn = box.querySelector('.bcfg-adv');
+      const advBox = box.querySelector('.bcfg-advbox');
+      if (!advBtn || !advBox) return;
+      advBtn.onclick = () => {
+        advBox.hidden = !advBox.hidden;
+        advBtn.classList.toggle('on', !advBox.hidden);
+      };
+      /* 三排高级声明（型号布尔 / 平台级顶层开关 / 形状字段）的读回只有一份：
+         整块交给 `CFG.readAdv`（它内部就是 `AdvExtras.read`），本层不认任何字段名。 */
+      const syncAdv = () => {
+        touchCfg(r);
+        if (CFG.readAdv) {
+          const got = CFG.readAdv(r, advBox);
+          if (got) {
+            r.cfg.adv = { bools: got.bools || {}, topBools: got.topBools || {}, shape: got.shape || {} };
+            if (got.bad && got.bad.length) note(got.bad.join('、'), true);
+          }
+        }
+        markPin(r); paintSum();
+      };
+      advBox.querySelectorAll('[data-bool],[data-sf]').forEach(el => { el.onchange = syncAdv; });
+      advBox.querySelectorAll('[data-tb]').forEach(btn => {
+        btn.onclick = () => {
+          touchCfg(r);
+          /* 磁贴的「现在开着没有」= 这一镜记的值，没记过就是声明的默认值 —— 判据在适配器里
+             （`AdvExtras.topBoolStateOf`），本层不猜。 */
+          if (CFG.toggleTopBool) CFG.toggleTopBool(r, btn.getAttribute('data-tb'));
+          paintCfgRow(r); paintSum();
+        };
+      });
+    }
+    function paintCfgRow(r) {
+      const box = body.querySelector('.bcfg[data-u="' + r.u + '"]');
+      if (!box) return;
+      const wasOpen = (() => {
+        const b = box.querySelector('.bcfg-advbox');
+        return !!(b && !b.hidden);
+      })();
+      box.innerHTML = cfgStripHTML(r);
+      if (wasOpen) {
+        const nb = box.querySelector('.bcfg-advbox');
+        if (nb) nb.hidden = false;
+        const btn = box.querySelector('.bcfg-adv');
+        if (btn) btn.classList.add('on');
+      }
+      bindCfgBox(box, r);
     }
     let dragU = null;
     const clearMarks = () => body.querySelectorAll('.dropbef,.dropaft').forEach(n => n.classList.remove('dropbef', 'dropaft'));
@@ -952,7 +1112,11 @@ function keepBodyScroll(el, fn) {
     let estSig = '', estSeq = 0, estTimer = null;
     function queueEst() {
       if (!canEst) return;
-      const sig = rows.length + '|' + rows.map(r => (r.dur == null ? '' : r.dur)).join(',');
+      /* 影响价钱的输入也要进指纹：改了型号 / 档位 / 分辨率为 / 通用配置 / 高级开关，
+         估价必须重问 —— 只看秒数会让「界面换了型号，价还是上一型的」一直摆在那儿。 */
+      const sig = rows.length + '|' + rows.map(r => (r.dur == null ? '' : r.dur)
+        + (r.cfg ? ':' + [r.cfg.model, r.cfg.tier, r.cfg.res, r.cfg.ar, r.cfg.size, r.cfg.format,
+          JSON.stringify(r.cfg.opts || {}), JSON.stringify(r.cfg.adv || {})].join('~') : '')).join(',');
       if (sig === estSig) return;
       estSig = sig;
       estSeq++;
@@ -1056,6 +1220,8 @@ function keepBodyScroll(el, fn) {
              没这两项，弹窗里看得见的「接上一镜」写进去就没了。 */
           chain: r.chain === 'tail' ? 'tail' : '',
           chainModel: r.chainModel,
+          /* 型号与配置（导演台那一趟）：落盘只认这一份；`base` 是这一行没指定时的底稿。 */
+          cfg: r.cfg || null, base: r.base || null,
           /* AI 点的随附图（下标数组，可能已被人在弹窗里摘过几张）：落盘要按它挂参考图。 */
           pics: (r.pics || []).slice(),
         };

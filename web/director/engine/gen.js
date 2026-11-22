@@ -3,7 +3,7 @@
    （内部保持命令式、按域拆模块）。
    引擎状态一律经 createGen(E) 递进来的访问器读写；短片的身份（proj / WS / REG）每次现读，
    不在这一份里缓存 —— 切换短片、清缓存、导入工程都会换掉它们。 */
-import { hasTailFrame, quoteKeyOf, sumQuotes, runWithDeps } from '../chain.js';
+import { hasTailFrame, takeQuoteKeyOf, sumQuotes, runWithDeps } from '../chain.js';
 import { candidateBase, voiceBase, shotCtxOf, candidateIndex } from '../naming.js';
 import {
   cloneTakeOf, defaultTakeOf, originOf, setTakePrompt, shotHasVideo, shotPromptOf,
@@ -365,7 +365,11 @@ async function submitCandidate(sh, ph) {
              它只当声明里 when / hide 的上下文走 `shape` 递进 createBody，永远不进请求体。
              以前这一路根本不带 intent：换了「视频换人」档，提交体发出的还是普通生成。 */
           creation_intent: ctxAdv.intent,
-          shape: { mode: ctxAdv.mode, intent: ctxAdv.intent, caps: ctxAdv.caps, model: modelId }, params: ex.params,
+          /* `ph.opts` = 这一条候选上「型号声明里的通用配置」（拆分镜 / 审查弹窗写进来的）。
+             与三排高级开关一起走 `createBody` 的泛型通道：落点由 registry 的提交声明决定
+             （嵌套 parameters 还是顶层），页面不为新配置加映射。 */
+          shape: { mode: ctxAdv.mode, intent: ctxAdv.intent, caps: ctxAdv.caps, model: modelId },
+          params: Object.assign({}, ex.params, ph.opts || {}),
         }) });
       /* 三种「上游说没成」的形状都要认（`Api.request` 返回的是上游原始响应体）：
          `{error:{message}}`（SparkCine 那一族与照它克隆的中转）、
@@ -599,7 +603,7 @@ async function genAllQuote(plan, opts) {
       const prov = provOf(rm.provider);
       const ex = shotAdvExtras(u);
       const ctx = shotAdvCtx(u);
-      const key = quoteKeyOf(u, { provider: prov && prov.id, model: rm.id,
+      const key = takeQuoteKeyOf(u, { provider: prov && prov.id, model: rm.id,
         intent: ctx.intent, mode: ctx.mode, topBools: ex.topBools, shapeFields: ex.shapeFields,
         caps: ctx.caps, combo: u.combo });
       let g = groups.get(key);

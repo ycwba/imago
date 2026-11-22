@@ -4,6 +4,7 @@
    document / window 用参数名遮蔽全局。 */
 
 import { createBoardTools } from '../board.js';
+import * as ShotCfg from '../shot-cfg.js';
 import { createSplitAssets } from '../split-assets.js';
 import { chainModelRepick, hasTailFrame, isRunning, tailCandOf } from '../chain.js';
 import { byCreated } from '../takes.js';
@@ -140,6 +141,10 @@ const BoardTools = createBoardTools({
   newShot, setShotDur, removeShot, uid, Wb, feedScenePics, clampShotDurations,
   /* E 里来的是箭头（Panel 那一位，避开 TDZ），改稿落盘挂图走它。 */
   bindShotPics,
+  /* 清单正文里那句「型号：平台 · 型号 · 声明里那些配置的当前值」：
+     配置项与摘要都归 `shot-cfg.js`，这里只把当前型号目录递进去（不另拼一份字段清单）。
+     目录带 5 秒记忆，能力逐家到货时由 apply.js 的 `wb:cap-ready` 一起作废。 */
+  takeCfgText: take => ShotCfg.summaryOf(take, ShotCfg.catalogCached(shotModels(null)), { withDur: false }),
 });
 const { snapBoard, boardListText, boardFullItemsOf, applyBoardFull } = BoardTools;
 

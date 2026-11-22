@@ -3,6 +3,40 @@
 版本号以 `package.json` 的 `version` 为唯一真相；本文件按批次记「改了什么 / 影响什么 / 要不要重打基线」。
 提交历史里的 C / S / F / B / G 是批次代号，不是版本号。
 
+## 0.9.0 — 2026-11-22（拆分镜按镜头选型号与配置）
+
+拆分镜的 AI 在出方案时能**按镜头选视频型号、读取并填写该型号声明的全部配置**，审查弹窗里每行可以
+直接改型号与配置，AI 助手也能读型号目录、改某一镜的配置。核心是「**只认声明，不写死配置名清单**」：
+型号声明里任何数组型、非结构键都自动成为配置项 —— 平台新增一格配置，`{models}` 文本、审查弹窗、
+助手目录、提交体与报价体一起出现，不改代码。（`docs/已完成-拆分镜型号与配置-2026-11-22.md`）
+
+- **公共层先动态化**：`AdvParams.plan({dynamic})` 扫声明里的通用配置（`STRUCT_KEYS` 只排声明结构，不是配置白名单），
+  返回 `extra`（真发出去的那一份）与 `dynamic`（配置项清单）；不传 `dynamic` 时行为逐字不变。
+  `Capabilities.scopedOptions` 改为「凡是这个型号声明过的键都跟随模式覆盖」；`AssetLib.estimateCost`
+  的报价体加泛型 `params` 通道（与 `Api.createBody` 同一立场，空值不发、已映射的键不重复写）。
+- **唯一编排层 `web/director/shot-cfg.js`**：`catalogOf` / `modelsText` / `fieldsOf` / `normalize` /
+  `summaryOf` / `applyToTake` / `quoteArgsOf` / `quoteKeyOf` / `advDeclsOf` / `advCtxOf`。
+  它不维护任何配置名清单，选项与校验仍只走 `Capabilities` / `AdvParams` / `AdvExtras`。
+- **型号与配置的持有者是候选**：`take.opts` 存通用配置，`take.adv` 存三处高级开关；标准字段落点仍由
+  `AdvParams.SPEC` 决定。拆分镜只写 `defaultTakeOf(sh)`，`cfg = null` = 不动这一镜。
+- **Skill 契约**：`split-script` / `split-follow` 各 +1 版，新增 `{models}` 段与 `model` / `params` 字段；
+  `params` 是开放对象（键与取值照 `{models}` 抄），时长只写顶层 `duration`，条数由用户控制。
+  `board-vars.js` 与 `TextAI.SKILL_VARS` 补 `models`；`npm run build` 重生成 DEF 与契约副本。
+- **链路**：`board.js` 收 `model` / `params` 并在清单正文里印「型号：…」；`apply.js` 先归一
+  （`normalizeItems`）再拆长镜头，落盘只写带 `cfg` 的行；`chain.js` 按**所选型号**的上限拆段、段继承整份配置、
+  不收首帧的型号按「第 1 段保留 / 整条接续镜回落」处理；`estimate.js` 的整批估价改成按 `quoteKeyOf` 分组
+  （文案「按各行所选规格估算」）；`gen.js` 把 `take.opts` 并入提交体的 `params`。
+- **审查弹窗**：`forms.js` 的 `openBoard` 接受可选适配器 `o.cfg`（只有导演台传），每行正文下面画一条
+  压缩配置行（型号按平台分组 + 声明里每一项 + 「高级 (N)」），改型号只重画这一行的配置条；
+  `snapshot()` 带 `cfg` / `base`，`estSig` 把型号与配置算进指纹（改配置就重问价）。
+- **助手**：只读 `shot_models`（与 Skill 的 `{models}` 同一份文本）；写 `configure_shot`
+  （`ACTION_META` = write / DIRECTOR / undo_edit，`params` 是开放对象）；桥新增 `shot` op
+  （strict 校验 → 撤销窗 → `applyToTake` → 重画 → 落盘），`context()` 的当前镜补「当前配置」。
+- 判断据：新增 `tests/director-shot-cfg.mjs`（装真 `gen-forms.js`，用虚构的 `looks` 键证明零改码流转）；
+  `tests/director-board.mjs` 补快照带配置 / 解析原样 / 落盘只写带 cfg 的行；`tests/director-chain.mjs`
+  补「按所选型号上限拆 / 段继承 / 首帧回落」；`tests/assetlib-cache.cjs` 补报价与提交两条泛型参数通道。
+  `tests/spa.cjs` 首屏字节登记 +17.1KB（原因已写）；`tests/all.cjs` 登记新判据。
+
 ## 0.8.0 — 2026-11-22（拆分镜素材范围：默认不新建素材）
 
 导演台「拆分镜」的**素材范围**多一档「不新建素材（不碰素材库）」，并把它设为默认落点 ——

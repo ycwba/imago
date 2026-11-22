@@ -181,6 +181,38 @@ function boot() {
     qres.ok && sent && sent.body.params.duration_seconds === 10 && !('duration_seconds' in sent.body),
     JSON.stringify(qres) + ' | ' + JSON.stringify(sent && sent.body));
 
+  /* 声明型配置（型号声明里多写一格数组）走**泛型参数通道**：报价体与提交体都要带出去 ——
+     页面上选了它、报价也该按它算，不能只在提交那一刻才出现。这一格的名字是虚构的
+     （平台哪天新增配置就是这个形状），代码里没有任何一张表认得它。 */
+  const dynQuoteProv = {
+    id: 'quote-dyn-probe', name: '报价泛型探针', relay: '/shizhen-audio',
+    endpoints: { quote: '/web-api/quote' },
+    pricing: { type: 'quote', currency: '¥', endpoint: 'quote', method: 'POST', needDuration: false,
+      body: { endpoint: 'model' }, consts: { params: { prompt: '报价预估（不创建任务）' } },
+      amountField: 'estimated_cost_cny' },
+  };
+  let dynSent = null;
+  ctx.Net = { fetch: async (url, opt) => {
+    dynSent = { url, body: JSON.parse(opt.body) };
+    return { ok: true, status: 200, json: async () => ({ estimated_cost_cny: 0.03 }) };
+  } };
+  const dynRes = await Lib.estimateCost(dynQuoteProv, { id: 'h3_any', options: {} },
+    { duration: 5, params: { style_a: 'cinematic', empty_one: '' } });
+  ok('报价体带出声明型配置（泛型 params → 顶层），空值不发',
+    dynRes.ok && dynSent && dynSent.body.style_a === 'cinematic' && !('empty_one' in dynSent.body),
+    JSON.stringify(dynRes) + ' | ' + JSON.stringify(dynSent && dynSent.body));
+
+  const dynCreateProv = {
+    id: 'create-dyn-probe', name: '提交泛型探针', kind: 'video', relay: '/probe-v',
+    endpoints: { create: '/create' },
+    create: { body: { endpoint: 'model' }, nest: { params: [['prompt', 'prompt']] } },
+  };
+  const dynBody = A.createBody(dynCreateProv, { model: 'h3_any', prompt: '一句',
+    params: { style_a: 'cinematic', seed: 42 } });
+  ok('提交体带出同一条声明型配置（进声明点名的嵌套对象，未声明的键才落顶层）',
+    dynBody.params && dynBody.params.style_a === 'cinematic' && dynBody.params.seed === 42
+    && !('style_a' in dynBody), JSON.stringify(dynBody));
+
   /* 平台配音折算（create.voiceDub，拾帧 h3_ref2v）：开关与「声音原话」不按泛型落位发，
      createBody 按 create.voiceDub 折算成 params.voice_audio:[1..N] 与 params.voice_texts:{"1":…}。
      装真 api.js，看实际拼出来的体。Capabilities 没装（这张判据不测那一层），给一份最小桩。 */

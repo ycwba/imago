@@ -5,7 +5,7 @@
      chainDeps      哪些镜头在等上一镜的尾帧、等的是谁、为什么还没得接
      splitLongShots 长镜头按接续型号拆成几段（总秒数守恒，第二段起 chain:'tail'）
      pickChainModel 从可用型号里挑能接首帧、且能覆盖该段时长的型号
-     quoteKeyOf     一次报价的稳定键（不含 count，方便把同一规格的多镜合并成一次询价）
+     takeQuoteKeyOf 一次报价的稳定键（时间线成交条那一份）（不含 count，方便把同一规格的多镜合并成一次询价）
      sumQuotes      把多次询价结果收成一份账（缺金额绝不当 0、多币种不合并）
      runWithDeps    依赖式调度器：只把真正在提交的那一下算进并发名额 */
 
@@ -213,14 +213,38 @@ export function splitLongShots(items, opts) {
        按各自型号夹过的，再按接续型号拆段等于把已经生成过内容的镜头换成空壳。 */
     if (o.keep && o.keep(src)) { out.push(src); return; }
     const total = Math.round(Number(src.dur));
-    if (!Number.isFinite(total) || total <= 0 || total <= allMax) { out.push(dropChainPics(src)); return; }
-    const model = pickChainModel(o.models, o.currentModel || '', 0, null);
-    const min = Math.max(1, Number(model && model.min) || 0);
-    const max = Number(model && model.max) || 0;
-    if (!model || !max) {
+    /* 行上带显式型号时，上限按**那个型号**声明的区间；没有才退回「全型号最大」。 */
+    const rowEntry = (src.cfg && src.cfg.model)
+      ? (o.models || []).find(m => m && m.id === src.cfg.model) || null : null;
+    const rowMax = rowEntry && Number(rowEntry.max) > 0 ? Number(rowEntry.max) : 0;
+    if (!Number.isFinite(total) || total <= 0 || total <= (rowMax || allMax)) {
+      out.push(dropChainPics(src));
+      return;
+    }
+    const chainPick = pickChainModel(o.models, o.currentModel || '', 0, null);
+    /* 分段用的型号与「第 1 段能保留的显式型号」是两件事：
+       · 显式型号能接首帧 → 每一段都用它；
+       · 显式型号不收首帧：
+           - 这一行本身是接续镜（chain:'tail'）→ 整条改用接续型号（记一条说明）；
+           - 只是长镜头要拆 → 第 1 段保留显式型号，第 2 段起换接续型号（也记一条说明）。
+       没有显式型号的老路径一个字都不变：整行按程序挑的接续型号拆。 */
+    /* 显式型号能接首帧 → 每一段都用它；不能接、而这一行本来不接续 → 只有第 1 段能用它。 */
+    const explicitAll = !!(rowEntry && rowEntry.first);
+    const explicitFirst = !!(rowEntry && !rowEntry.first && src.chain !== 'tail');
+    /* 分段的区间按谁算：显式型号自己声明了区间就用它（每段都得落进去），
+       没声明（或只能用于第 1 段）就按接续型号的区间算 —— 后续段必须能接首帧。 */
+    let model = chainPick;
+    if (explicitAll && Number(rowEntry.max) > 0) model = rowEntry;
+    const min = Math.max(1, Number(model && model.min) || 0,
+      explicitFirst ? (Number(rowEntry.min) || 0) : 0);
+    const max = Math.min(Number(model && model.max) || 0,
+      explicitFirst && Number(rowEntry.max) > 0 ? Number(rowEntry.max) : Infinity);
+    if (!model || !(max > 0)) {
       const kept = dropChainPics(src);
       out.push(kept);
-      impossible.push({ item: kept, why: '没有支持首帧、又声明了时长区间的接续型号' });
+      impossible.push({ item: kept, why: explicitFirst
+        ? '「' + (rowEntry.name || rowEntry.id) + '」不收首帧，而这一镜也找不到能接首帧的接续型号'
+        : '没有支持首帧、又声明了时长区间的接续型号' });
       return;
     }
     const n = Math.ceil(total / max);
@@ -237,6 +261,11 @@ export function splitLongShots(items, opts) {
     const base = dropChainPics(src);
     for (let i = 0; i < n; i++) {
       const suffix = n > 1 ? '（' + (i + 1) + '/' + n + '）' : '';
+      /* 第 1 段保留显式型号（它不接续、用不着首帧）；其余段都是程序代选的接续型号。
+         显式型号自己能接首帧时，每一段都留着它 —— 那不是「程序代选」。 */
+      const keepExplicit = explicitAll || (i === 0 && explicitFirst);
+      const segModel = keepExplicit ? rowEntry : model;
+      const programPicked = !keepExplicit;
       const next = Object.assign({}, base, {
         key: String(src.key == null ? '' : src.key) + suffix,
         name: segName(src.name, suffix).slice(0, maxNameLen),
@@ -247,9 +276,23 @@ export function splitLongShots(items, opts) {
         who: i === 0 ? src.who : '',
         note: i === 0 ? src.note : '',
         label: String(src.label || '') + (n > 1 ? ' · 第 ' + (i + 1) + '/' + n + ' 段' : ''),
-        chainModel: model.id,
+        /* `chainModel` 只给**程序代选**的型号（落盘时写 model + modelAuto:'chain'）；
+           显式型号走 cfg.model，这里留空 —— 两个来源不混。 */
+        chainModel: programPicked ? model.id : '',
         splitOf: src.key,
       });
+      /* 拆出来的每一段继承整份配置（型号 / 标准字段 / opts / adv）：第 1 段沿用，
+         后续段只把型号换成接续型号（深拷贝一份，改一段不牵动另一段）。 */
+      if (src.cfg && typeof src.cfg === 'object') {
+        const segCfg = JSON.parse(JSON.stringify(src.cfg));
+        segCfg.model = segModel.id;
+        /* 时长也跟着分段走：落盘时 `applyToTake` 会按 cfg.dur 再写一次候选，
+           不跟着改就会把整段 30 秒写回一条 10 秒的接续片段上。 */
+        segCfg.dur = durs[i];
+        if (keepExplicit) { segCfg.modelChosen = true; segCfg.modelAuto = ''; }
+        else if (programPicked) { segCfg.modelChosen = false; segCfg.modelAuto = 'chain'; }
+        next.cfg = segCfg;
+      }
       /* 第 2 段起一定是接续段：原镜头的随附图只留在第 1 段，不能复制给后续段。 */
       if (i > 0) next.pics = [];
       out.push(next);
@@ -272,7 +315,7 @@ function stable(v) {
   if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
   return '{' + Object.keys(v).sort().map(k => k + ':' + stable(v[k])).join(',') + '}';
 }
-export function quoteKeyOf(take, ctx) {
+export function takeQuoteKeyOf(take, ctx) {
   const t = take || {};
   const c = ctx || {};
   return [

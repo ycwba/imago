@@ -2,6 +2,7 @@
    从 web/director/engine.js 拆出；镜头工厂、时长夹取、场景图与状态判据由 createBoardTools 注入。 */
 import { ctxClip, BOARD_CTX_PROMPT } from './util.js';
 import { defaultTakeOf, setShotPrompt, takeStatusZh } from './takes.js';
+import { applyToTake } from './shot-cfg.js';
 
 /* ---------- 新短片的「没动过」判据（拆分镜自动命名的三件套） ----------
    全是**默认值**比对，不近似、不猜：动过一格就不算没动过。
@@ -67,7 +68,7 @@ export function matchSceneOf(name, scenes) {
 }
 
 export function createBoardTools(ctx) {
-  const { durWritable, nameKey, newShot, setShotDur, removeShot, uid, Wb, feedScenePics, clampShotDurations, bindShotPics } = ctx;
+  const { durWritable, nameKey, newShot, setShotDur, removeShot, uid, Wb, feedScenePics, clampShotDurations, bindShotPics, takeCfgText } = ctx;
 
 function snapBoard(scenes) {
   return (scenes || []).map((sc, si) => ({
@@ -97,6 +98,13 @@ function snapBoard(scenes) {
       takes: cs.slice(0, 4).map(c => ({ status: takeStatusZh(c),
         text: ctxClip(String(c.prompt == null ? '' : c.prompt).replace(/\s+/g, ' ').trim(), 60) })),
       takeMore: Math.max(0, cs.length - 4),
+      /* 这一镜现在用的型号与它声明里的配置（按声明原键拼，没声明的项目一个字不提）：
+         AI 改稿时要看得见「这一镜已经定成什么样」，否则它会把型号当成没设过、或者
+         把「换成横屏」理解成改提示词。`cfgText` 由页面按当前型号目录现算（shot-cfg.js）。 */
+      model: String((def && def.model) || ''),
+      opts: (def && def.opts && typeof def.opts === 'object' && !Array.isArray(def.opts)) ? { ...def.opts } : {},
+      adv: (def && def.adv && typeof def.adv === 'object') ? JSON.parse(JSON.stringify(def.adv)) : {},
+      cfgText: (typeof takeCfgText === 'function' && def) ? String(takeCfgText(def) || '') : '',
       };
     }),
   }));
@@ -123,6 +131,9 @@ function boardListText(snap) {
           + (t.takeMore ? '，另 ' + t.takeMore + ' 条未列' : '')
         : '';
       out.push(`  镜头 ${t.ref}${nm}（${t.dur ? t.dur + ' 秒' : '时长未定'}${chain}${refs}）：${body}${takes}`);
+      /* 型号与配置各占一行（缩进比镜头正文再深一格）：它是「这一镜怎么拍」的一部分，
+         与提示词分开写才不会被当成正文的一部分照抄。没设过型号的镜头不写这一行。 */
+      if (t.cfgText) out.push(`    型号：${t.cfgText}`);
     });
   });
   return out.join('\n');
@@ -168,6 +179,12 @@ function boardFullItemsOf(j, snap, pics) {
       const nm = String(s.name == null ? '' : s.name).trim().slice(0, 12);
       const dur = rawSec(s.duration);
       const chain = String(s.chain == null ? '' : s.chain) === 'tail' ? 'tail' : '';
+      /* 型号与参数**原样**挂在行上：认领（型号是否存在、键与取值合不合法、要不要夹时长）
+         统一交给 `shot-cfg.js` 的 normalize —— 这里只回答「AI 写了什么」，
+         不校验也不猜，否则「AI 说的」与「程序认成的」会变成两处各判一半。 */
+      const model = String(s.model == null ? '' : s.model).trim();
+      const params = (s.params && typeof s.params === 'object' && !Array.isArray(s.params))
+        ? Object.assign({}, s.params) : {};
       /* 随附图：图号在这里翻成下标。接上一镜的行不挂图（互斥），图号进冲突账报数 ——
          但 ref 行已有参考素材时，落盘会拒绝把它改成接续（见 applyBoardFull），图照常带上。 */
       const pr = picsIdxOf(s.pics, pics);
@@ -183,7 +200,7 @@ function boardFullItemsOf(j, snap, pics) {
           scene: scName || hit.S.name,      // 展示用：AI 给的场名（落盘不动现有镜头的场景归属）
           curScene: hit.S.name,             // 这一镜现在的场名（label 与报数用它）
           name: nm, dur, note, text: text || t.prompt,
-          chain, pics: picIdxs,
+          chain, pics: picIdxs, model, params,
           upd: true,
           label: '改 · ' + hit.S.name + ' · ' + t.ref + (dur ? '（' + dur + 's）' : ''),
         });
@@ -197,7 +214,7 @@ function boardFullItemsOf(j, snap, pics) {
         key: (scName || ('场景 ' + (sci + 1))) + '·' + (shi + 1),
         ref: '', scene: scName, curScene: '',
         name: nm, dur, note, text,
-        chain, pics: picIdxs,
+        chain, pics: picIdxs, model, params,
         upd: false,
         label: (scName ? scName + ' · ' : '') + '新镜头' + (dur ? '（' + dur + 's）' : ''),
       });
@@ -259,6 +276,9 @@ function applyBoardFull(items, scenes, pics) {
         def.modelAuto = '';
         r.unchained++;
       }
+      /* 型号与配置：`it.cfg` 为空 = AI 没点名这一镜的配置，一个字都不动
+         （现有镜头的型号、标准字段、`opts`、`adv` 全部原样保留）。 */
+      if (it.cfg && def) applyToTake(def, it.cfg);
       if (it.pics && it.pics.length) picJobs.push({ sh, idxs: it.pics });
       r.upd++; touched.push(sh);
       if (!atRef) atRef = sh;
@@ -283,8 +303,10 @@ function applyBoardFull(items, scenes, pics) {
       sh.note = String(it.note || '');
       if (it.dur != null) setShotDur(sh, it.dur);
       if (it.chain === 'tail' && def) def.linkPrev = 'tail';
-      /* 长镜头拆段那一路算好的接续型号照落（秒数是照它的区间分的）。 */
+      /* 长镜头拆段那一路算好的接续型号照落（秒数是照它的区间分的）；
+         行上带着完整配置时再落一次（`applyToTake` 在最后：显式型号赢过 chainModel）。 */
       if (it.chainModel && def) { def.model = String(it.chainModel); def.modelAuto = 'chain'; }
+      if (it.cfg && def) applyToTake(def, it.cfg);
       if (it.pics && it.pics.length) picJobs.push({ sh, idxs: it.pics });
       sc.shots.push(sh);
       made.push(sh); touched.push(sh); r.add++;

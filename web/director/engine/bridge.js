@@ -21,6 +21,8 @@
    弹层、拖拽示意与键盘监听不会挂到别的常驻页面上。
    ========================================================================== */
 import { escHTML, num, round1, round2, ctxClip, spdTxt } from '../util.js';
+import { defaultTakeOf } from '../takes.js';
+import * as ShotCfg from '../shot-cfg.js';
 import {
   LANE_MAX, MIN_CAPTION_SECONDS, MIN_CLIP_SECONDS,
   captionHighlighted, captionPositions, captionStyleOf, clamp, deriveTimeline,
@@ -63,6 +65,8 @@ export function createBridge(E, document, window) {
     mediaInfo,
     renderAll,
     setStatus,
+    scheduleSave,
+    shotModels,
     Export,
   } = E;
 
@@ -725,6 +729,43 @@ export function createBridge(E, document, window) {
     return { kind: 'undo', mode, steps: Math.min(steps, n), n };
   }
 
+  /* ---------- 镜头配置：读目录 / 改某一镜（型号 + 该型号声明的全部配置） ----------
+     校验全走 `shot-cfg.js` 的 normalize（strict）：型号不存在、键不认识、值越界、开关不适用
+     都当场拒，并把该型号实际可用的键 / 值列出来（助手据此重试）。
+     写只写**那一条候选**（默认候选；`take` 点名时按第几条），不碰别的镜头、不碰别的候选。 */
+  const shotCat = () => ShotCfg.catalogCached(shotModels(null));
+  function shotTarget(a) {
+    a = a || {};
+    const s = shotOf(a); if (s.err) return s;
+    const sh = s.sh;
+    let c = defaultTakeOf(sh);
+    if (a.take != null || a.candId != null) {
+      const q = candOf(sh, a, 'default'); if (q.err) return q;
+      c = q.c;
+    }
+    if (!c) return loose('「' + sh.name + '」还没有候选：先生成或导入一条视频');
+    return { sc: s.sc, sh: sh, take: c };
+  }
+  function shotPlan(a) {
+    a = a || {};
+    const t = shotTarget(a); if (t.err) return t;
+    const cat = shotCat();
+    if (!cat.list.length) return loose('型号目录还没到（能力清单还在取）：等这一页把型号列出来再改');
+    /* 接续镜（`linkPrev: 'tail'` 且没有显式首帧）只能用收首帧的型号 ——
+       这条判据在 normalize 里那份「接续能力」里，这里只把形状告诉它。 */
+    const chained = t.take.linkPrev === 'tail' && !t.take.firstFrame;
+    let r;
+    try {
+      r = ShotCfg.normalize({ model: a.model, duration: a.duration, params: a.params,
+        chain: chained ? 'tail' : '' }, {
+        /* `allowDurOnly`：助手可以只改时长（其余配置按这一镜现在的样子带着）。 */
+        catalog: cat, base: t.take, strict: true, chain: chained ? 'tail' : '', canDur: true, allowDurOnly: true,
+      });
+    } catch (e) { return loose(errText(e)); }
+    if (!r.cfg) return loose('没说要改什么：给 model（型号）/ params（配置）/ duration（秒数）里的至少一项');
+    return { kind: 'shot', sc: t.sc, sh: t.sh, take: t.take, cfg: r.cfg, notes: r.notes, cat: cat };
+  }
+
   /* left / right 不走工具条（工具条的剪子认播放头）：直接用 tl-resize 那两把剪子裁这一段。
      剪尾带波纹（后面开跑的定时块跟着挪），剪头不带（起点是累加出来的，前面没有「边界之后」）。 */
   function cutTrim(p) {
@@ -752,6 +793,7 @@ export function createBridge(E, document, window) {
     if (!p || p.err) return null;
     if (p.kind === 'select') return ['select', (p.sh && p.sh.id) || '', (p.c && p.c.vid) || ''];
     if (p.kind === 'cut') return ['cut', (p.block && p.block.item && p.block.item.id) || ''];
+    if (p.kind === 'shot') return ['shot', (p.sh && p.sh.id) || '', (p.take && p.take.vid) || ''];
     if (p.kind === 'subtitle') return ['subtitle', p.mode === 'targeted' ? ((p.target && p.target.id) || '') : p.mode];
     if (p.kind === 'undo') return ['undo'];
     return ['set', p.kind, (p.it && p.it.id) || ''];
@@ -761,6 +803,7 @@ export function createBridge(E, document, window) {
     if (op === 'select') return selectPlan(a);
     if (op === 'cut') return cutPlan(a);
     if (op === 'set') return setPlan(a);
+    if (op === 'shot') return shotPlan(a);
     if (op === 'undo') return undoPlan(a);
     return loose('不认识的时间线动作：' + op);
   }
@@ -778,6 +821,16 @@ export function createBridge(E, document, window) {
             '候选：第 ' + (p.i + 1) + ' / ' + (p.sh.candidates || []).length + ' 条 · ' + round1(candDur(p.c, p.sh)) + ' 秒',
             '状态：' + (p.c.status || '未知'),
             '动作：设为选用 —— 成片里这一镜的片段换成这一条' + (p.already ? '（已经是，执行不会改任何东西）' : '')] };
+      }
+      if (op === 'shot') {
+        const oldModel = p.take.model ? p.take.model : '（按程序默认）';
+        const lines = [
+          '镜头：' + capTxt(p.sh.name, 40) + (p.sc ? '（' + capTxt(p.sc.name, 20) + '）' : ''),
+          '型号：' + oldModel + (oldModel === p.cfg.model ? '（不变）' : ' → ' + p.cfg.model),
+          '改后：' + (ShotCfg.summaryOf(p.cfg, p.cat) || '—'),
+        ];
+        (p.notes || []).forEach(x => lines.push('说明：' + x));
+        return { ok: true, text: '改「' + capTxt(p.sh.name, 30) + '」的型号与配置', lines: lines };
       }
       if (op === 'cut') {
         const b = p.block;
@@ -854,6 +907,20 @@ export function createBridge(E, document, window) {
           + ' 段、共 ' + sec(rows.length ? rows[rows.length - 1].end : 0) + ' 秒。要退回就说「撤销最近一步」。';
         setStatus('<span class="ok">✓ ' + escHTML(text) + '</span>');
         return { ok: true, text, changedIds: [p.sh.id] };
+      }
+      if (op === 'shot') {
+        const w = undoWindow('AI 改镜头配置：' + capTxt(p.sh.name, 30), () => null);
+        if (w && w.err) return w;
+        try {
+          /* 唯一写入口（`shot-cfg.js`）：只写这一条候选的型号 / 标准字段 / `opts` / `adv`。 */
+          ShotCfg.applyToTake(p.take, p.cfg);
+          renderAll();
+          scheduleSave();
+        } finally { Edit.closeUndoWindow(); }
+        const text = '已把「' + capTxt(p.sh.name, 30) + '」改成 ' + (ShotCfg.summaryOf(p.cfg, p.cat) || p.cfg.model)
+          + '。要退回就说「撤销最近一步」。';
+        setStatus('<span class="ok">✓ ' + escHTML(text) + '</span>');
+        return { ok: true, text: text, changedIds: [p.sh.id] };
       }
       if (op === 'cut') {
         const r = (p.way === 'left' || p.way === 'right') ? cutTrim(p) : cutDelegated(p);
@@ -1195,6 +1262,10 @@ export function createBridge(E, document, window) {
         const k = list.findIndex(x => x.vid === sh.selId);
         out.当前镜头 = capTxt(sh.name, 30);
         out.镜头id = sh.id;
+        /* 这一镜现在的型号与配置（一句摘要，与清单正文 / 审查弹窗同一份拼法）：
+           助手不用点开右栏就知道「它现在按什么规格出」，改配置时也不会把参数当成没设过。 */
+        const def0 = defaultTakeOf(sh);
+        if (def0) out.当前配置 = ShotCfg.summaryOf(def0, shotCat()) || '';
         out.选用 = k >= 0 ? ('第 ' + (k + 1) + ' 条') : '未选用';
         out.候选 = list.slice(0, 12).map((x, i) => ({
           序号: i + 1, id: x.vid, 状态: x.status || '', 秒: round1(candDur(x, sh)), 选用: x.vid === sh.selId,
@@ -1204,6 +1275,9 @@ export function createBridge(E, document, window) {
     },
     subtitle: a => subtitleInfo(a),
     srt: () => srtOut(),
+    /* 这一次可选的视频型号与它们声明的配置（与拆分镜 Skill 的 `{models}` 同一份文本）：
+       助手据此知道「有哪些型号、每一型能填哪些键、各能取什么值」，不用猜 id。 */
+    shotModels: () => ShotCfg.modelsText(shotCat()),
     mediaInfo: a => mediaCheck(a),
     mediaFrames: a => mediaFrames(a),
     asrStart: a => asrStart(a),

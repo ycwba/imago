@@ -287,6 +287,8 @@ run('tests/raw-preview.mjs', process.execPath, ['tests/raw-preview.mjs']);
 run('tests/skill-refvars.mjs', process.execPath, ['tests/skill-refvars.mjs']);
 /* 接续拆分镜的纯算法：顺序 / 依赖原因码 / 选型 / 拆分守恒 / 报价键与合计。 */
 run('tests/director-chain.mjs', process.execPath, ['tests/director-chain.mjs']);
+/* 拆分镜的型号与配置编排：目录 / 目录文本 / 声明型配置零改码 / 归一与 strict / 唯一写入口 / 报价键。 */
+run('tests/director-shot-cfg.mjs', process.execPath, ['tests/director-shot-cfg.mjs']);
 /* 依赖式批量调度：等上一镜、失败级联、等待不占提交名额。 */
 run('tests/director-genall.mjs', process.execPath, ['tests/director-genall.mjs']);
 /* 场景镜头命名：本机素材名与 FCPXML 包内名同源（补零 / 截断 / 单扩展名 / 去重）。 */

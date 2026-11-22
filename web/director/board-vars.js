@@ -62,6 +62,9 @@ export function createBoardVars(ctx) {
       assets: x.assets || '',
       board: x.board || '',
       dur: x.dur || '',
+      /* `{models}` = 这一次可选的视频型号与**型号声明里的全部配置**（`shot-cfg.js` 的 modelsText）。
+         这一份与助手 `shot_models` 共用：Skill 里写 `{models}`，程序按当前型号目录现填。 */
+      models: x.models || '',
       title: x.title || '',
     };
   }

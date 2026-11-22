@@ -27,12 +27,16 @@ const tools = createBoardTools({
   clampShotDurations: () => ({ fixed: 0, detail: '', more: 0 }),
   /* AI 点的随附图挂镜（bindShotPics 的桩）：按图号全收，够验证挂图账的形状。 */
   bindShotPics: (sh, idxs) => ({ n: idxs.length, shots: idxs.length ? 1 : 0, dup: 0, why: '', unknown: 0 }),
+  /* 清单正文里那句「型号：…」的桩：真拼法归 shot-cfg.js（那边自己有一份判据）。 */
+  takeCfgText: take => (take && take.model ? '探针 · ' + take.model + (take.tier ? ' · ' + take.tier : '') : ''),
 });
 
 const scenes = [{
   id: 'sc1', name: '场景一', shots: [
     { id: 's1', name: '镜头 1', line: '', lineWho: '',
-      candidates: [{ vid: 'c1', status: 'draft', origin: 'auto', prompt: '旧提示词', dur: 5 }] },
+      candidates: [{ vid: 'c1', status: 'draft', origin: 'auto', prompt: '旧提示词', dur: 5,
+        model: 'shot-a', tier: 'fast', opts: { looks: 'anime' },
+        adv: { bools: { bool_generate_audio: '0' }, topBools: {}, shape: {} } }] },
     { id: 's2', name: '镜头 2', line: '', lineWho: '',
       candidates: [{ vid: 'c2', status: 'draft', origin: 'auto', prompt: '第二镜', dur: 5 }] },
   ],
@@ -44,9 +48,14 @@ assert.equal(snap[0].shots[0].dur, 5);
 assert.equal(snap[0].shots[0].ref, 's1-1', '快照行带 ref 锚点（s场-镜）');
 assert.equal(snap[0].shots[1].ref, 's1-2');
 assert.ok(!('line' in snap[0].shots[0]), '快照不再喂台词（拆分镜不产出 line/speaker）');
+assert.equal(snap[0].shots[0].model, 'shot-a', '快照带这一镜现在用的型号');
+assert.deepEqual(snap[0].shots[0].opts, { looks: 'anime' }, '快照带声明型配置');
+assert.equal(snap[0].shots[0].adv.bools.bool_generate_audio, '0', '快照带三处高级声明');
+assert.equal(snap[0].shots[1].model, '', '没设过型号的镜头就是空串');
 const text = tools.boardListText(snap);
 assert.ok(text.includes('场景 1') && text.includes('s1-1') && text.includes('旧提示词'), text);
 assert.ok(!text.includes('台词'), '清单正文不再列台词段');
+assert.ok(text.includes('型号：探针 · shot-a · fast'), '清单正文要写出这一镜的型号与配置：' + text);
 
 /* ---------- 统一格式解析：改（带 ref）+ 加（不带 ref）一份方案 ---------- */
 {
@@ -55,7 +64,8 @@ assert.ok(!text.includes('台词'), '清单正文不再列台词段');
     title: '测试短片',
     scenes: [
       { name: '场景一', shots: [
-        { ref: 's1-1', prompt: '新提示词', duration: 8, name: '改后名', note: '画面说明' },
+        { ref: 's1-1', prompt: '新提示词', duration: 8, name: '改后名', note: '画面说明',
+          model: 'probe/shot-a', params: { tier: 'fast', looks: 'anime' } },
         { prompt: '新增的一镜', duration: 4 },
         { ref: 's9-9', prompt: '对不上的也当新镜' },
       ] },
@@ -75,6 +85,8 @@ assert.ok(!text.includes('台词'), '清单正文不再列台词段');
   assert.equal(up.text, '新提示词');
   assert.equal(up.dur, 8);
   assert.equal(up.name, '改后名');
+  assert.equal(up.model, 'probe/shot-a', 'AI 写的型号原样挂在行上');
+  assert.deepEqual(up.params, { tier: 'fast', looks: 'anime' }, 'AI 写的参数原样挂着（认领在 shot-cfg）');
   const chainNew = parsed.items[3];
   assert.equal(chainNew.chain, 'tail');
   assert.deepEqual(chainNew.pics, [], '接上一镜的新镜不挂图（互斥）');
@@ -119,6 +131,41 @@ assert.ok(!text.includes('台词'), '清单正文不再列台词段');
   assert.equal(scenes2[1].name, '新场景');
   assert.equal(scenes2[1].shots[0].candidates[0].prompt, '别场镜头');
   assert.equal(out.touched.length, 3, '改到的与新插的都要交给调用方夹时长');
+}
+
+/* ---------- 型号与配置落盘：只有带着 cfg 的行才写；没提的镜头一个字都不动 ---------- */
+{
+  const sc4 = [{ id: 'sc4', name: '场景', shots: [
+    { id: 's6', name: '一镜', line: '', lineWho: '',
+      candidates: [{ vid: 'c6', status: 'draft', origin: 'auto', prompt: '原样', dur: 5,
+        model: 'old-model', tier: 'fast', res: '720p', opts: { keep: '1' },
+        adv: { bools: {}, topBools: {}, shape: {} } }] },
+    { id: 's7', name: '二镜', line: '', lineWho: '',
+      candidates: [{ vid: 'c7', status: 'draft', origin: 'auto', prompt: '没提', dur: 5,
+        model: 'stay-model', tier: 'quality' }] },
+  ] }];
+  const cfg = {
+    model: 'shot-a', modelAuto: '', modelChosen: true, provider: 'probe', modelKey: 'probe/shot-a',
+    dur: 9, tier: 'quality', res: '1080p', ar: '16:9',
+    opts: { looks: 'cinematic' },
+    adv: { bools: { bool_generate_audio: '1' }, topBools: {}, shape: { upscale: '2x' } },
+    entry: null, base: null,
+  };
+  const items = [{ upd: true, shotId: 's6', text: '原样', name: '', dur: 9, chain: '', pics: [], cfg: cfg }];
+  const out = tools.applyBoardFull(items, sc4, []);
+  assert.equal(out.upd, 1);
+  const c6 = sc4[0].shots[0].candidates[0];
+  assert.equal(c6.model, 'shot-a', '型号落到默认候选上');
+  assert.equal(c6.modelAuto, '', '明确点名的型号不留「程序代选」标记');
+  assert.equal(c6.tier, 'quality');
+  assert.equal(c6.res, '1080p');
+  assert.equal(c6.ar, '16:9', '标准字段按型号声明补齐');
+  assert.deepEqual(c6.opts, { looks: 'cinematic' }, 'opts 整份替换（旧键清掉）');
+  assert.equal(c6.adv.shape.upscale, '2x', '高级开关整份落到候选上');
+  assert.equal(c6.dur, 9);
+  const c7 = sc4[0].shots[1].candidates[0];
+  assert.equal(c7.model, 'stay-model', '没被点名的镜头型号不动');
+  assert.equal(c7.tier, 'quality', '没被点名的镜头标准字段也不动');
 }
 
 /* ---------- 首尾帧与参考图互斥：接续镜不挂图；有图的镜头不改接续 ---------- */
