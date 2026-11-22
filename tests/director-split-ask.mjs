@@ -239,4 +239,19 @@ assert.ok(!deltas.join('').includes('CALL'), 'CALL 那一轮漏进了流式面�
 assert.ok(deltas.join('').includes('最终分镜'), '最终结果没有流到面板');
 assert.equal(sseRound, 2, '流式工具循环应当两轮');
 
-console.log('✓ director-split-ask：Skill 同步 / 问答契约 / NO_ASK / focus 拼装 / 联网工具循环 / 再改契约 全部就位');
+/* ---- 批量改配置（shot_config）：与 split_follow 同一套登记，八处一个都不许漏 ---- */
+assert.equal(bodyOf('skills/shot-config/SKILL.md'), TextAI.DEF.shot_config,
+  'skills/shot-config/SKILL.md 与 TextAI.DEF.shot_config 漂开了');
+assert.equal(TextAI.SKILL_CONTRACT.shot_config, 'shot_config.json', 'shot_config 没登记 SKILL_CONTRACT');
+assert.ok(TextAI.NO_ASK.includes('shot_config'), 'shot_config 必须在 NO_ASK（一次性 JSON 指令）');
+assert.ok(TextAI.SKILL_VARS['shot_config.json']?.some(v => v.name === 'board')
+  && TextAI.SKILL_VARS['shot_config.json'].some(v => v.name === 'models')
+  && TextAI.SKILL_VARS['shot_config.json'].some(v => v.name === 'what'), 'shot_config 缺变量说明');
+assert.ok(TextAI.SKILL_SCENES.some(s => s.key === 'shot_config'), 'SKILL_SCENES 缺 shot_config');
+assert.ok(TextAI.PROMPTS.some(g => (g.items || []).some(it => it.key === 'shot_config')),
+  'PROMPTS 缺 shot_config 的说明行');
+assert.ok(/shot_config\.json/.test(read('web/domain/text-ai/contracts.js')), '机器契约表缺 shot_config.json');
+assert.ok(/shot_config\.json/.test(read('server/data-hub.js')), '服务端 CONTRACTS 白名单缺 shot_config.json');
+assert.ok(/只写配置|只输出配置/.test(TextAI.DEF.shot_config), 'shot_config 必须写明只写配置');
+
+console.log('✓ director-split-ask：Skill 同步 / 问答契约 / NO_ASK / focus 拼装 / 联网工具循环 / 再改契约 / 批量改配置登记 全部就位');

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-/* 接续拆分镜的纯算法（web/director/chain.js）：顺序、依赖、选型、拆分、报价键与合计。
+/* 接续拆分镜的纯算法（web/director/chain.js）：顺序、依赖、选型、拆分与报价合计。
    这些规则一旦错，表现分别是「接错上一镜」「长镜头被悄悄截短」「预计价当 0」，都很难从界面看出来。 */
 import assert from 'node:assert/strict';
 import { shotPlacement, hasTailFrame, isRunning, chainDeps, pickChainModel, chainModelRepick,
-  splitLongShots, takeQuoteKeyOf, sumQuotes } from '../web/director/chain.js';
+  splitLongShots, sumQuotes } from '../web/director/chain.js';
 
 /* ---------- 全片顺序：跨场景连续，上一镜就是排在它前面的那一镜 ---------- */
 const a = { id: 'a', name: 'A' }, b = { id: 'b', name: 'B' }, c = { id: 'c', name: 'C' };
@@ -208,17 +208,6 @@ const shortPlain = splitLongShots([{ key: 'k', name: '短镜', dur: 5, text: '',
   { models: [splitBig], canDur: true });
 assert.deepEqual(shortPlain.items[0].pics, [4], '不接续的短镜头原样保留');
 assert.deepEqual(shortPlain.picDropped, []);
-
-/* ---------- 报价键：同规格可合并，影响价钱的输入变了就不合并 ---------- */
-const sh = { dur: 5, res: '1080p', tier: 'pro', ar: '16:9', size: '', draw: 3 };
-const qctx = { provider: 'p', model: 'm', intent: 'i', mode: 'v',
-  topBools: { b: true, a: false }, shapeFields: { s: 1 }, caps: ['x'], combo: '' };
-const k1 = takeQuoteKeyOf(sh, qctx);
-assert.equal(k1, takeQuoteKeyOf(Object.assign({}, sh, { draw: 9 }), qctx), 'count/draw 不进键');
-assert.equal(k1, takeQuoteKeyOf(sh, Object.assign({}, qctx, { topBools: { a: false, b: true } })),
-  '对象键顺序不影响');
-assert.notEqual(k1, takeQuoteKeyOf(sh, Object.assign({}, qctx, { model: 'm2' })));
-assert.notEqual(k1, takeQuoteKeyOf(Object.assign({}, sh, { dur: 6 }), qctx));
 
 /* ---------- 报价合计：缺金额绝不当 0；多币种不合计 ---------- */
 const usd = sumQuotes([

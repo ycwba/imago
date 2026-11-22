@@ -262,4 +262,95 @@ assert.equal(ShotCfg.normalize({ params: {} }, { catalog: cat }).cfg, null);
   assert.equal(adv.bools[0].on, true, '没动过按声明默认');
 }
 
+/* ---------- 批量选择：一次只改点名的格，其余整份摊平后按声明认领 ---------- */
+const mkTake = over => Object.assign({
+  vid: 'tk', prompt: '一句提示词', model: 'shot-a', provider: 'probe', modelAuto: '', combo: '',
+  dur: 5, tier: 'fast', res: '720p', ar: '16:9', quality: 'hd', format: 'mp4',
+  opts: { looks: 'cinematic' },
+  adv: { bools: { bool_generate_audio: '1' }, topBools: { auto_polish: true }, shape: { seed: 7 } },
+}, over || {});
+{
+  const src = mkTake();
+  const r = ShotCfg.applyChoice(src, { params: { looks: 'anime' } }, { catalog: cat });
+  assert.equal(r.take.opts.looks, 'anime', '只改一格');
+  assert.equal(r.take.tier, 'fast', '没点名的档位不按默认重写');
+  assert.equal(r.take.res, '720p');
+  assert.equal(r.take.dur, 5);
+  assert.equal(r.take.adv.shape.seed, 7, '高级项原样带着');
+  assert.equal(src.opts.looks, 'cinematic', '纯件不改传入的候选');
+  const other = mkTake({ vid: 'other' });
+  const r2 = ShotCfg.applyChoice(other, { params: { looks: 'anime' } }, { catalog: cat });
+  assert.equal(r2.take.opts.looks, 'anime');
+  assert.equal(src.opts.looks, 'cinematic', '一次选择只影响递进去的这一条');
+  assert.deepEqual(ShotCfg.applyChoice(src, {}, { catalog: cat }).cfg, null, '空选择 = 不动这一镜');
+}
+/* 换型号：旧型号的配置按新声明清掉，秒数 / 比例按新型号夹，notes 只报这一件事。 */
+{
+  const src = mkTake({ dur: 11 });
+  const r = ShotCfg.applyChoice(src, { model: 'probe/shot-b', dur: 11 }, { catalog: cat });
+  assert.equal(r.take.model, 'shot-b');
+  assert.equal(r.take.opts.looks, undefined, 'B 型没有 looks：旧键清掉');
+  assert.equal(r.take.adv.bools.bool_generate_audio, undefined, 'B 型没有型号布尔：旧键清掉');
+  assert.equal(r.take.ar, '1:1', '比例按新声明回落');
+  assert.equal(r.take.dur, 5, '时长按新声明上限夹');
+  assert.equal(ShotCfg.applyChoice(src, { model: 'probe/shot-b' }, { catalog: cat }).take.dur, 11,
+    '没点时长就不动它：调用方已按新型号重算过，这里不再用区间覆盖离散取值');
+  assert.ok(r.notes.some(n => /looks/.test(n)), JSON.stringify(r.notes));
+}
+/* 只改时长：只落秒数，标准字段 / opts / adv 一个字不动。 */
+{
+  const r = ShotCfg.applyChoice(mkTake(), { dur: 10 }, { catalog: cat });
+  assert.equal(r.take.dur, 10);
+  assert.equal(r.take.tier, 'fast');
+  assert.equal(r.take.opts.looks, 'cinematic');
+  assert.equal(r.take.adv.shape.seed, 7);
+  assert.equal(r.cfg.onlyDur, true, '只改时长走 onlyDur，写入口只落秒数');
+}
+/* 清一格：空值 = 不统一 / 清掉这一项。 */
+{
+  const r = ShotCfg.writeParam(mkTake(), cat, 'looks', '', { catalog: cat });
+  assert.equal(r.cfg.opts.looks, undefined, '空值 = 清掉这一格');
+  assert.equal(r.cfg.tier, 'fast', '其余配置原样保留');
+  const r2 = ShotCfg.writeParam(mkTake(), cat, 'looks', 'anime', { catalog: cat });
+  assert.equal(r2.cfg.opts.looks, 'anime');
+}
+/* 指纹 / 报价键：配置一变就变，提示词与 vid 不掺和；型号空时按 fallback 补一型。 */
+{
+  const a = mkTake(), b = mkTake({ opts: { looks: 'anime' } });
+  assert.notEqual(ShotCfg.cfgStampOf(a, cat), ShotCfg.cfgStampOf(b, cat), '配置变了指纹就变');
+  assert.equal(ShotCfg.cfgStampOf(a, cat), ShotCfg.cfgStampOf(mkTake({ vid: 'v2', prompt: '别的句子' }), cat),
+    '文字与 vid 不进配置指纹');
+  const q1 = ShotCfg.quoteKeyOfTake(mkTake({ model: '', provider: '' }), cat, { id: 'shot-b', provider: 'probe' });
+  const q2 = ShotCfg.quoteKeyOfTake(mkTake({ model: '', provider: '', opts: { looks: 'anime' } }), cat,
+    { id: 'shot-b', provider: 'probe' });
+  assert.ok(q1 && q1 !== q2, '型号空时按补出的型号分组，配置不同仍不同键');
+  const qcat = ShotCfg.catalogOf([{ id: 'q', models: [{ id: 'm', options: {
+    durations: [5], tiers: ['a'], resolutions: ['x'], aspect_ratios: ['y'], sizes: ['s'],
+    output_formats: ['mp4'], qualities: ['hd', 'uhd'] } }] }]);
+  const qa = ShotCfg.normalize({ model: 'q/m', params: { quality: 'hd' } }, { catalog: qcat }).cfg;
+  const qb = ShotCfg.normalize({ model: 'q/m', params: { quality: 'uhd' } }, { catalog: qcat }).cfg;
+  assert.notEqual(ShotCfg.quoteKeyOf(qa, qcat), ShotCfg.quoteKeyOf(qb, qcat), 'SPEC 里的 quality 也进报价键');
+}
+/* 整份搬运：目标上多出来的标准键要删；三排只由 AdvExtras 画。 */
+{
+  const target = mkTake({ quality: 'old', format: 'webm' });
+  ShotCfg.copyCfgTo(target, ShotCfg.normalize({ model: 'probe/shot-a' }, { catalog: cat }).cfg, cat);
+  assert.equal(target.quality, undefined, '新型号没声明画质：旧值不留');
+  assert.equal(target.format, undefined, '新型号没声明格式：旧值不留');
+  const html = ShotCfg.advHtmlOf(mkTake(), cat);
+  assert.ok(html.includes('data-sf="seed"'), '高级三排的 HTML 仍由 AdvExtras 出：' + html);
+}
+/* AI / 助手的配置改动：类型归一，不在这里认键。 */
+{
+  const s = ShotCfg.changeSpecOf({ scope: 'listed', shotIds: ['s1-2'], model: 'probe/shot-a',
+    duration: '8.4', params: { seed: '123', looks: 'anime', nested: { a: 1 } },
+    overrides: [{ shotId: 's2-1', duration: 'x', params: { tier: 'fast' } }] });
+  assert.equal(s.scope, 'listed');
+  assert.deepEqual(s.shotIds, ['s1-2']);
+  assert.equal(s.spec.duration, 8);
+  assert.deepEqual(s.spec.params, { seed: '123', looks: 'anime', nested: '[object Object]' });
+  assert.equal(s.overrides[0].duration, null, '非数时长不当成 0 秒');
+  assert.deepEqual(s.overrides[0].params, { tier: 'fast' });
+}
+
 console.log('✓ director-shot-cfg 全部通过');

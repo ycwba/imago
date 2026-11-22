@@ -119,6 +119,8 @@
   function buildOne(sel) {
     if (!sel || sel._ddBuilt) return;
     if (sel.closest('.dd')) return;
+    /* 配置条里的密集小下拉保持原生：装饰层会把它换成一颗宽按钮，一行塞不下几格。 */
+    if (sel.hasAttribute('data-native')) return;
     const dd = document.createElement('div');
     dd.className = 'dd';
     const btn = document.createElement('button');

@@ -5,7 +5,6 @@
      chainDeps      哪些镜头在等上一镜的尾帧、等的是谁、为什么还没得接
      splitLongShots 长镜头按接续型号拆成几段（总秒数守恒，第二段起 chain:'tail'）
      pickChainModel 从可用型号里挑能接首帧、且能覆盖该段时长的型号
-     takeQuoteKeyOf 一次报价的稳定键（时间线成交条那一份）（不含 count，方便把同一规格的多镜合并成一次询价）
      sumQuotes      把多次询价结果收成一份账（缺金额绝不当 0、多币种不合并）
      runWithDeps    依赖式调度器：只把真正在提交的那一下算进并发名额 */
 
@@ -305,27 +304,6 @@ export function splitLongShots(items, opts) {
       + ' 条，第二段起接上一镜尾帧）'
     : '';
   return { items: out, split, added, impossible, note, picDropped };
-}
-
-/* 报价稳定键：同一条键的镜头规格完全一样，可以合并成一次询价（count = 条数）。
-   不含 count —— 那正是要被合并掉的那一项。键里只放影响价钱的输入。 */
-function stable(v) {
-  if (v == null) return '';
-  if (typeof v !== 'object') return String(v);
-  if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
-  return '{' + Object.keys(v).sort().map(k => k + ':' + stable(v[k])).join(',') + '}';
-}
-export function takeQuoteKeyOf(take, ctx) {
-  const t = take || {};
-  const c = ctx || {};
-  return [
-    c.provider || '', c.model || '',
-    t.dur == null ? '' : t.dur,
-    t.res || '', t.tier || '', t.ar || '', t.size || '',
-    c.intent || '', c.mode || '',
-    stable(c.topBools), stable(c.shapeFields), stable(c.caps),
-    t.combo || '', c.combo || '',
-  ].join('|');
 }
 
 /* 报价合计：只加 `ok && typeof amount === 'number'` 的那几笔。

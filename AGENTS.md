@@ -359,7 +359,7 @@ frame-ancestors 'none'; worker-src 'self' blob:
 | 导演台台词 / 导出格式 | `film.js` 的 `speakerOf` / `lineTimeOf` / `lineRowHTML`；`export-formats.js` |
 | 字幕 / 剧本 / 候选语义 | `srt.js` / `script.js` / `takes.js` |
 | 拆分镜文案闸门 / 接续调度 | `split-form.js` / `chain.js` |
-| 拆分镜型号与配置（目录 / 归一 / 写入口 / 报价键） | `shot-cfg.js`（选项与校验仍只走 `Capabilities` / `AdvParams` / `AdvExtras`） |
+| 拆分镜 / 批量生成的型号与配置（目录 / 归一 / 写入口 / 报价键 / 配置条） | `shot-cfg.js` + `window.CfgStrip`（选项与校验仍只走 `Capabilities` / `AdvParams` / `AdvExtras`） |
 | 场景镜头命名 / 项目组 / 拆分素材 | `naming.js` / `groups.js` / `board-assets.js` |
 | 一镜素材编号 | `ref-plan.js` 的 `shotRefPlanOf` / `tokenizeRefPrompt` / `applyProviderRefSyntax` |
 | 请求预览 / 原始请求 | `Api.buildBody` / `Api.preview`；`RawRequest` |
@@ -439,10 +439,18 @@ frame-ancestors 'none'; worker-src 'self' blob:
 - 时长只认顶层 `duration`；条数由用户控制，`params.count` 不接受。
 - 审查弹窗的配置条通过 `o.cfg` 适配器注入：`forms.js` 不认识型号目录与任何配置键。
 
+### 批量生成的型号与配置
+- 配置条只有 `window.CfgStrip` 一份（`forms.js`）：拆分镜审查弹窗与「生成全部视频」弹窗共用同一份画 / 接 / 重画逻辑，批量那侧只递薄适配器。
+- 顶部「统一配置」常显、逐镜覆盖默认收起：稀疏模型 `{model, combo, params, dur}`，逐镜优先、`params` 逐键合并，空值 = 清除 / 不统一；不写顶部 `uni`。
+- 规划唯一入口 `genAllPlan(choices, selection, uni)`：取指纹必须在 `shotBlockReason` / `ensureShotCombo` 读回**之后**（空模式会回落到实际可用档，早取一秒就成了两份规格）；执行前复核走同一道读回。
+- 报价键与提交体同源，都从 `ShotCfg` 出（`quoteKeyOfTake` / `quoteArgsOf`），形状字段按声明折回数值；不另写第二份报价键表。
+- AI 两处入口只写逐镜覆盖：弹窗内 `shot_config` Skill → `shot-config-ai.js`，侧栏助手 `configure_shots` → 桥 `shots`；都不碰提示词 / 顺序 / 接续 / 参考图。
+- 撤销 / 重做也是一次落盘：`restoreSnap` 除了 IndexedDB 还要走 `DataSync.mirrorWs`，否则 `.data/workspace.json` 停在退之前那一版，刷新后配置又回来。
+
 ### 助手写入桥
 - 唯一写入桥 `WBBridge.director`（`engine/bridge.js`）：`check` 纯读 + 记身份，`run` 按同一参数重解析；对不上当场拒。
-- 只有导演台在前台可用；op 只有 `select` / `cut` / `set` / `shot` / `undo`。
-- 写入前由 `Edit.openUndoWindow` 压快照，收尾统一重画；批量 `timeline_apply` 每条 op 各占一个撤销条目。
+- 只有导演台在前台可用；op 只有 `select` / `cut` / `set` / `shot` / `shots` / `undo`。
+- 写入前由 `Edit.openUndoWindow` 压快照，收尾统一重画；批量 `timeline_apply` 每条 op 各占一个撤销条目，`shots` 整批只占一个（一次撤销全退）。
 - `shot` 是「改某一镜的型号与配置」：校验走 `shot-cfg.js` 的 `normalize({ strict: true })`，写只走 `applyToTake`（默认候选；`take` 点名时按第几条）。
 - `shotModels` 是只读面：返回 `modelsText(catalog)`，与拆分镜 Skill 的 `{models}` 同一份文本。
 

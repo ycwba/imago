@@ -766,6 +766,57 @@ export function createBridge(E, document, window) {
     return { kind: 'shot', sc: t.sc, sh: t.sh, take: t.take, cfg: r.cfg, notes: r.notes, cat: cat };
   }
 
+  /* 一次改一批：目标形状与单镜同一套（shotOf / defaultTakeOf），但整批只开一个撤销窗口。
+     scope=all 且没点名 shots 时就是当前短片所有镜头；listed 必须点名。 */
+  function shotsTargets(a) {
+    a = a || {};
+    let list = a.shots;
+    if (!Array.isArray(list) || !list.length) {
+      if (a.scope !== 'all') return loose('scope=listed 时要在 shots 里点名镜头（每项给 shotId，或 scene + shot）');
+      list = allShots().map(sh => ({ shotId: sh.id }));
+    }
+    const out = [], seen = new Set();
+    for (const t of list) {
+      const s = shotOf(t || {}); if (s.err) return s;
+      if (seen.has(s.sh)) continue;
+      seen.add(s.sh);
+      let c = defaultTakeOf(s.sh);
+      if (t && (t.take != null || t.candId != null)) {
+        const q = candOf(s.sh, t, 'default'); if (q.err) return q;
+        c = q.c;
+      }
+      if (!c) return loose('「' + s.sh.name + '」还没有候选：先生成或导入一条视频');
+      out.push({ sc: s.sc, sh: s.sh, take: c });
+    }
+    if (!out.length) return loose('这一批里没有镜头');
+    return { kind: 'shots', units: out, cat: shotCat() };
+  }
+  function shotsPlan(a) {
+    a = a || {};
+    const t = shotsTargets(a); if (t.err) return t;
+    if (!t.cat.list.length) return loose('型号目录还没到（能力清单还在取）：等这一页把型号列出来再改');
+    const overrides = new Map((Array.isArray(a.overrides) ? a.overrides : [])
+      .filter(x => x && x.shotId).map(x => [String(x.shotId), x]));
+    const plans = [];
+    for (const u of t.units) {
+      const ov = overrides.get(String(u.sh.id)) || {};
+      const chained = u.take.linkPrev === 'tail' && !u.take.firstFrame;
+      const spec = {
+        model: ov.model !== undefined ? ov.model : a.model,
+        duration: ov.duration !== undefined ? ov.duration : a.duration,
+        params: Object.assign({}, a.params || {}, ov.params || {}),
+      };
+      let r;
+      try {
+        r = ShotCfg.normalize(spec, { catalog: t.cat, base: u.take, strict: true,
+          chain: chained ? 'tail' : '', canDur: true, allowDurOnly: true });
+      } catch (e) { return loose('镜头「' + u.sh.name + '」：' + errText(e)); }
+      if (!r.cfg) return loose('镜头「' + u.sh.name + '」没说要改什么：给 model / params / duration 里的至少一项');
+      plans.push(Object.assign({}, u, { cfg: r.cfg, notes: r.notes }));
+    }
+    return Object.assign({}, t, { plans: plans });
+  }
+
   /* left / right 不走工具条（工具条的剪子认播放头）：直接用 tl-resize 那两把剪子裁这一段。
      剪尾带波纹（后面开跑的定时块跟着挪），剪头不带（起点是累加出来的，前面没有「边界之后」）。 */
   function cutTrim(p) {
@@ -794,6 +845,9 @@ export function createBridge(E, document, window) {
     if (p.kind === 'select') return ['select', (p.sh && p.sh.id) || '', (p.c && p.c.vid) || ''];
     if (p.kind === 'cut') return ['cut', (p.block && p.block.item && p.block.item.id) || ''];
     if (p.kind === 'shot') return ['shot', (p.sh && p.sh.id) || '', (p.take && p.take.vid) || ''];
+    if (p.kind === 'shots') {
+      return ['shots', ...(p.units || []).map(u => (u.sh && u.sh.id) + '/' + ((u.take && u.take.vid) || ''))];
+    }
     if (p.kind === 'subtitle') return ['subtitle', p.mode === 'targeted' ? ((p.target && p.target.id) || '') : p.mode];
     if (p.kind === 'undo') return ['undo'];
     return ['set', p.kind, (p.it && p.it.id) || ''];
@@ -804,6 +858,7 @@ export function createBridge(E, document, window) {
     if (op === 'cut') return cutPlan(a);
     if (op === 'set') return setPlan(a);
     if (op === 'shot') return shotPlan(a);
+    if (op === 'shots') return shotsPlan(a);
     if (op === 'undo') return undoPlan(a);
     return loose('不认识的时间线动作：' + op);
   }
@@ -831,6 +886,13 @@ export function createBridge(E, document, window) {
         ];
         (p.notes || []).forEach(x => lines.push('说明：' + x));
         return { ok: true, text: '改「' + capTxt(p.sh.name, 30) + '」的型号与配置', lines: lines };
+      }
+      if (op === 'shots') {
+        const rows = p.plans.map(x => '镜头「' + capTxt(x.sh.name, 20) + '」→ '
+          + (ShotCfg.summaryOf(x.cfg, p.cat) || x.cfg.model));
+        const lines = rows.slice(0, 6).concat(rows.length > 6 ? ['…另有 ' + (rows.length - 6) + ' 镜'] : []);
+        p.plans.forEach(x => (x.notes || []).forEach(n => lines.push('说明：' + capTxt(n, 60))));
+        return { ok: true, text: '批量改 ' + p.plans.length + ' 镜的型号与配置', lines: lines };
       }
       if (op === 'cut') {
         const b = p.block;
@@ -921,6 +983,19 @@ export function createBridge(E, document, window) {
           + '。要退回就说「撤销最近一步」。';
         setStatus('<span class="ok">✓ ' + escHTML(text) + '</span>');
         return { ok: true, text: text, changedIds: [p.sh.id] };
+      }
+      if (op === 'shots') {
+        const w = undoWindow('AI 批量改配置：' + p.plans.length + ' 镜', () => null);
+        if (w && w.err) return w;
+        try {
+          /* 与单镜共用唯一写入口；一个撤销窗口包住整批，用户一句话就能全退。 */
+          p.plans.forEach(x => ShotCfg.applyToTake(x.take, x.cfg));
+          renderAll();
+          scheduleSave();
+        } finally { Edit.closeUndoWindow(); }
+        const text = '已把 ' + p.plans.length + ' 镜改成各自的新配置。要整批退回就说「撤销最近一步」。';
+        setStatus('<span class="ok">✓ ' + escHTML(text) + '</span>');
+        return { ok: true, text: text, changedIds: p.plans.map(x => x.sh.id) };
       }
       if (op === 'cut') {
         const r = (p.way === 'left' || p.way === 'right') ? cutTrim(p) : cutDelegated(p);

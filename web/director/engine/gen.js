@@ -3,7 +3,9 @@
    （内部保持命令式、按域拆模块）。
    引擎状态一律经 createGen(E) 递进来的访问器读写；短片的身份（proj / WS / REG）每次现读，
    不在这一份里缓存 —— 切换短片、清缓存、导入工程都会换掉它们。 */
-import { hasTailFrame, takeQuoteKeyOf, sumQuotes, runWithDeps } from '../chain.js';
+import { hasTailFrame, sumQuotes, runWithDeps } from '../chain.js';
+import * as ShotCfg from '../shot-cfg.js';
+import { askConfigSpec, applySpecToChoices, boardTextOf } from '../shot-config-ai.js';
 import { candidateBase, voiceBase, shotCtxOf, candidateIndex } from '../naming.js';
 import {
   cloneTakeOf, defaultTakeOf, originOf, setTakePrompt, shotHasVideo, shotPromptOf,
@@ -12,7 +14,7 @@ import {
 
 export function createGen(E) {
   const {
-  cfg,
+    cfg, durWritable,
     $, canStatus, uid, mkCandidateBase, allShots, curScene, ensureChainModel, chainWaitWhy,
     resolveChainFrame, scheduleSave, dlStage, assetStoreId, sameAssetSpace, loadCredits,
     updateMidLive, sortCandidates, provById, saveScheduleSoft, saveScheduleSlow, renderScenesLive, curDraftCand,
@@ -357,7 +359,7 @@ async function submitCandidate(sh, ph) {
       const v = await Api.request(prov, 'create', { method: 'POST', log: log2,
         body: Api.createBody(prov, {
           model: modelId, prompt: pApi, tier: ph.tier, duration: ph.dur || undefined,
-          res: ph.res, ar: ph.ar, size: ph.size,
+          res: ph.res, ar: ph.ar, size: ph.size, quality: ph.quality, format: ph.format,
           note: sh.name || '',                       // 只有声明了 acceptsNote 的那一族会真的带上（见 Api.createBody）
           inputEntries: await shotInputEntries(ph, prov, icSub, chainFrame),
           /* `creation_intent` 是**上游真字段**（省略 = 普通生成，person_replacement = 动作换人）；
@@ -508,30 +510,89 @@ function settleShot(sh) {
   return st;
 }
 
-function generationFingerprint(sh, c, choice) {
-  const draft = { ...c };
+/* 目录现取（5 秒记忆），与拆分镜审查弹窗同一份；bustCatalog 在弹窗打开时调一次。 */
+const catOf = () => ShotCfg.catalogCached(Panel.shotModels(null) || []);
+const emptyUni = () => ({ model: '', combo: '', params: {}, dur: null });
+/* 这一镜有没有接续镜（统一时长跳过它：打乱长镜头分段，得不偿失）。 */
+const isChainedShot = sh => ((sh && sh.candidates) || []).some(c => c && c.linkPrev === 'tail' && !c.firstFrame);
+/* 顶部那一套 + 这一镜的稀疏覆盖：型号 / 模式 / 时长逐镜优先，params 逐键合并，
+   逐镜写空值 = 清掉顶部的那一项（「这一镜不要统一种子」）。 */
+function mergeChoiceOf(sh, uni, own) {
+  const u = uni || emptyUni(), o = own || {};
+  const out = {
+    model: u.model || '', combo: u.combo || '',
+    params: Object.assign({}, u.params || {}),
+    dur: u.dur === undefined || u.dur === null ? null : u.dur,
+  };
+  if (o.model !== undefined) out.model = String(o.model == null ? '' : o.model);
+  if (o.combo !== undefined) out.combo = String(o.combo == null ? '' : o.combo);
+  if (o.dur !== undefined) out.dur = o.dur;
+  Object.keys(o.params || {}).forEach(k => {
+    const v = o.params[k];
+    if (v === '' || v === undefined || v === null) delete out.params[k];
+    else out.params[k] = v;
+  });
+  if (out.dur != null && isChainedShot(sh) && o.dur === undefined) out.dur = null;
+  return out;
+}
+/* 一条候选 → 这一批真正要提交的 draft。没点任何配置时逐字走旧路
+   （ensureChainModel → plannedTake）；点了才经 shot-cfg 的 applyChoice 认领。 */
+function batchDraftOf(sh, c, choice) {
+  let draft = { ...c };
+  const cat = catOf();
   if (!choice.model) ensureChainModel(sh, draft);
-  const take = Panel.plannedTake(sh, draft, choice), extra = shotAdvExtras(take);
-  return JSON.stringify([take.model, take.combo, take.tier, take.res, take.ar, take.size, take.dur,
-    take.prompt, take.firstFrame, take.lastFrame, take.linkPrev, take.refImages, take.refVideo,
-    take.refAudio, take.keyframes, extra.params, extra.topBools, extra.shapeFields]);
+  const savedDur = c && c.dur;
+  draft = Panel.plannedTake(sh, draft, choice);
+  /* 离散秒数清单（2/4/6 这种）不进 videoPlanOf 的「区间」判据，plannedTake 会把
+     已保存的秒数删掉；批量这一路把用户点过的时长当配置，没重选就照旧带着。
+     但只带回这一型号真收的秒数：5 秒在只收 2/4 的型号上会到提交那一刻才被拒。 */
+  const durAllowed = take => {
+    const n = Number(savedDur), rm = resolvedModel(take), cap = window.Capabilities;
+    const raw = rm && cap && cap.scopedOptions ? cap.scopedOptions(rm, take.combo) : (rm && rm.options);
+    const d = raw && raw.durations;
+    if (!Array.isArray(d) || !d.length || !Number.isFinite(n)) return true;
+    if (d.length === 2 && Number(d[1]) >= Number(d[0])) {
+      return n >= Number(d[0]) && n <= Number(d[1]);
+    }
+    return d.some(x => Number(x) === n);
+  };
+  if ((choice.dur === undefined || choice.dur === null) && savedDur != null
+    && draft.dur == null && durAllowed(draft)) {
+    draft.dur = savedDur;
+  }
+  const hasCfg = !!(choice.model || choice.combo || Object.keys(choice.params || {}).length || choice.dur != null);
+  if (!hasCfg) return { draft, notes: [] };
+  const rm = resolvedModel(draft);
+  const r = ShotCfg.applyChoice(draft, {
+    model: choice.model, combo: choice.combo, params: choice.params, dur: choice.dur,
+  }, {
+    catalog: cat, chain: draft.linkPrev === 'tail' ? 'tail' : '',
+    canDur: durWritable, model: rm && rm.id,
+  });
+  return { draft: r.cfg ? r.take : draft, notes: r.notes || [] };
+}
+/* 执行前对账只认这一份指纹：配置（含 opts/adv/时长）+ 文案 / 首尾帧 / 接续 / 参考素材 / 关键帧。 */
+function fingerprintOf(sh, draft) {
+  const t = draft || {};
+  return JSON.stringify([ShotCfg.cfgStampOf(t, catOf()), t.prompt, t.firstFrame, t.lastFrame,
+    t.linkPrev, t.refImages, t.refVideo, t.refAudio, t.keyframes]);
 }
 function generationBatchOf(sh) {
   const batch = takeBatchOf(sh);
   return { pending: batch.pending, need: !hasRealCandidate(sh) || shotAllFailed(sh) ? batch.need : 0 };
 }
-function genAllPlan(choices = new Map(), selection = null) {
+function genAllPlan(choices = new Map(), selection = null, uni = null) {
   const all = allShots();
   const todo = all.filter(sh => { const b = generationBatchOf(sh); return b.pending.length || b.need; });
   const inBatch = new Set(selection ? todo.filter(sh => selection.has(sh)) : todo);
   const ok = [], wait = [], bad = [];
   const deps = new Map(), badWhy = new Map(), prevMap = new Map();
   const takes = new Map(), fresh = new Map(), counts = new Map();
-  const drafts = new Map(), sources = new Map(), takeWhy = new Map();
+  const drafts = new Map(), sources = new Map(), takeWhy = new Map(), cfgNotes = new Map();
   todo.forEach(sh => {
     const i = all.indexOf(sh), prev = i > 0 ? all[i - 1] : null;
     prevMap.set(sh, prev);
-    const choice = choices.get(sh) || {};
+    const choice = mergeChoiceOf(sh, uni, choices.get(sh) || {});
     const batch = generationBatchOf(sh);
     const selected = selection ? selection.get(sh) : { takes: batch.pending, fresh: batch.need };
     const list = selected ? selected.takes.filter(c => batch.pending.includes(c)) : [];
@@ -540,12 +601,14 @@ function genAllPlan(choices = new Map(), selection = null) {
     let why = '', waiting = false;
     const units = [...new Set([...batch.pending, defaultTakeOf(sh)].filter(Boolean))];
     for (const c of units) {
-      let draft = { ...c };
-      if (!choice.model) ensureChainModel(sh, draft);
-      draft = Panel.plannedTake(sh, draft, choice);
-      drafts.set(c, draft); sources.set(c, generationFingerprint(sh, c, choice));
+      const made = batchDraftOf(sh, c, choice), draft = made.draft;
+      drafts.set(c, draft);
+      cfgNotes.set(c, made.notes);
       const reason = shotBlockReason(sh, null, takePromptOf(sh, draft), draft);
       const cw = draft.linkPrev === 'tail' && !draft.firstFrame ? chainWaitWhy(sh, draft) : '';
+      /* 指纹要在所有读回之后取：`shotBlockReason` → `ensureShotCombo` 会把空模式
+         回落到这一镜实际能用的那一档（改的就是 draft.combo），早取一秒就成了两份规格。 */
+      sources.set(c, fingerprintOf(sh, draft));
       const canWait = !!(cw && reason === cw && prev
         && (inBatch.has(prev) || chainStateOf(prev) === 'running'));
       takeWhy.set(c, canWait ? '' : reason);
@@ -570,7 +633,8 @@ function genAllPlan(choices = new Map(), selection = null) {
     }
   }
   return { todo, ok, wait, bad, badWhy, deps, prevMap, takes, fresh, counts,
-    drafts, sources, takeWhy, choices: new Map([...choices].map(([sh, choice]) => [sh, { ...choice }])) };
+    drafts, sources, takeWhy, cfgNotes, uni: uni || emptyUni(),
+    choices: new Map([...choices].map(([sh, choice]) => [sh, { ...choice }])) };
 }
 
 /* 整批报价：同一份「影响价钱的输入」合并成一次询价（`quoteKeyOf` 不含 count，
@@ -600,12 +664,8 @@ async function genAllQuote(plan, opts) {
     units.forEach(source => {
       const u = plan.drafts.get(source);
       const rm = resolvedModel(u) || {};
-      const prov = provOf(rm.provider);
-      const ex = shotAdvExtras(u);
-      const ctx = shotAdvCtx(u);
-      const key = takeQuoteKeyOf(u, { provider: prov && prov.id, model: rm.id,
-        intent: ctx.intent, mode: ctx.mode, topBools: ex.topBools, shapeFields: ex.shapeFields,
-        caps: ctx.caps, combo: u.combo });
+      /* 报价键与提交配置同源：opts / adv / 标准字段 / 时长都从这一份 draft 取。 */
+      const key = ShotCfg.quoteKeyOfTake(u, catOf(), rm);
       let g = groups.get(key);
       if (!g) { g = { sh, u, n: 0, key }; groups.set(key, g); }
       g.n += 1;
@@ -689,18 +749,22 @@ function restorePromptViews(root, views) {
     el.querySelector('.pl-prompt-body').scrollTop = views.get(el.dataset.prompt)?.top || 0;
   });
 }
-const BATCH_CONFIG_FIELDS = ['model', 'modelAuto', 'combo', 'tier', 'res', 'ar', 'size', 'dur'];
+/* 批量写回只走 shot-cfg 的唯一写入口：标准字段 / opts / adv / 时长一份不漏，
+   换型号后多出来的标准键也由它剪掉。 */
 function applyBatchConfig(target, draft) {
-  BATCH_CONFIG_FIELDS.forEach(key => {
-    if (Object.hasOwn(draft, key)) target[key] = draft[key]; else delete target[key];
-  });
-  if (Object.hasOwn(draft, 'adv')) target.adv = structuredClone(draft.adv); else delete target.adv;
+  return ShotCfg.copyCfgTo(target, draft, catOf());
 }
 async function genAllScopeDialog(plan) {
   const runProj = projOf(), choices = new Map(), views = new Map();
   const groups = Panel.shotModels(null);
   const models = groups.flatMap(g => g.models.map(m => ({ ...m, group: g.displayName || g.name })));
   const checked = new Map(), freshChecked = new Map();
+  /* 顶部一套「统一配置」：一直可见，没选统一型号时按第一镜的生效型号列声明，
+     逐镜再按各自型号认领（不支持的键跳过并报数）。 */
+  const uni = emptyUni();
+  ShotCfg.bustCatalog();
+  const cat = catOf();
+  const openCfgs = new Set(), openAdv = new Set();
   let root, go, save, quotedPlan = null, quoteSeq = 0, filter = 'all', result = null;
   const sameProject = () => projOf() === runProj && wsOf().curId === runProj.id;
   const selectionOf = () => {
@@ -726,29 +790,209 @@ async function genAllScopeDialog(plan) {
   const modeOptions = (model, value) => '<option value="">按素材匹配</option>' + Capabilities.combos(model).map(c =>
     '<option value="' + esc(c.id) + '"' + (c.id === value ? ' selected' : '') + '>'
     + esc(Capabilities.comboLabel(c)) + '</option>').join('');
+  /* 配置改动只更新数据与页脚：镜头清单 DOM 不动，正在敲的那一格不会被换掉。 */
+  const softRefresh = () => {
+    if (!root) return;
+    recompute();
+    refreshFooter(genAllPlan(choices, selectionOf(), uni));
+    paintCfgSummary();
+  };
+  /* 某一套规格 → 可写的 cfg：声明 / 取值 / 默认值仍全问 shot-cfg。 */
+  const cfgOfSpec = (modelKey, combo, params, fallback) => {
+    const e = ShotCfg.entryOfModel(modelKey, cat);
+    if (!e) return null;
+    /* 逐镜配置区要有「这一镜原来的配置」做底：空着不代表程序默认。
+       顶部统一配置是稀疏的，故意不递底稿（空值 = 不统一）。 */
+    const merged = Object.assign({}, fallback ? ShotCfg.paramsOfCfg(fallback) : {}, params || {});
+    Object.keys(params || {}).forEach(k => {
+      if (params[k] === '' || params[k] === undefined || params[k] === null) delete merged[k];
+    });
+    const r = ShotCfg.normalize({ model: e.key, params: merged }, { catalog: cat, combo: combo || '' });
+    return r.cfg || null;
+  };
+  const firstModelKey = () => {
+    const sh = plan.todo[0];
+    const d = sh && plan.drafts.get(defaultTakeOf(sh));
+    const e = d && ShotCfg.modelOf(d, cat);
+    return e ? e.key : (models[0] ? models[0].id : '');
+  };
+  const choiceOf = sh => {
+    let c = choices.get(sh);
+    if (!c) { c = { params: {} }; choices.set(sh, c); }
+    if (!c.params) c.params = {};
+    return c;
+  };
+  /* AdvExtras.read 的产物摊回「扁平 params」：标准字段与三排本来就在同一层，
+     换型号时一起喂回 normalize 才不会漏清旧键。 */
+  const flattenAdv = (got, params, cfg) => {
+    const drop = new Set();
+    const decl = cfg && ShotCfg.advDeclsOf(cfg, cat);
+    if (decl) [decl.bools, decl.topBools, decl.shape].forEach(list => list.forEach(f => drop.add(f.key)));
+    Object.keys(got.bools || {}).forEach(k => drop.add(k.replace(/^bool_/, '')));
+    Object.keys(got.topBools || {}).forEach(k => drop.add(k));
+    Object.keys(got.shape || {}).forEach(k => drop.add(k));
+    drop.forEach(k => { delete params[k]; });
+    Object.keys(got.bools || {}).forEach(k => { params[k.replace(/^bool_/, '')] = got.bools[k] === '1'; });
+    Object.assign(params, got.topBools || {}, got.shape || {});
+  };
+  /* 顶部与逐镜共用同一套适配器形状（CfgStrip 不认识批量，也不认识配置键）。 */
+  const adapterOf = (specOfRow, writeKey, writeAdv, fallbackOf) => ({
+    catalog: cat,
+    start() { const sp = specOfRow(); return sp && cfgOfSpec(sp.key, sp.combo, sp.params, fallbackOf && fallbackOf()); },
+    fields() {
+      const sp = specOfRow(), c = sp && cfgOfSpec(sp.key, sp.combo, sp.params, fallbackOf && fallbackOf());
+      /* 取值直接读归一后的 cfg：配置在候选上有旧值时，逐镜那一格显示的是旧值，不是默认值。 */
+      return c ? ShotCfg.fieldsOf(c, cat, { combo: c.combo }) : [];
+    },
+    advDecls() {
+      const sp = specOfRow(), c = sp && cfgOfSpec(sp.key, sp.combo, sp.params, fallbackOf && fallbackOf());
+      return c ? ShotCfg.advDeclsOf(c, cat) : { bools: [], topBools: [], shape: [], count: 0 };
+    },
+    advHTML() {
+      const sp = specOfRow(), c = sp && cfgOfSpec(sp.key, sp.combo, sp.params, fallbackOf && fallbackOf());
+      return c ? ShotCfg.advHtmlOf(c, cat) : '';
+    },
+    setModel(row, key) { writeAdv('model', key); },
+    setParam(row, key, value) { writeKey(key, value); },
+    readAdv(row, root) {
+      const sp = specOfRow(), c = sp && cfgOfSpec(sp.key, sp.combo, sp.params, fallbackOf && fallbackOf());
+      const got = c && ShotCfg.readAdvOf(c, cat, root);
+      if (got) { writeAdv('adv', got, c); softRefresh(); }
+      return got;
+    },
+    toggleTopBool(row, key) {
+      const sp = specOfRow(), c = sp && cfgOfSpec(sp.key, sp.combo, sp.params, fallbackOf && fallbackOf());
+      if (!c) return;
+      ShotCfg.toggleTopBoolOf(c, cat, key);
+      writeAdv('top', c.adv.topBools);
+      softRefresh();
+    },
+  });
+  const topAdapter = adapterOf(
+    () => ({ key: uni.model || firstModelKey(), combo: uni.combo, params: uni.params }),
+    (key, value) => {
+      if (value === '' || value === undefined || value === null) delete uni.params[key];
+      else uni.params[key] = value;
+      softRefresh();
+    },
+    (kind, value) => {
+      if (kind === 'model') { uni.model = value; uni.params = {}; uni.combo = ''; replan(); return; }
+      if (kind === 'adv') flattenAdv(value, uni.params, cfgOfSpec(uni.model || firstModelKey(), uni.combo, uni.params));
+      else Object.assign(uni.params, value);
+      softRefresh();
+    },
+  );
+  const draftOfSh = sh => {
+    const units = unitsOf(plan, sh);
+    return units.length ? plan.drafts.get(units[0]) : null;
+  };
+  const shotAdapter = sh => adapterOf(
+    () => {
+      const m = mergeChoiceOf(sh, uni, choices.get(sh) || {});
+      const d = draftOfSh(sh);
+      const e = (d && ShotCfg.modelOf(d, cat)) || ShotCfg.entryOfModel(m.model, cat);
+      return { key: e ? e.key : firstModelKey(), combo: m.combo, params: m.params };
+    },
+    (key, value) => {
+      const c = choiceOf(sh);
+      c.params[key] = (value === '' || value === undefined || value === null) ? '' : value;
+      softRefresh();
+    },
+    (kind, value) => {
+      const c = choiceOf(sh);
+      if (kind === 'model') { c.model = value; c.combo = ''; replan(); return; }
+      if (kind === 'adv') {
+        const sp = mergeChoiceOf(sh, uni, c);
+        flattenAdv(value, c.params, cfgOfSpec(sp.key, sp.combo, sp.params, draftOfSh(sh)));
+      } else Object.assign(c.params, value);
+      softRefresh();
+    },
+    () => draftOfSh(sh),
+  );
   const configHTML = sh => {
     const choice = choices.get(sh) || {};
     const ids = new Set(unitsOf(plan, sh).map(c => resolvedModel(plan.drafts.get(c))?.id));
     const model = models.find(m => m.id === (choice.model || (ids.size === 1 ? [...ids][0] : '')));
-    const prefix = 'batch-' + sh.id;
-    return '<div class="batch-settings pl-shot-settings"><div class="pf-field"><label for="' + esc(prefix + '-model') + '">视频型号</label>'
+    const prefix = 'batch-' + sh.id, u = 'cfg-' + sh.id;
+    const units = unitsOf(plan, sh), draft = units.length ? plan.drafts.get(units[0]) : null;
+    const dur = choice.dur === undefined || choice.dur === null
+      ? (uni.dur == null ? ((units[0] && units[0].dur != null) ? units[0].dur
+        : (draft && draft.dur != null ? draft.dur : '')) : uni.dur) : choice.dur;
+    const head = '<div class="batch-settings pl-shot-settings"><div class="pf-field"><label for="' + esc(prefix + '-model') + '">视频型号</label>'
       + '<select id="' + esc(prefix + '-model') + '" data-role="model" data-sh="' + esc(sh.id) + '">'
       + modelOptions(choice.model) + '</select></div>'
       + (Capabilities.combos(model).length ? '<div class="pf-field"><label for="' + esc(prefix + '-mode') + '">生成模式</label>'
         + '<select id="' + esc(prefix + '-mode') + '" data-role="mode" data-sh="' + esc(sh.id) + '">'
         + modeOptions(model, choice.combo) + '</select></div>' : '') + '</div>';
+    return head + '<details class="pl-shot-cfg" data-sh="' + esc(sh.id) + '"'
+      + (openCfgs.has(sh.id) ? ' open' : '') + '><summary><span class="cfg-label">配置 · '
+      + (draft ? esc(ShotCfg.summaryOf(draft, cat)) : '程序默认') + '</span><span class="cfg-expand">配置</span></summary>'
+      + '<div class="bcfg pl-shot-cfg-body" data-u="' + esc(u) + '" data-sh="' + esc(sh.id) + '">'
+      + '<span class="bcfg-i"><i>时长</i><input class="ui-inp bcfg-in" type="number" min="1" step="1"'
+      + ' data-role="cfg-dur" data-key="dur" data-sh="' + esc(sh.id) + '" value="' + esc(String(dur)) + '"></span>'
+      + CfgStrip.html({ u: u }, shotAdapter(sh), { u: u, model: false })
+      + '<button type="button" class="bcfg-clear" data-role="cfg-clear" data-sh="' + esc(sh.id) + '">清除单独设置</button>'
+      + '</div></details>';
   };
   const stale = p => p.todo.some(sh => unitsOf(p, sh).some(c => !allShots().includes(sh)
     || !(sh.candidates || []).includes(c) || (p.takes.get(sh).includes(c) && c.status !== 'draft')
-    || p.sources.get(c) !== generationFingerprint(sh, c, p.choices.get(sh) || {})));
-  const replan = () => { plan = genAllPlan(choices); refreshChecks(); paint(); };
+    || p.sources.get(c) !== fingerprintOf(sh, p.drafts.get(c))));
+  const recompute = () => { plan = genAllPlan(choices, null, uni); refreshChecks(); };
+  const replan = () => { recompute(); paint(); };
+  /* 改一格配置不整表重画：只改数据 + 底部读数 + 各镜摘要，保住焦点与展开态。 */
+  function paintCfgSummary() {
+    if (!root) return;
+    root.querySelectorAll('.pl-shot-cfg').forEach(el => {
+      const sh = plan.todo.find(s => s.id === el.dataset.sh);
+      if (!sh) return;
+      const units = unitsOf(plan, sh), d = units.length ? plan.drafts.get(units[0]) : null;
+      const sum = d ? ShotCfg.summaryOf(d, cat) : '';
+      const n = (units.reduce((m, c) => m.concat(plan.cfgNotes.get(c) || []), []) || []).length;
+      const label = el.querySelector('summary .cfg-label');
+      if (label) label.textContent = '配置 · ' + (sum || '程序默认') + (n ? ' · ' + n + ' 项按声明回落' : '');
+    });
+    const note = root.querySelector('.batch-cfg-note');
+    if (note) {
+      const rows = plan.todo.flatMap(sh => unitsOf(plan, sh).map(c => plan.cfgNotes.get(c) || []));
+      const M = rows.reduce((n, list) => n + list.filter(x => /没有这一项|不在取值里|没采用/.test(x)).length, 0);
+      /* N = 顶部那几项里「这一镜的型号真认下了」的镜数，不是 notes 的条数 ——
+         没跳过的键同样生效，不能因为一切顺利就报 0 镜。 */
+      const N = plan.todo.filter(sh => {
+        const m = mergeChoiceOf(sh, uni, choices.get(sh) || {});
+        const keys = [];
+        if (uni.model && m.model === uni.model) keys.push('model');
+        if (uni.combo && m.combo === uni.combo) keys.push('combo');
+        if (uni.dur != null && m.dur != null) keys.push('duration');
+        Object.keys(uni.params || {}).forEach(k => { if (Object.prototype.hasOwnProperty.call(m.params, k)) keys.push(k); });
+        if (!keys.length) return false;
+        const units = unitsOf(plan, sh), d = units.length ? plan.drafts.get(units[0]) : null;
+        const e = d && ShotCfg.modelOf(d, cat);
+        if (!e) return false;
+        const acc = new Set(['model', 'combo', 'duration']);
+        ShotCfg.fieldsOf(d, cat, { combo: d.combo }).forEach(f => acc.add(f.key));
+        const ex = ShotCfg.extraDeclsOf(e, { combo: d.combo, tier: d.tier });
+        ['bools', 'topBools', 'shape'].forEach(g => ex[g].forEach(f => acc.add(f.key)));
+        return keys.some(k => acc.has(k));
+      }).length;
+      const filled = !!(uni.model || uni.combo || uni.dur != null || Object.keys(uni.params).length);
+      note.textContent = filled ? ('统一配置：' + N + ' 镜生效 · ' + M + ' 项被跳过') : '统一配置：未填';
+      note.title = rows.flat().join('；');
+    }
+  }
   const paint = () => {
-    const selection = selectionOf(), selectedPlan = genAllPlan(choices, selection);
+    const selection = selectionOf(), selectedPlan = genAllPlan(choices, selection, uni);
     const list = root.querySelector('.pl-scope-list');
     const focus = document.activeElement;
     const focusInput = focus?.matches('.dd-btn') ? focus.closest('.dd').querySelector('select') : focus;
+    const inCfg = focusInput && focusInput.closest('.pl-shot-cfg, .batch-cfg');
+    const cfgElKeyOf = el => el.dataset.cfg || el.dataset.key || el.dataset.model || el.dataset.role || '';
     const focusKey = focusInput && list.contains(focusInput)
-      ? [focusInput.dataset.sh, focusInput.dataset.role, focusInput.dataset.i || ''] : null;
+      ? [inCfg ? (focusInput.dataset.sh || inCfg.dataset.sh || 'top') : (focusInput.dataset.sh || ''),
+        inCfg ? 'cfg' : (focusInput.dataset.role || ''),
+        inCfg ? cfgElKeyOf(focusInput) : (focusInput.dataset.i || '')] : null;
+    /* 逐镜「配置」与高级区展开状态跟着整表重画走，不能一重画就全收起。 */
+    list.querySelectorAll('.pl-shot-cfg[open]').forEach(el => openCfgs.add(el.dataset.sh));
+    list.querySelectorAll('.bcfg-advbox:not([hidden])').forEach(el => openAdv.add(el.getAttribute('data-adv')));
     keepPromptViews(list, views);
     Wb.viewport.keep(list, () => {
       list.innerHTML = plan.todo.map(sh => {
@@ -786,17 +1030,46 @@ async function genAllScopeDialog(plan) {
         el.querySelector('[data-role="shot"]').indeterminate = el.dataset.any === '1' && el.dataset.all !== '1';
       });
       Dropdowns.build(list);
+      list.querySelectorAll('.pl-shot-cfg-body').forEach(box => {
+        const sh = plan.todo.find(s => s.id === box.dataset.sh);
+        if (!sh) return;
+        const a = shotAdapter(sh), row = { u: box.dataset.u }, opt = { u: box.dataset.u, model: false };
+        const hooks = {
+          touch() {}, changed() {}, note(text, bad) { if (bad) Toast.warn(text); },
+          repaint() { CfgStrip.paint(box, row, a, hooks, opt); },
+        };
+        CfgStrip.bind(box, row, a, hooks);
+      });
+      list.querySelectorAll('.pl-shot-cfg').forEach(el => { if (openCfgs.has(el.dataset.sh)) el.open = true; });
+      list.querySelectorAll('.bcfg-advbox').forEach(el => {
+        if (openAdv.has(el.getAttribute('data-adv'))) {
+          el.hidden = false;
+          const btn = el.parentNode.querySelector('.bcfg-adv');
+          if (btn) btn.classList.add('on');
+        }
+      });
       restorePromptViews(list, views);
     });
     if (focusKey) {
-      const next = [...list.querySelectorAll('input, select')].find(el => el.dataset.sh === focusKey[0]
-        && el.dataset.role === focusKey[1] && (el.dataset.i || '') === focusKey[2]);
+      const next = [...list.querySelectorAll('input, select')].find(el => {
+        if (focusKey[1] === 'cfg') {
+          return (el.dataset.sh || el.closest('[data-sh]')?.dataset.sh || '') === focusKey[0]
+            && (el.dataset.cfg || el.dataset.key || el.dataset.model || '') === focusKey[2];
+        }
+        return el.dataset.sh === focusKey[0] && el.dataset.role === focusKey[1] && (el.dataset.i || '') === focusKey[2];
+      });
       if (next) window.focusQuiet(next.closest('.dd')?.querySelector('.dd-btn') || next);
     }
+    refreshFooter(selectedPlan);
+    paintCfgSummary();
+  };
+  /* 页脚与报价单独一份：改一格配置只重算它，不重建镜头清单。 */
+  function refreshFooter(selectedPlan) {
+    if (!root) return;
     const count = [...selectedPlan.counts.values()].reduce((n, v) => n + v, 0);
     const selectedUnits = selectedPlan.todo.flatMap(sh => unitsOf(selectedPlan, sh).map(c => ({ sh, c })));
     const configBad = selectedUnits.some(({ sh, c }) => Panel.shotConfigReason(sh, selectedPlan.drafts.get(c)));
-    const configChanged = selectedUnits.some(({ c }) => BATCH_CONFIG_FIELDS.some(k => c[k] !== selectedPlan.drafts.get(c)[k]));
+    const configChanged = selectedUnits.some(({ c }) => ShotCfg.cfgStampOf(c, cat) !== ShotCfg.cfgStampOf(selectedPlan.drafts.get(c), cat));
     if (save) save.disabled = !count || configBad || !configChanged;
     root.querySelector('.pl-scope-sum').textContent = '已选 ' + count + ' 条候选';
     quotedPlan = null;
@@ -820,6 +1093,11 @@ async function genAllScopeDialog(plan) {
       price.textContent = errText(e, '报价失败，请重新选择');
       price.setAttribute('aria-busy', 'false');
     });
+  }
+  const aiReady = () => {
+    const T = window.TextAI;
+    const pv = (T && typeof T.prov === 'function') ? T.prov(regOf()) : null;
+    return !!(pv && (T.key(pv) || (T._envIds && T._envIds[T.keyId(pv)])));
   };
   const value = await UiDialog.open({
     size: 'workflow',
@@ -828,26 +1106,94 @@ async function genAllScopeDialog(plan) {
       root = el;
       el.innerHTML = '<div class="batch-settings"><div class="pf-field"><label for="batchModel">统一型号</label>'
         + '<select id="batchModel">' + modelOptions('') + '</select></div>'
-        + '<div class="pf-field" data-batch-mode hidden><label for="batchMode">统一模式</label><select id="batchMode"></select></div></div>'
+        + '<div class="pf-field" data-batch-mode hidden><label for="batchMode">统一模式</label><select id="batchMode"></select></div>'
+        + '<div class="pf-field"><label for="batchDur">统一时长（秒）</label><input class="ui-inp" id="batchDur" type="number" min="1" step="1" placeholder="留空 = 各镜自己"></div>'
+        + '<div class="bcfg batch-cfg" id="batchCfg" data-u="top">'
+        + CfgStrip.html({ u: 'top' }, topAdapter, { u: 'top', model: false, sparse: true }) + '</div>'
+        + '<div class="batch-cfg-note"></div>'
+        + '<div class="batch-ai"><input class="ui-inp batch-ai-in" type="text" spellcheck="false"'
+        + ' placeholder="按这句改配置：全部换成 pro 画质 / 只把第三镜改成 4 秒…">'
+        + '<button type="button" class="ghost batch-ai-btn">按这句改配置</button>'
+        + '<span class="batch-ai-note"></span></div></div>'
         + '<div class="pl-scope"><div class="pl-scope-chips"><div class="ui-seg" role="group" aria-label="候选状态">'
         + [['all', '全部'], ['draft', '草稿'], ['can', '可生成'], ['bad', '未就绪']].map(([f, name]) => '<button type="button" class="'
           + (f === 'all' ? 'on' : '') + '" data-f="' + f + '" aria-pressed="' + (f === 'all') + '">' + name + '</button>').join('')
         + '</div></div><div class="pl-scope-list"></div></div>'
         + '<div class="batch-summary"><span class="pl-scope-sum"></span><div class="batch-price" aria-live="polite"></div></div>';
       Dropdowns.build(el);
+      const topBox = el.querySelector('#batchCfg'), topRow = { u: 'top' }, topOpt = { u: 'top', model: false, sparse: true };
+      const topHooks = {
+        touch() {}, changed() {}, note(text, bad) { if (bad) Toast.warn(text); },
+        repaint() { CfgStrip.paint(topBox, topRow, topAdapter, topHooks, topOpt); },
+      };
+      CfgStrip.bind(topBox, topRow, topAdapter, topHooks);
+      const aiIn = el.querySelector('.batch-ai-in'), aiBtn = el.querySelector('.batch-ai-btn');
+      const aiNote = el.querySelector('.batch-ai-note');
+      if (!aiReady()) {
+        aiBtn.disabled = true;
+        aiBtn.title = '请在设置中选择文字 AI 并填好密钥';
+      }
+      const askAI = async () => {
+        const text = String(aiIn.value || '').trim();
+        if (!text) { aiNote.textContent = '先写一句要改什么'; window.focusQuiet(aiIn); return; }
+        aiBtn.disabled = true; aiNote.textContent = '正在按这句话改配置…';
+        try {
+          const spec = await askConfigSpec(text, {
+            reg: regOf(),
+            sysCommon: '你是专业视频剪辑师。只返回配置 JSON，不要解释或代码块。',
+            vars: {
+              board: boardTextOf(plan.todo, cat, sh => {
+                const u = unitsOf(plan, sh)[0];
+                return u && plan.drafts.get(u);
+              }),
+              models: ShotCfg.modelsText(cat),
+              what: text,
+            },
+          });
+          const n = applySpecToChoices(spec, plan.todo, choices);
+          replan();
+          aiNote.textContent = n ? ('已按这句话改了 ' + n + ' 镜的配置（逐镜覆盖，可展开单独再调）')
+            : '这句话没有点名这一批里的镜头';
+          aiIn.value = '';
+        } catch (e) { aiNote.textContent = '没改成：' + errText(e); }
+        finally { aiBtn.disabled = !aiReady(); }
+      };
+      aiBtn.onclick = askAI;
+      aiIn.onkeydown = e => {
+        if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+        e.preventDefault(); askAI();
+      };
       el.querySelector('#batchModel').onchange = e => {
         const model = e.target.value, m = models.find(x => x.id === model);
-        plan.todo.forEach(sh => { if (model) choices.set(sh, { model, combo: '' }); else choices.delete(sh); });
+        /* 配置属于型号：换统一型号清掉统一配置与模式，逐镜覆盖保留（逐镜优先）。 */
+        uni.model = model; uni.params = {}; uni.combo = '';
         const mode = el.querySelector('#batchMode');
         mode.innerHTML = modeOptions(m, '');
         el.querySelector('[data-batch-mode]').hidden = !Capabilities.combos(m).length;
         Dropdowns.sync(mode);
+        CfgStrip.paint(topBox, topRow, topAdapter, topHooks, topOpt);
         replan();
       };
       el.querySelector('#batchMode').onchange = e => {
-        const model = el.querySelector('#batchModel').value;
-        plan.todo.forEach(sh => choices.set(sh, { model, combo: e.target.value }));
+        uni.combo = e.target.value;
         replan();
+      };
+      el.querySelector('#batchDur').onchange = e => {
+        uni.dur = e.target.value === '' ? null : Number(e.target.value);
+        replan();
+      };
+      el.querySelector('.pl-scope-list').onclick = e => {
+        const btn = e.target.closest('[data-role="cfg-clear"]');
+        if (btn) {
+          const sh = plan.todo.find(s => s.id === btn.dataset.sh);
+          if (sh) { choices.delete(sh); replan(); }
+          return;
+        }
+        const det = e.target.closest && e.target.closest('.pl-shot-cfg > summary');
+        if (det) {
+          const box = det.parentNode;
+          if (box.open) openCfgs.delete(box.dataset.sh); else openCfgs.add(box.dataset.sh);
+        }
       };
       el.querySelector('.pl-scope-chips').onclick = e => {
         const b = e.target.closest('[data-f]'); if (!b) return;
@@ -865,6 +1211,10 @@ async function genAllScopeDialog(plan) {
         }
         if (role === 'mode') {
           choices.set(sh, { ...choices.get(sh), combo: input.value }); replan(); return;
+        }
+        if (role === 'cfg-dur') {
+          choiceOf(sh).dur = input.value === '' ? '' : Number(input.value);
+          softRefresh(); return;
         }
         if (role === 'shot') {
           takes.forEach(c => checked.set(c, input.checked)); freshChecked.set(sh, input.checked);
@@ -886,7 +1236,8 @@ async function genAllScopeDialog(plan) {
           fresh: new Map([...selected].map(([sh, s]) => [sh, s.fresh])) })) {
           replan(); Toast.warn('候选已变化，请重新确认'); return false;
         }
-        const p = genAllPlan(choices, selected);
+        /* 顶部统一配置与逐镜覆盖走同一份规划：少了 uni 这里就会把改过的规格丢掉。 */
+        const p = genAllPlan(choices, selected, uni);
         const units = p.todo.flatMap(sh => unitsOf(p, sh).map(c => ({ sh, c })));
         if (units.some(({ sh, c }) => Panel.shotConfigReason(sh, p.drafts.get(c)))) {
           replan(); return false;
@@ -895,7 +1246,8 @@ async function genAllScopeDialog(plan) {
         renderAll(); scheduleSave(); Toast.show('已保存配置'); return true;
       } }, { label: '开始生成', value: 'go', primary: true,
       onClick() {
-        if (!quotedPlan || !sameProject()) return false;
+        if (!sameProject()) { Toast.warn('当前短片已切换，请重新打开批量生成'); return false; }
+        if (!quotedPlan) { Toast.warn('报价还没算好，请稍候再试'); return false; }
         if (stale(quotedPlan)) {
           replan(); Toast.warn('候选已变化，请确认新报价'); return false;
         }
@@ -1316,7 +1668,7 @@ async function runGenAll(plan) {
           const freshN = plan.fresh.get(sh) || 0, def = defaultTakeOf(sh);
           const units = [...new Set([...planned, ...(freshN ? [def] : [])])];
           if (!allShots().includes(sh) || planned.some(c => !(sh.candidates || []).includes(c) || c.status !== 'draft')
-            || units.some(c => plan.sources.get(c) !== generationFingerprint(sh, c, plan.choices.get(sh) || {}))) {
+            || units.some(c => plan.sources.get(c) !== fingerprintOf(sh, plan.drafts.get(c)))) {
             throw new Error('候选已变化，请重新确认生成');
           }
           if (units.some(c => c.linkPrev === 'tail' && !c.firstFrame)) {
@@ -1324,10 +1676,16 @@ async function runGenAll(plan) {
             if ((i > 0 ? live[i - 1] : null) !== plan.prevMap.get(sh)) throw new Error('镜头顺序已变化，请重新确认生成');
           }
           for (const c of units) {
-            const draft = plan.drafts.get(c), current = Panel.plannedTake(sh, draft, plan.choices.get(sh) || {});
+            const draft = plan.drafts.get(c);
             const reason = shotBlockReason(sh, null, takePromptOf(sh, draft), draft);
             if (reason) throw new Error(reason);
-            if (BATCH_CONFIG_FIELDS.some(key => current[key] !== draft[key])) throw new Error('型号能力已变化，请重新确认生成');
+            const again = batchDraftOf(sh, c, mergeChoiceOf(sh, plan.uni, plan.choices.get(sh) || {})).draft;
+            /* 与 genAllPlan 同一道读回：`ensureShotCombo` 会把空的模式回落到实际能用的那一档。
+               少了这一步，重算出的 draft 还停在空模式，被误判成「型号能力已变化」。 */
+            shotBlockReason(sh, null, takePromptOf(sh, again), again);
+            if (ShotCfg.cfgStampOf(again, catOf()) !== ShotCfg.cfgStampOf(draft, catOf())) {
+              throw new Error('型号能力已变化，请重新确认生成');
+            }
           }
           planned.forEach(c => {
             applyBatchConfig(c, plan.drafts.get(c));

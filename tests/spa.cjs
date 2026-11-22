@@ -453,8 +453,16 @@ const residentBytes = resident.reduce((a, s) => a + (fs.existsSync(path.join(roo
        三处都是全站唯一实现：配置的选项与默认值只在 AdvParams（工作台与导演台同一份）、
        报价落点只在 estimateCost（提交与报价同一条通道）、审阅弹窗只有一份（导演台经适配器注入，
        弹窗本身不认识任何配置键）。首屏那几张表单与取数底座别的页面也直接用，没有按需拆载的落点。
-       实跑 30 枚 / 942081 字节（登记上限 945000）。 */
-const FIRST_SCREEN_MAX_SCRIPTS = 30, FIRST_SCREEN_MAX_BYTES = 945000;
+       实跑 30 枚 / 942081 字节（登记上限 945000）。
+     ·  +7KB（2026-11-22，批量生成视频也能按批 / 按镜设配置）：`web/ui/forms.js` 抽出
+       `window.CfgStrip`（配置条的画 / 接 / 重画只有这一份，审阅弹窗与批量弹窗共用）；
+       `web/director/shot-cfg.js` 长出 applyChoice / cfgStampOf / quoteKeyOfTake 等纯件
+       （批量与助手的认领 / 指纹 / 报价都不另写一套）；`web/director/engine/gen.js`
+       把统一配置接进规划与写回。三处都是全站唯一实现：配置条没有第二份 DOM，
+       配置认领与报价键都只走 shot-cfg；forms.js / shot-cfg.js 首屏其它页面也直接读，
+       没有按需拆载的落点。链.js 那份旧报价键同时删掉。
+       实跑 30 枚 / 949040 字节（登记上限 953000）。 */
+const FIRST_SCREEN_MAX_SCRIPTS = 30, FIRST_SCREEN_MAX_BYTES = 953000;
 ok(`首屏同步脚本 ${resident.length} 枚 / ${(residentBytes / 1024).toFixed(0)}KB 不超登记（${FIRST_SCREEN_MAX_SCRIPTS} 枚 / ${(FIRST_SCREEN_MAX_BYTES / 1024).toFixed(0)}KB）`,
   resident.length <= FIRST_SCREEN_MAX_SCRIPTS && residentBytes <= FIRST_SCREEN_MAX_BYTES,
   `${resident.length} 枚 / ${residentBytes} 字节 —— 只许减：新挂一枚脚本要连着写下它为什么不能按需`);

@@ -312,6 +312,33 @@ non_diegetic_music: 同 Ref2VA。
     /* 工作台图像栏「拆分片段批量生成」：一段描述 → 几张各自独立成片的图片提示词。
        与 story（导演台关键帧）的区别：没有镜头时长概念，每张都是一张完整的图，
        拆分维度（时间 / 场景 / 动作阶段）由用户在页面上定，不是按秒切片。 */
+    /* 批量生成弹窗「按这句改配置」：只写型号 / 时长 / 参数，不碰提示词与镜头结构。 */
+    shot_config: `你是导演台的生成配置员。用户已经打开「生成全部分镜」并选好了镜头，现在只说一句话要改这批镜头的**型号与配置**。你的任务是把这句话翻译成下面这份 JSON，**只写配置**，不碰任何画面内容。
+
+**这一批镜头（id 原样带回，当前配置在每一行末尾）：**
+
+{board}
+
+**这一次可选的视频型号与配置（型号键、配置键、取值都只能从这里抄）：**
+
+{models}
+
+**用户这一句话：**
+
+{what}
+
+要求：
+1. 只输出配置：型号、时长、标准参数、平台声明的自定义配置。提示词、镜头名、顺序、接上一镜、参考图、关键帧一律不许出现在输出里，也不许被间接改动。
+2. \`scope\` 只有 \`"all"\`（这一批所有镜头）与 \`"listed"\`（只改 \`shotIds\` 点名的镜头）两种。用户说「全部 / 每一镜 / 统一 / 整批」才写 \`"all"\`；只点了某几镜就写 \`"listed"\`，并把它们的 id 原样放进 \`shotIds\`。
+3. 顶层写这批共同的改动，逐镜例外写在 \`overrides\`：\`{"scope":"all","params":{"quality":"pro"},"overrides":[{"shotId":"某镜 id","duration":4}]}\`。同一个键在 \`overrides\` 里覆盖顶层；没点名的键一个字都不要写，也不要照抄当前配置当「改动」。
+4. \`model\` 必须照上面型号清单括号里的**型号键**原样抄（如 \`probevideo/probe-v2\`），不写就不动型号。\`duration\` 是整数秒，只写顶层 \`duration\`，不许塞进 \`params\`；\`params\` 里也不许写 \`count\`。
+5. \`params\` 是开放对象：标准字段与型号清单里的配置键同层写，取值只能取清单那一行列出的值 / 区间；型号布尔与平台开关写 \`true\` / \`false\`，数值写数（不要写字符串）。这一型号没有的键不要写，写了程序会丢掉并报数。
+6. 空字符串 \`""\` 表示「这一镜不要这一项 / 清掉刚才的统一值」；没给就不动。不要反问，读不出来的细节按最常见做法补。
+7. 只返回 JSON，不要解释、不要 markdown 代码块。格式：
+   {"scope":"all|listed","shotIds":[],"model":"","duration":0,"params":{},"overrides":[]}
+
+**共享词汇表（导演台同一套）**：
+{glossary}`,
     img_split: `你是美术分镜师。把一段画面描述拆成几张**各自独立成片**的图片提示词（每张都是一张完整的图，不是连环画里的格子）。
 
 要求：
@@ -424,6 +451,9 @@ preset 是最后一档 —— 那一排嗓子是全平台共用的，谁挑都�
         { key: 'split_follow', label: '拆分镜再调整（确认弹窗里「按这句再改」）',
           used: '导演台「拆分镜」审查弹窗 → 对着拆好的方案说一句要怎么改，AI 在它上面再改一轮',
           ref: '要求文字 AI `只返回 JSON`（格式与拆分镜同款），但输出的是**改后的完整方案** —— `scenes` 里要有全部镜头（改过的与没改的），程序拿它整份替换。改这条时请保留「只改点名的那几处」与「输出完整方案」两条：少了前者，用户没点名的镜头会被顺手改掉；少了后者，没回的那几条镜头就真丢了。' },
+        { key: 'shot_config', label: '批量改生成配置（生成全部视频弹窗里「按这句改配置」）',
+          used: '导演台「生成全部分镜」弹窗 → 对着这批镜头说一句要换成什么型号 / 画质 / 时长，AI 只回配置',
+          ref: '要求文字 AI `只返回 JSON`（`{"scope":"all|listed","shotIds":[],"model":"","duration":5,"params":{},"overrides":[]}`）。改这条时请保留「只写配置、不碰提示词与镜头结构」与「没点名的键不写」两条：少了前者会把画面内容整段改掉，少了后者会把用户手挑的档位按默认值冲掉。' },
         { key: 'img_split', label: '图片片段拆分（一段描述 → 几张图的提示词）', used: '工作台「图像」栏「拆分片段生成」',
           ref: '要求文字 AI `只返回 JSON`（`{"frames":[{"label":"片段名","prompt":"…"}]}`）。改这条时请保留 JSON 格式要求，否则拆分会直接报「没有给出可用的拆分方案」。' },
       ] },
@@ -453,7 +483,7 @@ preset 是最后一档 —— 那一排嗓子是全平台共用的，谁挑都�
      拆分镜的「反问」不走这条路：它是**单独的一轮**（导演台先调 `askPolish` 判断
      要不要问，问答面板收答案后随生成轮的正文交上去）—— 这几条的正文里因此永远不该出现
      ASK_NOTE，而「回答是硬约束」由要求清单里的那一条写明。 */
-  NO_ASK: ['char_image', 'char_voice', 'story', 'split', 'img_split', 'follow', 'split_follow'],
+  NO_ASK: ['char_image', 'char_voice', 'story', 'split', 'img_split', 'follow', 'split_follow', 'shot_config'],
   /* 「没有存盘时这条指令应该长什么样」——**只算默认，绝不碰存盘**。
      两处共用这一份，免得各算一遍：
        · prompt()：没有存盘就返回它（用户改过的优先）
@@ -472,6 +502,7 @@ preset 是最后一档 —— 那一排嗓子是全平台共用的，谁挑都�
     story: 'story.json', split: 'split.json', img_split: 'img_split.json',
     /* 拆分镜审查弹窗「按这句再改」那一条：对着已拆好的方案按一句话再改一轮。 */
     split_follow: 'split_follow.json',
+    shot_config: 'shot_config.json',
     char_image: 'char.image.json', char_voice: 'char.voice.json',
     /* 拆分镜那一条「判断哪些新角色/场景/物品要建档并出图」的指令。 */
     board_assets: 'board_assets.json',
@@ -525,6 +556,12 @@ preset 是最后一档 —— 那一排嗓子是全平台共用的，谁挑都�
       { name: 'dur', from: '目标总时长', desc: '期望的成片时长' },
       { name: 'models', from: '这一次可选的视频型号与配置', desc: '一行一个型号：时长区间 / 声明项 / 能不能接首帧' },
     ],
+    'shot_config.json': [
+      { name: 'glossary', from: '导演台共享词汇表', desc: '镜头 / 候选 / 草稿' },
+      { name: 'board', from: '这一批镜头与当前配置摘要', desc: 'id 原样带回，逐镜一句摘要' },
+      { name: 'models', from: '这一次可选的视频型号与配置', desc: '型号键 / 配置键 / 取值 / 时长区间' },
+      { name: 'what', from: '用户这一句改配置的要求', desc: '只写型号 / 时长 / 参数' },
+    ],
     'img_split.json': [],
     'char.image.json': [
       { name: 'what', from: '用户的描述', desc: '要画什么' },
@@ -572,6 +609,8 @@ preset 是最后一档 —— 那一排嗓子是全平台共用的，谁挑都�
     { group: 'director', key: 'split' },
     { group: 'director', key: 'split_follow', label: '拆分镜再调整',
       used: '导演台「拆分镜」审查弹窗里的「按这句再改」：对着拆好的方案说一句，AI 在它上面改一轮' },
+    { group: 'director', key: 'shot_config', label: '批量改生成配置',
+      used: '导演台「生成全部分镜」弹窗里的「按这句改配置」：只写型号 / 时长 / 参数，不碰画面内容' },
     { group: 'director', key: 'board_assets', label: '拆分镜素材判定',
       used: '导演台「拆分镜」→ 判断哪些新角色/场景/物品要建档并出图' },
     { group: 'chars', key: 'char_image' },

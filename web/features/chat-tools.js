@@ -1662,7 +1662,7 @@
      check 与 run 之间还有一道**身份对账**（桥按块 id 现对）：用户在「执行 / 取消」之间自己动过轨道，
      run 那一次就会因身份对不上当场拒掉，绝不拿旧计划盖新编辑 ——
      所以每一次 run 之前必须紧跟一次同参 check（directorCheck 画卡片、directorRun 执行，各自都这么走）。 */
-  const DIR_WRITE = ['select_take', 'configure_shot', 'cut_timeline', 'set_clip', 'undo_edit', 'timeline_apply',
+  const DIR_WRITE = ['select_take', 'configure_shot', 'configure_shots', 'cut_timeline', 'set_clip', 'undo_edit', 'timeline_apply',
     'subtitle_update', 'subtitle_resegment', 'subtitle_import_srt'];
   function stampWrite(name, arg, opId) {
     if (!arg || typeof arg !== 'object') return arg;
@@ -1950,6 +1950,17 @@
         + '型号不存在 / 键不认识 / 值越界会被当场拒绝并列出实际可用的键与值；改坏了用 undo_edit 退回。',
       check: a => directorCheck('shot', a), run: a => directorRun('shot', a),
     },
+    /* 一次改一批镜头：scope=all 用当前短片所有镜头，listed 用 shots 点名；
+       桥那头整批只开一个撤销窗口，配置认领与单镜同一份 shot-cfg。 */
+    configure_shots: {
+      arg: '{ "scope": "all|listed", "shots": [{ "scene": 1, "shot": 2, "shotId": "可选" }], "model": "可选", "duration": 5, "params": {}, "overrides": [{ "shotId": "某镜 id", "duration": 4, "params": {} }] }',
+      title: '批量改镜头配置（导演台）',
+      doc: '一次改导演台一批镜头的型号与配置。先读 shot_models 拿型号 id 与能填的键 / 取值。'
+        + 'scope 写 "all" 改当前短片所有镜头；写 "listed" 时必须在 shots 里点名（每项给 shotId，或 scene + shot）。'
+        + '顶层写共同的改动，overrides 按 shotId 写逐镜例外；没点名的键不写，时长写顶层 duration。'
+        + '执行前会逐镜预览改后配置；改坏了用 undo_edit 一次退回整批。',
+      check: a => directorCheck('shots', a), run: a => directorRun('shots', a),
+    },
     cut_timeline: {
       arg: '{ "way": "split|left|right|remove|duplicate|merge", "id": "可选：画面段 id", "at": 4.2, "index": 1 }',
       title: '剪成片时间线（导演台）',
@@ -2081,6 +2092,7 @@
     click: { effect: 'ui', route: '*' },
     select_take: { effect: 'write', route: DIRECTOR, undo: 'undo_edit' },
     configure_shot: { effect: 'write', route: DIRECTOR, undo: 'undo_edit' },
+    configure_shots: { effect: 'write', route: DIRECTOR, undo: 'undo_edit' },
     cut_timeline: { effect: 'write', route: DIRECTOR, undo: 'undo_edit' },
     set_clip: { effect: 'write', route: DIRECTOR, undo: 'undo_edit' },
     undo_edit: { effect: 'write', route: DIRECTOR },
@@ -2155,6 +2167,13 @@
       model: { type: 'string' }, duration: { type: 'number', min: 1 },
       params: { type: 'object', additionalProperties: true },
     }) },
+    configure_shots: { type: 'object', properties: {
+      scope: { type: 'string', enum: ['all', 'listed'] },
+      shots: { type: 'array', items: { type: 'object' } },
+      model: { type: 'string' }, duration: { type: 'number', min: 1 },
+      params: { type: 'object', additionalProperties: true },
+      overrides: { type: 'array', items: { type: 'object' } },
+    } },
     cut_timeline: { type: 'object', properties: {
       way: { type: 'string', enum: ['split', 'left', 'right', 'remove', 'duplicate', 'merge'] },
       id: { type: 'string' }, at: { type: 'number', min: 0 }, index: { type: 'integer', min: 1 } } },

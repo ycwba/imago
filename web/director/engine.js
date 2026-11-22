@@ -399,7 +399,14 @@ function restoreSnap(json) {
     pendingEdit = null; saveLabelNext = ''; saveQuietRound = true;
     try { $('saveState').textContent = '已保存到本地'; } catch (e) { /* 取不到那个节点也只丢一句提示，保存本身已经成了 */ }
     const snap = snapOf();
-    wsKv.put('workspace', { projects: WS.projects, curId: WS.curId, roles: WS.roles, ts: Date.now() });
+    const wsRec = { projects: WS.projects, curId: WS.curId, roles: WS.roles, groups: WS.groups, ts: Date.now() };
+    wsKv.put('workspace', wsRec);
+    /* 撤销 / 重做也是一次落盘：数据文件要跟上同一份状态。以前这里只写 IndexedDB，
+       `.data/workspace.json` 还停在退之前那一版 —— 本地看着退干净了，刷新或从数据文件
+       恢复时旧配置又回来（助手「一句话退回整批」退了个寂寞）。和普通保存同一条镜像出口。 */
+    if (window.DataSync) {
+      try { window.DataSync.mirrorWs(JSON.stringify({ v: 1, data: wsRec, ts: wsRec.ts })); } catch { /* 镜像尽力而为，本机 IndexedDB 那一份才算数 */ }
+    }
     lastSavedJson = snap;
     return true;
   } catch (e) {
@@ -1273,7 +1280,7 @@ const hasRealCandidate = sh => (sh.candidates || []).some(c => c && c.status !==
    放在这一段（而不是原来 4359 那个位置）是因为访问器要读的 const 到这里才全部初始化完，
    早一步建包就撞上 TDZ（临时死区）—— 建包时读到的 const 还没值。 */
 const Gen = createGen({
-  cfg,
+  cfg, durWritable: durWritable,
   videoPlanOf: (...a) => videoPlanOf(...a),
   $, canStatus, uid, mkCandidateBase, allShots, curScene, ensureChainModel, chainWaitWhy,
   resolveChainFrame, scheduleSave, dlStage, assetStoreId, sameAssetSpace, loadCredits,

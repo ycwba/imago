@@ -37,15 +37,15 @@ function installProbe() {
     relay: '/probevideo', keyEnv: 'PROBEVIDEO_KEY', site: 'https://probe.invalid',
     endpoints: { create: '/v1/videos', detail: '/v1/videos/{id}', list: '/v1/videos', quote: '/v1/quote' },
     models: [{ id: 'probe-v1', name: '探针一号', min: 2, max: 10, modes: ['first_last_frame'] },
-      { id: 'probe-v2', name: '探针二号', min: 2, max: 6, modes: ['first_last_frame'], options: { max_outputs: 2, bools: { watermark: { def: true } }, durations: [2, 4, 6], combos: [
+      { id: 'probe-v2', name: '探针二号', min: 2, max: 6, modes: ['first_last_frame'], options: { max_outputs: 2, qualities: ['std', 'pro'], bools: { watermark: { def: true } }, durations: [2, 4, 6], combos: [
         { id: 'text', mode: 'text_to_video', label: '纯文字', roles: [] },
         { id: 'frame', mode: 'first_last_frame', label: '首帧', roles: [{ role: 'first_frame', min: 1, max: 1 }] },
       ] } },
       { id: 'probe-v3', name: '探针三号', min: 2, max: 4, modes: ['text_to_video'], options: { durations: [2, 4], combos: [
         { id: 'text', mode: 'text_to_video', label: '纯文字', roles: [] },
       ] } }],
-    pricing: { type: 'quote', currency: '¥', endpoint: 'quote', method: 'POST', body: { model: 'model', seed: 'seed' } },
-    create: { body: { model: 'model', prompt: 'prompt' },
+    pricing: { type: 'quote', currency: '¥', endpoint: 'quote', method: 'POST', body: { model: 'model', seed: 'seed', quality: 'quality', duration: 'duration' } },
+    create: { body: { model: 'model', prompt: 'prompt', quality: 'quality', duration: 'duration' },
       topBools: { turbo: { label: '加速', def: true } },
       shapeFields: { seed: { kind: 'int', label: '随机种子', min: 0 } },
       inputTemplates: {
@@ -118,15 +118,31 @@ const choose = (page, selector, value) => page.eval((sel, v) => {
   input.value = v;
   input.dispatchEvent(new Event('change', { bubbles: true }));
 }, selector, value);
+const clickEl = (page, selector) => page.eval(sel => {
+  const el = document.querySelector(sel);
+  if (!el) throw new Error('找不到元素 ' + sel);
+  el.click();
+}, selector);
 const action = (page, name) => page.eval(n => {
   const b = [...document.querySelectorAll('dialog.ui-dlg .pr-foot button')].find(x => x.textContent === n);
   if (!b || b.disabled) throw new Error('动作不可用 ' + n);
   b.click();
 }, name);
 const openBatch = async page => {
-  await page.waitFor(() => !document.getElementById('genAll').disabled, 8000);
+  await page.waitFor(() => !document.getElementById('genAll').disabled, 8000).catch(async () => {
+    throw new Error('批量按钮一直不可用：' + JSON.stringify(await page.eval(() => ({
+      text: document.getElementById('genAll')?.textContent,
+      title: document.getElementById('genAll')?.title,
+      busy: document.getElementById('genAll')?.getAttribute('aria-busy'),
+    }))));
+  });
   await page.eval(() => document.getElementById('genAll').click());
-  await page.waitFor(() => document.querySelector('.pl-scope-list .pl-shot'), 8000);
+  await page.waitFor(() => document.querySelector('.pl-scope-list .pl-shot'), 8000).catch(async () => {
+    throw new Error('批量弹窗没列出镜头：' + JSON.stringify(await page.eval(() => ({
+      dialogs: document.querySelectorAll('dialog.ui-dlg[open]').length,
+      text: document.querySelector('dialog.ui-dlg[open]')?.textContent.slice(0, 300),
+    }))));
+  });
 };
 const generationDialogBox = page => page.eval(() => {
   const dlg = document.querySelector('dialog.ui-dlg[open]'), r = dlg.getBoundingClientRect();
@@ -175,6 +191,8 @@ const mixedWorkspace = () => {
     const c = await page.eval(() => window.__GEN.create);
     const prompt = String((c[0].body && c[0].body.prompt) || '');
     if (prompt.indexOf('镜一画面') < 0) throw new Error('提交体不是那条候选的描述：' + prompt);
+    assert.equal('quality' in c[0].body, false, '没点配置时提交体不带画质');
+    assert.equal('seed' in c[0].body, false, '没点配置时提交体不带种子');
 
     /* ①② 候选条上还是那一条（数量没多），状态已经离开「草稿」。 */
     await sleep(1500);
@@ -314,7 +332,156 @@ const mixedWorkspace = () => {
     assert.ok(advancedBodies.every(x => x.turbo === false && x.seed === 37 && x.watermark === false),
       '已有候选与补建候选均使用已报价高级参数：' + JSON.stringify(advancedBodies));
     assert.deepEqual(page.errors, [], '高级参数补建无页面错误');
-    console.log('✓ 批量生成：就地更新、逐镜选型、模式闸、仅保存/取消无提交、草稿、固定尺寸、提示词滚动、高亮、互斥、补建高级参数与刷新');
+    await page.close();
+
+    /* ---- 统一配置 + 逐镜覆盖：配置全按平台声明列，落到报价、保存与提交 ---- */
+    const twoShots = () => {
+      const ws = wsOf();
+      ws.projects[0].scenes[0].shots[0].candidates[0].model = 'probe-v2';
+      const s2 = shotOf('sh2', '镜头二', '镜二画面');
+      s2.candidates[0].model = 'probe-v2';
+      ws.projects[0].scenes[0].shots.push(s2);
+      return ws;
+    };
+    page = await boot(proxy, browser, 'uni', twoShots());
+    await page.setSize(1200, 900);
+    /* 文字 AI 打桩：这一条只验「弹窗里一句话 → 逐镜配置覆盖」，真联网不在这条判据里。 */
+    await page.eval(() => {
+      window.__AI_CALLS = [];
+      const T = window.TextAI;
+      T.prov = () => ({ id: 'probe-text' });
+      T.key = () => 'sk-probe-text';
+      T.chat = async (reg, sys, user) => {
+        window.__AI_CALLS.push({ sys, user });
+        return JSON.stringify({ scope: 'all', params: { quality: 'pro' },
+          overrides: [{ shotId: 'sh2', duration: 4 }] });
+      };
+    });
+    await openBatch(page);
+    assert.equal(await page.eval(() => document.querySelector('.batch-ai-btn').disabled), false, '有文字 AI 时改配置按钮可用');
+    assert.equal(await page.eval(() => !!document.querySelector('#batchCfg [data-cfg="quality"]')), true,
+      '顶部配置条按型号声明列出画质档');
+    assert.equal(await page.eval(() => document.querySelector('.batch-cfg-note').textContent), '统一配置：未填');
+    await page.eval(() => {
+      document.querySelector('.batch-ai-in').value = '两镜都换 pro 画质，第二镜改成 4 秒';
+      document.querySelector('.batch-ai-btn').click();
+    });
+    await page.waitFor(() => document.querySelector('.batch-ai-note').textContent.includes('已按这句话改了'), 8000);
+    const aiCall = await page.eval(() => window.__AI_CALLS[0]);
+    assert.ok(aiCall && aiCall.sys.includes('只写配置') && aiCall.user.includes('两镜都换 pro'),
+      '弹窗内那句话走了 shot_config 契约：' + JSON.stringify(aiCall));
+    assert.equal(await page.eval(() => document.querySelector('.pl-shot-cfg[data-sh="sh2"] [data-cfg="quality"]').value), 'pro',
+      'AI 改配置落到逐镜覆盖');
+    assert.equal(await page.eval(() => document.querySelector('.pl-shot-cfg[data-sh="sh2"] [data-role="cfg-dur"]').value), '4',
+      'AI 的逐镜时长落到那一镜');
+    await choose(page, '#batchModel', 'probe-v2');
+    await choose(page, '#batchMode', 'text');
+    await choose(page, '#batchDur', '4');
+    await choose(page, '#batchCfg [data-cfg="quality"]', 'pro');
+    await clickEl(page, '#batchCfg .bcfg-adv');
+    await choose(page, '#batchCfg [data-sf="seed"]', '37');
+    await choose(page, '#batchCfg [data-bool="watermark"]', '0');
+    await clickEl(page, '#batchCfg [data-tb="turbo"]');
+    await page.waitFor(() => window.__GEN.quotes.some(q => q.quality === 'pro' && q.seed === 37
+      && q.turbo === false && q.duration === 4), 10000).catch(async () => {
+      throw new Error('统一配置询价未就绪：' + JSON.stringify(await page.eval(() => ({
+        quotes: window.__GEN.quotes,
+        price: document.querySelector('.batch-price').textContent,
+      }))));
+    });
+    const uniNote = await page.eval(() => document.querySelector('.batch-cfg-note').textContent);
+    assert.match(uniNote, /统一配置：[1-9]\d* 镜生效/, '顶部报数说明有几镜生效：' + uniNote);
+    await action(page, '仅保存配置');
+    await page.waitFor(async () => {
+      const data = await (await fetch('/data/workspace')).json();
+      return data.data.projects[0].scenes[0].shots.slice(0, 2)
+        .every(s => s.candidates[0].quality === 'pro');
+    }, 8000).catch(async () => {
+      throw new Error('统一配置没写进工作区：' + JSON.stringify(await storedShots(proxy)));
+    });
+    const uniSaved = await storedShots(proxy);
+    assert.ok(uniSaved.slice(0, 2).every(s => {
+      const t = s.candidates[0];
+      return t.model === 'probe-v2' && t.combo === 'text' && t.dur === 4 && t.quality === 'pro'
+        && t.status === 'draft'
+        && t.adv.shape.seed === 37 && t.adv.topBools.turbo === false
+        && t.adv.bools['bool_watermark'] === '0';
+    }), '统一配置写到每条草稿：' + JSON.stringify(uniSaved.map(s => s.candidates[0])));
+
+    await openBatch(page);
+    await clickEl(page, '.pl-shot-cfg[data-sh="sh2"] > summary');
+    assert.equal(await page.eval(() => document.querySelector('.pl-shot-cfg[data-sh="sh2"] [data-cfg="quality"]').value), 'pro',
+      '逐镜配置区显示这一镜已保存的规格，不是默认值');
+    assert.equal(await page.eval(() => document.querySelector('.pl-shot-cfg[data-sh="sh2"] [data-role="cfg-dur"]').value), '4',
+      '逐镜时长回显已保存的秒数');
+    await choose(page, '.pl-shot-cfg[data-sh="sh2"] [data-cfg="quality"]', 'std');
+    await choose(page, '.pl-shot-cfg[data-sh="sh2"] [data-role="cfg-dur"]', '6');
+    assert.equal(await page.eval(() => document.querySelector('.pl-shot-cfg[data-sh="sh1"] [data-cfg="quality"]').value), 'pro',
+      '逐镜覆盖不重置别的镜头');
+    await page.waitFor(() => !document.querySelector('.pr-foot .pri').disabled, 10000).catch(async () => {
+      throw new Error('逐镜覆盖后报价未就绪：' + JSON.stringify(await page.eval(() => ({
+        price: document.querySelector('.batch-price').textContent,
+        sum: document.querySelector('.pl-scope-sum').textContent,
+        notes: [...document.querySelectorAll('.pl-shot-cfg summary .cfg-label')].map(x => x.textContent),
+      }))));
+    });
+    /* 报价是异步的：等按钮可用与点击放在同一次 eval，免得中间又被下一次报价刷新关掉。 */
+    await page.waitFor(() => {
+      const b = [...document.querySelectorAll('dialog.ui-dlg .pr-foot button')].find(x => x.textContent === '开始生成');
+      if (!b || b.disabled) return false;
+      b.click();
+      return true;
+    }, 10000);
+    await page.waitFor(() => window.__GEN.create.length === 2, 20000).catch(async () => {
+      throw new Error('两镜未都提交：' + JSON.stringify({
+        bodies: await page.eval(() => window.__GEN.create.map(x => x.body)),
+        pageErrors: page.errors,
+        workspace: (await storedShots(proxy)).map(s => s.candidates.map(c => ({ st: c.status, e: c.error }))),
+      }));
+    });
+    const uniBodies = await page.eval(() => window.__GEN.create.map(x => x.body));
+    const b1 = uniBodies.find(x => (x.prompt || '').includes('镜一画面'));
+    const b2 = uniBodies.find(x => (x.prompt || '').includes('镜二画面'));
+    assert.ok(b1 && b2, '两镜都提交');
+    assert.deepEqual([b1.quality, b1.duration, b1.seed, b1.turbo, b1.watermark],
+      ['pro', 4, 37, false, false], '顶部统一的标准字段与三排进提交体');
+    assert.deepEqual([b2.quality, b2.duration, b2.seed, b2.turbo, b2.watermark],
+      ['std', 6, 37, false, false], '逐镜只改点名的那两格，其余沿用');
+    assert.deepEqual(page.errors, [], '统一配置与逐镜覆盖无页面错误');
+    await page.close();
+
+    /* ---- 侧栏助手：configure_shots 的 check → run → undo_edit 一次退回整批 ---- */
+    page = await boot(proxy, browser, 'assistant', twoShots());
+    const spec = { scope: 'listed', shots: [{ shotId: 'sh1' }, { shotId: 'sh2' }],
+      model: 'probe-v2', params: { quality: 'pro' }, overrides: [{ shotId: 'sh2', duration: 4 }] };
+    const assistantPreview = await page.eval(a => window.WBBridge.get('director').check('shots', a), spec);
+    assert.equal(assistantPreview.ok, true, '助手批量改配置先给预览：' + JSON.stringify(assistantPreview));
+    assert.equal(assistantPreview.lines.length, 2, '预览逐镜列出改后配置');
+    const done = await page.eval(a => window.WBBridge.get('director').run('shots', a), spec);
+    assert.equal(done.ok, true, '助手批量写入：' + JSON.stringify(done));
+    assert.equal(done.changedIds.length, 2);
+    await page.waitFor(async () => {
+      const data = await (await fetch('/data/workspace')).json();
+      return data.data.projects[0].scenes[0].shots.every(s => s.candidates[0].quality === 'pro');
+    }, 8000).catch(() => {});
+    const wrote = await storedShots(proxy);
+    assert.ok(wrote.every(s => s.candidates[0].quality === 'pro'),
+      '助手整批写入画质：' + JSON.stringify({ preview: assistantPreview, done, wrote: wrote.map(s => s.candidates[0]) }));
+    assert.equal(wrote[1].candidates[0].dur, 4, '助手逐镜例外只改那一镜的时长');
+    const undoBefore = await page.eval(() => window.WBBridge.get('director').history().可撤销);
+    const undoCheck = await page.eval(() => window.WBBridge.get('director').check('undo', { mode: 'undo' }));
+    const undoRun = await page.eval(() => window.WBBridge.get('director').run('undo', { mode: 'undo' }));
+    assert.equal(undoRun.ok, true, '一次撤销整批：' + JSON.stringify({ undoCheck, undoRun }));
+    await page.waitFor(async () => {
+      const data = await (await fetch('/data/workspace')).json();
+      return data.data.projects[0].scenes[0].shots.every(s => !s.candidates[0].quality);
+    }, 8000).catch(() => {});
+    const undone = await storedShots(proxy);
+    assert.ok(undone.every(s => !s.candidates[0].quality),
+      '一次撤销退回整批：' + JSON.stringify(undone.map(s => s.candidates[0].quality)));
+    assert.equal(await page.eval(() => window.WBBridge.get('director').history().可撤销), undoBefore - 1);
+    assert.deepEqual(page.errors, [], '助手批量改配置无页面错误');
+    console.log('✓ 批量生成：就地更新、逐镜选型、模式闸、仅保存/取消无提交、草稿、固定尺寸、提示词滚动、高亮、互斥、补建高级参数与刷新、弹窗 AI 一句话改配置、助手批量写入一次撤销');
   } catch (e) {
     /* 页面里的报错要一并报出来：这条判据盯的是「点下去有没有反应」，
        引擎起不来时静默超时最费时间。 */

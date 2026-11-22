@@ -171,7 +171,7 @@ function shapeCapsOf(entry, combo, tier) {
    于是 seed / steps / turbo / upscale 在拆分镜这条路上等于不存在。
    这里只做「按声明摊平 + 按同一份可见性判据过滤」，不列配置名清单：
    `only` / `need` / `from:'caps.*'` 的判定仍只走 `AdvExtras.topBoolStateOf / shapeFieldStateOf`。 */
-function extraDeclsOf(entry, o) {
+export function extraDeclsOf(entry, o) {
   const opt = o || {};
   const x = X(), cap = C();
   const prov = (entry && entry.group) || {};
@@ -702,7 +702,7 @@ export function summaryOf(cfg, catalog, opts) {
    · `adv` 整份替换（同上）；
    · 型号是用户 / AI 明确点名的 → `modelAuto` 清空；程序代选的 → 写 'chain'。 */
 const CFG_META = new Set(['model', 'modelAuto', 'modelChosen', 'provider', 'modelKey',
-  'dur', 'opts', 'adv', 'entry', 'base', 'combo', 'onlyDur']);
+  'dur', 'opts', 'adv', 'entry', 'base', 'onlyDur']);
 export function applyToTake(def, cfg) {
   if (!def || !isCfg(cfg)) return def;
   /* 只改时长那一份：其余字段一个字都不落（见 normalize 的 `onlyDur`）。 */
@@ -722,6 +722,14 @@ export function applyToTake(def, cfg) {
     if (cfg[k] === undefined || cfg[k] === null) return;
     def[k] = cfg[k];
   });
+  /* 换到不声明某一档的型号时，旧值不能赖在候选上：`normalize` 认过的那一份就是全集。
+     只在声明真的被处理过时剪（cfg 里有任意标准字段）—— 目录没到货的那一支不剪。 */
+  const spec = specOf();
+  const stdFields = Object.keys(spec).filter(k => k !== 'duration' && k !== 'count')
+    .map(k => spec[k].field);
+  if (stdFields.some(f => cfg[f] !== undefined)) {
+    stdFields.forEach(f => { if (cfg[f] === undefined) delete def[f]; });
+  }
   def.opts = Object.assign({}, cfg.opts || {});
   def.adv = {
     bools: Object.assign({}, (cfg.adv && cfg.adv.bools) || {}),
@@ -748,6 +756,15 @@ export function quoteArgsOf(cfg, catalog, over) {
     bools[k.replace(/^bool_/, '')] = c.adv.bools[k] === '1' || c.adv.bools[k] === true;
   });
   const shape = Object.assign({}, (c.adv && c.adv.shape) || {});
+  /* 右栏写回时 DOM 值是字符串；报价体按声明把它折回数（提交体在 createBody 里也是同一判据），
+     否则「界面填 37、询价问的是 '37'」，同一规格问出两种价。 */
+  extraDeclsOf(entry, { combo: c.combo, tier: c.tier, caps: caps }).shape.forEach(f => {
+    if (!Object.prototype.hasOwnProperty.call(shape, f.key)) return;
+    if (f.kind === 'int' || f.kind === 'number') {
+      const n = Number(shape[f.key]);
+      if (Number.isFinite(n)) shape[f.key] = f.kind === 'int' ? Math.round(n) : n;
+    }
+  });
   /* 标准字段：按 SPEC 的落点逐个带（不在这里写一份「res / ar / tier / size」的名字），
      报价体只认 `pricing.body` 里映射过的本地参数名，多带的键不会发出去。 */
   const std = {};
@@ -774,11 +791,19 @@ export function quoteKeyOf(cfg, catalog) {
   const c = isCfg(cfg) ? cfg : cfgOfTake(cfg, catalog);
   if (!c) return '';
   const entry = entryOfThing(c, catalog);
-  return keyTextOf([
-    entry ? entry.key : (c.modelKey || c.model),
-    c.dur, c.tier, c.res, c.ar, c.size, c.format,
-    c.opts || {}, c.adv || {}, c.combo || '',
-  ]);
+  return keyTextOf([entry ? entry.key : (c.modelKey || c.model),
+    c.dur, cfgKeyStdOf(c), c.opts || {}, c.adv || {}, c.combo || '']);
+}
+
+/* 报价键里参与计价的**标准字段**：落点只从 SPEC 取（quality 也能进来），不写死清单。 */
+function cfgKeyStdOf(c) {
+  const spec = specOf();
+  const out = [];
+  Object.keys(spec).forEach(k => {
+    if (k === 'duration' || k === 'count') return;
+    out.push(c[spec[k].field]);
+  });
+  return out;
 }
 
 function keyTextOf(v) {
@@ -840,4 +865,172 @@ export function modelOf(cfg, catalog) {
   const c = isCfg(cfg) ? cfg : cfgOfTake(cfg, catalog);
   if (!c) return null;
   return entryOfThing(c, catalog);
+}
+
+/* ==========================================================================
+   批量生成与审查弹窗共用的纯件。
+   两条 page 链（拆分镜审阅 / 批量范围弹窗）和助手都把「用户选了什么」递成
+   { model?, combo?, params?, dur? }，这里统一摊平 → normalize → applyToTake。
+   写死的配置名清单在这里一个都没有：选项 / 范围 / 默认值仍是三处声明的事。
+   ========================================================================== */
+
+/* 一次「统一 + 逐镜」的选择 → 新候选。只改用户点过的键：先把当前配置整份摊平成
+   params 再叠 choice.params，喂回 normalize（它按当前型号声明重新回落并清掉旧键）。
+   opts.model 只在底稿没有型号时兜底（此时不能凭空把自动代选说成用户点名）。 */
+export function applyChoice(take, choice, opts) {
+  const o = opts || {};
+  const cat = o.catalog || EMPTY;
+  const src = take || {};
+  const ch = plain(choice) ? choice : {};
+  const keys = ['model', 'combo', 'params', 'dur'].filter(k => ch[k] !== undefined && ch[k] !== '');
+  if (!keys.length) return { take: src, cfg: null, notes: [] };
+  const baseCfg = cfgOfTake(src, cat);
+  const cur = paramsOfCfg(baseCfg);
+  const given = plain(ch.params) ? ch.params : {};
+  const givenKeys = Object.keys(given);
+  const merged = Object.assign({}, cur, given);
+  (o.clear || []).forEach(k => { delete merged[k]; });
+  const baseEntry = entryOfThing(baseCfg, cat);
+  const modelIn = asText(ch.model).trim() || (!baseEntry ? asText(o.model).trim() : '');
+  const entry = modelIn ? entryOfModel(modelIn, cat) : baseEntry;
+  const modelChanged = !!ch.model && !!entry && !!baseEntry && entry.key !== baseEntry.key;
+  const hasDur = ch.dur !== undefined && ch.dur !== null && ch.dur !== '';
+  const onlyDur = !ch.model && !ch.combo && !givenKeys.length && hasDur;
+  /* 没点名时长就不传：调用方（批量 plannedTake / 审查弹窗 setModel）已经按新型号
+     重算过秒数；这里再拿底稿的秒数喂 normalize，会用「区间」放过离散取值清单里
+     根本不存在的值（如声明 2/4/6 秒时把 5 秒当成合法）。 */
+  const input = onlyDur
+    ? { duration: ch.dur }
+    : { model: modelIn, params: merged, duration: hasDur ? ch.dur : undefined };
+  const r = normalize(input, {
+    catalog: cat, base: src, canDur: o.canDur, allowDurOnly: true,
+    combo: ch.combo !== undefined ? ch.combo : (baseCfg && baseCfg.combo),
+    chain: o.chain !== undefined ? o.chain : (src.linkPrev === 'tail' ? 'tail' : ''),
+  });
+  if (!r.cfg) return { take: src, cfg: null, notes: r.notes };
+  const out = Object.assign({}, src);
+  applyToTake(out, r.cfg);
+  /* 换型号时报表里全是「新型号不收旧键」——那是真的，全留；没换型号时只报用户点过的键，
+     免得这一镜历史上遗留的旧键每次改一格都刷屏。 */
+  const notes = (modelChanged || onlyDur) ? r.notes : r.notes.filter(n =>
+    givenKeys.some(k => n.indexOf(k) === 0) || /^(时长|接上一镜|型号)/.test(n));
+  return { take: out, cfg: r.cfg, notes: notes };
+}
+
+/* 换型号：整份配置喂回同一条 normalize，旧键按新声明清掉（审查弹窗与批量共用）。 */
+export function rebaseToModel(cfg, model, opts) {
+  const r = applyChoice(cfg, { model: model }, opts);
+  return { cfg: r.cfg, notes: r.notes };
+}
+
+/* 改一个配置格：走同一条认领链（数值夹取、越界回落、三排落位都不在页面里写）。
+   '' / null = 清掉这一格（顶部「不统一」也是这个意思）。 */
+export function writeParam(cfg, catalog, key, value, opts) {
+  const base = isCfg(cfg) ? cfg : cfgOfTake(cfg, catalog);
+  const p = paramsOfCfg(base);
+  const clearing = value === '' || value === undefined || value === null;
+  if (!clearing) p[key] = value;
+  const r = applyChoice(base, { params: p }, Object.assign({ clear: clearing ? [key] : [] }, opts));
+  return { cfg: r.cfg, notes: r.notes };
+}
+
+/* 高级三排的 HTML / 读回 / 磁贴翻转：只有这一处转发 AdvExtras，页面不再各写一份。 */
+export function advHtmlOf(cfg, catalog) {
+  const a = advCtxOf(cfg, catalog);
+  const x = X();
+  if (!a || !x || !x.html) return '';
+  const st = a.st || {};
+  return x.html.bools(a.model, { av: st.bools || {} }).html
+    + x.html.topBools(a.prov, a.model, a.ctx, st.topBools || {}).html
+    + x.html.shapeFields(a.prov, a.caps, a.ctx, st.shape || {}).html;
+}
+export function readAdvOf(cfg, catalog, root) {
+  const a = advCtxOf(cfg, catalog);
+  const x = X();
+  if (!a || !x || !x.read || !root) return null;
+  const c = isCfg(cfg) ? cfg : cfgOfTake(cfg, catalog);
+  const adv = (c && c.adv) || {};
+  const ex = x.read({
+    root: root, prov: a.prov, ctx: a.ctx, caps: a.caps,
+    topBoolState: adv.topBools || {}, shapeState: adv.shape || {},
+    bools: x.boolsFromDom(root, adv.bools || {}),
+  });
+  return { bools: adv.bools || {}, topBools: ex.topBools || {}, shape: ex.shapeFields || {}, bad: ex.bad || [] };
+}
+export function toggleTopBoolOf(cfg, catalog, key) {
+  const a = advCtxOf(cfg, catalog);
+  const x = X();
+  if (!a || !x || !cfg) return;
+  if (!cfg.adv || typeof cfg.adv !== 'object') cfg.adv = { bools: {}, topBools: {}, shape: {} };
+  const decl = (x.topBoolDecls(a.prov) || []).find(pair => pair[0] === key);
+  const st = x.topBoolStateOf(decl && decl[1], a.ctx);
+  cfg.adv.topBools[key] = cfg.adv.topBools[key] === undefined ? !st.def : !cfg.adv.topBools[key];
+}
+
+/* 整份配置搬到另一条候选（批量保存 / 补建占位）：写过去之前把目标上多出来的标准键删掉。 */
+export function copyCfgTo(target, source, catalog) {
+  if (!target || !source) return target;
+  const c = isCfg(source) ? source : cfgOfTake(source, catalog);
+  if (!c) return target;
+  /* 整份搬运 = 连「没有这一项」也搬过去：源没有秒数就把目标上旧的秒数删掉，
+     否则 probe-v2 只收 2/4/6 秒时，旧型号留下的 5 秒会赖到提交那一刻才报错。 */
+  if (c.dur != null) target.dur = c.dur; else delete target.dur;
+  const spec = specOf();
+  Object.keys(spec).forEach(k => {
+    if (k === 'duration' || k === 'count') return;
+    const f = spec[k].field;
+    if (c[f] === undefined) delete target[f];
+  });
+  return applyToTake(target, c);
+}
+
+/* 配置指纹：报价分组 / 执行前对账 / 弹窗「仅保存配置」都问这一份，不再各列几个字段。 */
+export function cfgStampOf(take, catalog) {
+  const c = isCfg(take) ? take : cfgOfTake(take, catalog);
+  if (!c) return '';
+  return keyTextOf([c.model, c.modelAuto, c.modelKey, c.combo, c.dur,
+    cfgKeyStdOf(c), c.opts || {}, c.adv || {}]);
+}
+
+/* 报价键：型号空 / 自动代选时按调用方的 resolvedModel 补一型，
+   否则「同一条候选改了配置」与「报价时认不出型号」会对不上。 */
+export function quoteKeyOfTake(take, catalog, fallback) {
+  const cat = catalog || EMPTY;
+  const c = isCfg(take) ? take : cfgOfTake(take, cat);
+  if (!c) return '';
+  const entry = entryOfThing(c, cat);
+  let key = entry ? entry.key : (c.modelKey || c.model);
+  if (!key && fallback && fallback.id) {
+    const hit = entryOfModel(asText(fallback.provider) + '/' + asText(fallback.id), cat)
+      || entryOfModel(fallback.id, cat);
+    key = hit ? hit.key : asText(fallback.provider) + '/' + asText(fallback.id);
+  }
+  return keyTextOf([key, c.dur, cfgKeyStdOf(c), c.opts || {}, c.adv || {}, c.combo || '']);
+}
+
+/* AI / 助手递来的「改配置」：类型归一，不在这里认键（认键只走 normalize）。 */
+export function changeSpecOf(raw) {
+  const s = plain(raw) ? raw : {};
+  const oneChangeOf = v => {
+    const o = plain(v) ? v : {};
+    const p = plain(o.params) ? o.params : {};
+    const out = { model: asText(o.model).trim(), duration: null, params: {} };
+    if (o.duration !== undefined && o.duration !== null && o.duration !== '') {
+      const n = Number(o.duration);
+      if (Number.isFinite(n) && n > 0) out.duration = Math.round(n);
+    }
+    Object.keys(p).forEach(k => {
+      const x = p[k];
+      if (x === undefined || x === null) return;
+      out.params[k] = (typeof x === 'object') ? asText(x) : x;
+    });
+    if (o.shotId !== undefined) out.shotId = asText(o.shotId);
+    return out;
+  };
+  return {
+    scope: s.scope === 'listed' ? 'listed' : 'all',
+    shotIds: Array.isArray(s.shotIds) ? s.shotIds.map(asText) : [],
+    spec: oneChangeOf(s),
+    overrides: Array.isArray(s.overrides) ? s.overrides.map(oneChangeOf) : [],
+  };
 }

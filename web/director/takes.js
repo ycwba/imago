@@ -155,6 +155,15 @@ export function cloneTakeOf(sh, src, uid) {
     else if (k === 'refImages' || k === 'refMeta') c[k] = Array.isArray(v) ? v.slice() : [];
     else c[k] = v === undefined ? '' : v;
   });
+  /* 声明型配置与三排高级开关也跟着克隆：它们不进 TAKE_CFG_KEYS —— 那张表还被
+     sanitizeTakes.copyCfg 用来从镜头级搬字段，加进去会把缺值写成 ''，污染 shot-cfg 的认领。
+     quality / format 同理（SPEC 里声明了，但这份老清单没列）。 */
+  ['quality', 'format'].forEach(k => { if (base && base[k] !== undefined) c[k] = base[k]; });
+  const obj = v => (v && typeof v === 'object' && !Array.isArray(v))
+    ? JSON.parse(JSON.stringify(v)) : {};
+  c.opts = obj(base && base.opts);
+  const adv = obj(base && base.adv);
+  c.adv = { bools: obj(adv.bools), topBools: obj(adv.topBools), shape: obj(adv.shape) };
   c.prompt = base && base.prompt != null ? String(base.prompt) : '';
   return c;
 }

@@ -3,6 +3,21 @@
 版本号以 `package.json` 的 `version` 为唯一真相；本文件按批次记「改了什么 / 影响什么 / 要不要重打基线」。
 提交历史里的 C / S / F / B / G 是批次代号，不是版本号。
 
+## 0.10.0 — 2026-11-22（生成全部视频：按批 / 按镜设置全部配置）
+
+「生成全部分镜」弹窗现在能像拆分镜审查弹窗那样设置型号与全部配置：顶部「统一配置」一直可见，
+每个镜头可展开单独调（默认收起）；弹窗里能一句话改一批，侧栏助手也能批量改并一次撤销全退。
+配置仍**只认声明**——选项 / 取值 / 高级三排全从 `Capabilities` / `AdvParams` / `AdvExtras` 现读，
+不写第二份配置名清单。（`docs/已完成-批量生成视频配置-2026-11-22.md`）
+
+- **配置条收成一份**：`forms.js` 抽出 `window.CfgStrip`（画 / 接 / 重画各一份，支持 `model:false` / `sparse`），拆分镜审查弹窗与批量弹窗共用；`apply.js` 的适配器缩成转发 `shot-cfg.js` 纯件，`Dropdowns.buildOne` 跳过 `data-native` 紧凑控件。
+- **编排层扩面**：`shot-cfg.js` 新增 `applyChoice` / `rebaseToModel` / `writeParam` / `advHtmlOf` / `readAdvOf` / `toggleTopBoolOf` / `copyCfgTo` / `cfgStampOf` / `quoteKeyOfTake` / `changeSpecOf`；`quoteKeyOf` 改从 `AdvParams.SPEC` 取标准字段（`quality` 进报价键）；`quoteArgsOf` 按声明把形状字段的 DOM 字符串折回数值。
+- **批量数据链**：`genAllPlan(choices, selection, uni)` 稀疏合并顶部与逐镜配置（`params` 逐键合并，逐镜优先，空值 = 清除）；`cloneTakeOf` 单独深拷贝 `opts/adv`，`applyToTake` 换型号按新声明剪旧键。指纹挪到 `shotBlockReason` / `ensureShotCombo` 读回之后，执行前复核走同一道读回（此前空模式回落会让指纹对不上，两镜只提交一镜）。离散秒数清单里用户点过的时长在批量规划里照旧带着，只带回该型号真收的秒数。
+- **报价与提交同源**：删 `chain.js` 的第二份 `takeQuoteKeyOf`，报价走 `quoteKeyOfTake`；提交体补 `quality / format`；填不进型号认领键的统一配置按镜计数并说明跳过，不再用 notes 条数冒充报数。
+- **AI 两处入口**：新 Skill `shot-config`（`shot_config.json` 契约，八处登记）负责弹窗内一句话改配置；新纯件 `shot-config-ai.js` 把 AI 回的规格摊进逐镜覆盖。侧栏新增 `configure_shots` 工具与桥 `shots` op，`check` 逐镜预览、`run` 在一个撤销窗口里整批写入。两处都只写规格，不碰提示词 / 镜头名 / 顺序 / 接续 / 参考图。
+- **撤销也要落镜像**：`restoreSnap` 以前只写 IndexedDB，`.data/workspace.json` 停在退之前那一版——助手批量写入在本地退干净了，刷新或从数据文件恢复时旧配置又回来；现在撤销 / 重做与保存走同一条 `DataSync.mirrorWs` 出口（并补上快照里原先漏掉的 `groups`）。
+- 判据：`director-takes` / `director-shot-cfg` / `director-chain` / `director-genall` / 新 `director-shot-config-ai` / `director-split-ask`；`director-genall-takes` e2e 覆盖统一配置 / 逐镜覆盖 / 高级三排 / 报价与提交同源 / 弹窗 AI / 助手批量写入与一次撤销；拆分镜落地 e2e 回归。基线：`dup-guard` 靠重命名局部短名守住「零新增重复」，未动基线；`metrics` 在每个批次收口重打（距上次基线横跨多个批次，总行数 +5.2%）；首屏预算未动（实跑 949040 字节，新增件都不在常驻脚本里）。
+
 ## 0.9.1 — 2026-11-22（拆分镜：平台声明全部动态可见）
 
 修复 0.9.0 的一处断链：`shotModels()` 只把平台组裁成 6 个键、把 `create` 丢了，`shot-cfg.js` 读不到

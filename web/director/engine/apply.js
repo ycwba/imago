@@ -504,99 +504,55 @@ function cfgAdapter(cat) {
     if (out.modelChosen === undefined) out.modelChosen = !!(out.model && out.model !== 'auto');
     return out;
   };
-  const rowFields = row => {
-    const c = curOf(row);
-    if (!c) return [];
-    return ShotCfg.fieldsOf(c, cat, { combo: c.combo });
-  };
-  const advOf = row => {
-    const c = curOf(row);
-    return c ? ShotCfg.advCtxOf(c, cat) : null;
-  };
+  const optOf = row => ({
+    catalog: cat, base: (row && row.base) || null,
+    chain: !!(row && row.chain === 'tail'), canDur: durWritable(),
+  });
+  /* 适配器只负责把「这一行」递给 shot-cfg 的纯件：画什么 / 写哪儿全不在这里重写。 */
   return {
     catalog: cat,
     start: baseCfgOf,
-    fields: rowFields,
+    fields(row) {
+      const c = curOf(row);
+      return c ? ShotCfg.fieldsOf(c, cat, { combo: c.combo }) : [];
+    },
     advDecls(row) {
       const c = curOf(row);
       return c ? ShotCfg.advDeclsOf(c, cat) : { bools: [], topBools: [], shape: [], count: 0 };
     },
-    /* 高级那三排的标记只有一份（`AdvExtras.html.*`，与工作台 / 右栏同一份画法）：
-       这里只按当前配置问一次「这一行给什么」，不另写一套 innerHTML。 */
     advHTML(row) {
-      const a = advOf(row);
-      const X = window.AdvExtras;
-      if (!a || !X) return '';
-      const st = a.st || {};
-      const b = X.html.bools(a.model, { av: st.bools || {} });
-      const t = X.html.topBools(a.prov, a.model, a.ctx, st.topBools || {});
-      const s = X.html.shapeFields(a.prov, a.caps, a.ctx, st.shape || {});
-      return b.html + t.html + s.html;
+      const c = curOf(row);
+      return c ? ShotCfg.advHtmlOf(c, cat) : '';
     },
-    /* 换型号：把这一行现在这份配置**喂回 normalize**，按新声明重新认领（旧键自然清掉、
-       越界的值按新声明回落并记一条）。不在这里手写「换型号要清哪些键」。
-       空选项（（不指定，按程序默认））= 交回程序默认：型号清空、参数按程序默认。 */
     setModel(row, key) {
       if (!row) return;
+      if (!key) { row.cfg = null; return; }
       const c = row.cfg || baseCfgOf(row);
       if (!c) return;
-      if (!key) { row.cfg = null; return; }
-      const r = ShotCfg.normalize({
-        model: key, duration: c.dur != null ? c.dur : row.dur, params: ShotCfg.paramsOfCfg(c),
-      }, { catalog: cat, base: row.base || null, chain: row.chain === 'tail', canDur: durWritable() });
+      const r = ShotCfg.rebaseToModel(c, key, optOf(row));
       if (!r.cfg) return;
       r.cfg.base = row.base || null;
       row.cfg = r.cfg;
       if (r.cfg.dur != null) row.dur = r.cfg.dur;
       row.cfgNotes = r.notes;
     },
-    /* 改任意一项：标准字段写回它自己的落点（`field` 由 fieldsOf 给出），
-       通用配置写 `opts`。数值格空着 / 半截数字时不改原值（等 change 再落）。 */
     setParam(row, key, value) {
-      const c = row.cfg;
+      const c = row.cfg || baseCfgOf(row);
       if (!c) return;
-      const f = rowFields(row).find(x => x.key === key);
-      if (!f) return;
-      let v = value;
-      if (f.kind === 'int' || f.kind === 'number') {
-        let n = Number(value);
-        if (!Number.isFinite(n)) return;
-        if (f.kind === 'int') n = Math.round(n);
-        if (Number.isFinite(Number(f.min))) n = Math.max(Number(f.min), n);
-        if (Number.isFinite(Number(f.max))) n = Math.min(Number(f.max), n);
-        v = n;
-      }
-      if (f.standard) c[f.field] = v;
-      else c.opts[key] = v;
+      const r = ShotCfg.writeParam(c, cat, key, value, optOf(row));
+      if (!r.cfg) return;
+      row.cfg = r.cfg;
+      if (r.cfg.dur != null) row.dur = r.cfg.dur;
     },
-    /* 读回高级区：三排一次读完（`AdvExtras.read` 是唯一读法，含越界校验 `bad`）。 */
     readAdv(row, root) {
-      const a = advOf(row);
-      const X = window.AdvExtras;
-      if (!a || !X) return null;
-      if (!row.cfg) row.cfg = baseCfgOf(row);
-      if (!row.cfg) return null;
-      if (!row.cfg.adv || typeof row.cfg.adv !== 'object') {
-        row.cfg.adv = { bools: {}, topBools: {}, shape: {} };
-      }
-      const adv = row.cfg.adv;
-      const ex = X.read({
-        root: root, prov: a.prov, ctx: a.ctx, caps: a.caps,
-        topBoolState: adv.topBools || {}, shapeState: adv.shape || {},
-        bools: X.boolsFromDom(root, adv.bools),
-      });
-      return { bools: adv.bools || {}, topBools: ex.topBools || {}, shape: ex.shapeFields || {}, bad: ex.bad || [] };
+      const c = row && row.cfg;
+      return c ? ShotCfg.readAdvOf(c, cat, root) : null;
     },
-    /* 顶层开关的磁贴：现在开着没有 = 这一镜记的值，没记过就是声明的默认值（判据在公共层）。 */
     toggleTopBool(row, key) {
-      const a = row && row.cfg ? ShotCfg.advCtxOf(row.cfg, cat) : null;
-      const X = window.AdvExtras;
-      if (!a || !X) return;
-      const c = row.cfg;
-      if (!c.adv || typeof c.adv !== 'object') c.adv = { bools: {}, topBools: {}, shape: {} };
-      const decl = (X.topBoolDecls(a.prov) || []).find(x => x[0] === key);
-      const s = X.topBoolStateOf(decl && decl[1], a.ctx);
-      c.adv.topBools[key] = c.adv.topBools[key] === undefined ? !s.def : !c.adv.topBools[key];
+      const c = row && (row.cfg || baseCfgOf(row));
+      if (!c) return;
+      ShotCfg.toggleTopBoolOf(c, cat, key);
+      row.cfg = c;
     },
   };
 }

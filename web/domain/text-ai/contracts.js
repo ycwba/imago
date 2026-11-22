@@ -9,6 +9,7 @@ export const CONTRACTS = {
   'split.json': '只返回 JSON：{"title":"...","scenes":[{"name":"...","shots":[{"prompt":"...","duration":5,"name":"...","note":"...","line":"...","speaker":"..."}]}]}。不要解释、不要 markdown 代码块。',
   'board_edit.json': '只返回 JSON 改动清单；按既有分镜序号定位，不重新编号，不返回完整分镜。',
   'img_split.json': '只返回 JSON 拆分方案；不要解释、不要 markdown 代码块。',
+  'shot_config.json': '只返回 JSON：{"scope":"all|listed","shotIds":[],"model":"","duration":0,"params":{},"overrides":[]}。只写型号 / 时长 / 配置，不许出现提示词、镜头名、顺序、接续或参考图；不要解释、不要 markdown 代码块。',
   'char.image.json': '只返回 JSON：{"prompt":"..."}；不要解释。',
   'char.voice.json': '只返回 JSON：{"roles":[{"name":"…","way":"preset|design|clone","voice":"…","note":"…"}]}；音色只能取清单里真有的 id。',
 };

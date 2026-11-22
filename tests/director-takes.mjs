@@ -82,7 +82,9 @@ assert.equal(cfgOf(null), null);
 
 /* ---------- 克隆：提示词与全套配置一起复制 ---------- */
 const src = { vid: 'src', prompt: '克隆源', model: 'm1', tier: 'fast', res: '768p', ar: '16:9', dur: 5,
-  refImages: ['a.png'], keyframes: [{ t: 1, assetId: 'la_1' }], combo: 'cb', linkPrev: 'tail', origin: 'auto' };
+  refImages: ['a.png'], keyframes: [{ t: 1, assetId: 'la_1' }], combo: 'cb', linkPrev: 'tail', origin: 'auto',
+  quality: 'high', format: 'mp4', opts: { seed: 123 },
+  adv: { bools: { bool_audio: '1' }, topBools: { turbo: true }, shape: { steps: 8 } } };
 const host = { id: 'sh1', candidates: [src] };
 let seq = 0;
 const clone = cloneTakeOf(host, src, () => 'id' + (++seq));
@@ -98,6 +100,14 @@ assert.deepEqual(clone.refImages, ['a.png'], '参考图数组复制一份');
 assert.notEqual(clone.refImages, src.refImages);
 assert.equal(clone.keyframes[0].assetId, 'la_1', '切片按资产号复用（不重新花钱）');
 assert.notEqual(clone.keyframes[0], src.keyframes[0], '切片对象复制一份：改一条不牵连另一条');
+assert.equal(clone.quality, 'high', 'SPEC 里的画质跟着克隆（老清单没列，单独带）');
+assert.equal(clone.format, 'mp4', 'SPEC 里的格式跟着克隆');
+assert.deepEqual(clone.opts, { seed: 123 }, '声明型配置跟着克隆');
+assert.deepEqual(clone.adv, src.adv, '三排高级开关跟着克隆');
+clone.opts.seed = 456; clone.adv.shape.steps = 4;
+assert.equal(src.opts.seed, 123, '改克隆的 opts 不牵连源');
+assert.equal(src.adv.shape.steps, 8, '改克隆的高级项不牵连源');
+assert.deepEqual(cloneTakeOf(host, { vid: 'bare', prompt: '' }, () => 'id').opts, {}, '没有配置时克隆给空对象，不给 undefined');
 
 /* ---------- 批量口径：已有的待生成候选就地更新，张数不够才补建 ---------- */
 const b1 = { draw: 1, candidates: [{ vid: 'd1', status: 'draft', prompt: '已有那句' }] };
