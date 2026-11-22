@@ -353,4 +353,99 @@ const mkTake = over => Object.assign({
   assert.deepEqual(s.overrides[0].params, { tier: 'fast' });
 }
 
+/* ---------- 型号池：多选型号 → 每镜按素材自动匹配 ---------- */
+{
+  /* 能力层的最小桩：这一族有两种输入模式、两种收得下素材的型号
+     （判据本身另有测试，这里只把「模式 / role」这两件事摆出来）。 */
+  ctx.Capabilities = {
+    roleZh: r => ({ first_frame: '开头画面', last_frame: '结尾画面', reference_image: '参考图' }[r] || r),
+    specs: m => {
+      const modes = m.modes || [], out = [];
+      if (modes.includes('first_last_frame')) out.push({ role: 'first_frame', min: 0, max: 1 }, { role: 'last_frame', min: 0, max: 1 });
+      return out;
+    },
+    combos: m => (m.options.combos || []),
+    comboLabel: c => c.label || c.id,
+    comboOf: (m, id) => (m.options.combos || []).find(c => c.id === id) || null,
+    comboCovering: (m, roles) => (m.options.combos || [])
+      .find(c => (roles || []).every(r => (c.roles || []).some(x => x.role === r))) || null,
+    fallbackCombo: (m, id, roles) => {
+      const list = m.options.combos || [];
+      if (!list.length) return '';
+      if (id && list.some(c => c.id === id)) return id;
+      const fit = list.find(c => (roles || []).every(r => (c.roles || []).some(x => x.role === r)));
+      return (fit || list[0]).id;
+    },
+  };
+  const poolCat = ShotCfg.catalogOf([{
+    id: 'pv', name: '池子平台', displayName: '池子平台',
+    models: [
+      { id: 'pv-frame', name: '首帧型', modes: ['first_last_frame'], options: {
+        durations: [2, 6], resolutions: ['720p'], aspect_ratios: ['16:9'],
+        combos: [
+          { id: 'text', mode: 'text_to_video', label: '纯文字', roles: [] },
+          { id: 'frame', mode: 'first_last_frame', label: '首帧', roles: [{ role: 'first_frame', min: 1, max: 1 }] },
+        ] } },
+      { id: 'pv-text', name: '纯字型', modes: ['text_to_video'], options: {
+        durations: [2, 6], resolutions: ['720p'], aspect_ratios: ['16:9'],
+        combos: [{ id: 'text', mode: 'text_to_video', label: '纯文字', roles: [] }] } },
+    ] }]);
+
+  /* 带首帧的那一镜落到收首帧的那一型（池子里另一型收不下就被剔掉）。 */
+  const m1 = ShotCfg.matchModelOf(poolCat, ['pv/pv-text', 'pv/pv-frame'], ['first_frame'], '');
+  assert.equal(m1.key, 'pv/pv-frame', '带首帧的镜头落到收首帧的型号');
+  assert.equal(m1.why, '');
+  /* 池子里没有收得下的型号 → 说清缺哪一项（role 名走公共层）。 */
+  const m2 = ShotCfg.matchModelOf(poolCat, ['pv/pv-text'], ['first_frame'], '');
+  assert.equal(m2.key, '', '配不上就没有型号');
+  assert.match(m2.why, /所选型号都不收/, '落选原因说清楚：' + m2.why);
+  assert.match(m2.why, /开头画面/, '落选原因点出缺哪一项：' + m2.why);
+  /* 这一镜自己的型号还在池子里 → 用回它（用户挑过的不被统一配置换掉）。 */
+  const m3 = ShotCfg.matchModelOf(poolCat, ['pv/pv-text', 'pv/pv-frame'], [], 'pv/pv-frame');
+  assert.equal(m3.key, 'pv/pv-frame', '自己的型号还在池子里就留在它上面');
+  /* 自己的型号不在池子里 → 按勾选先后。 */
+  const m4 = ShotCfg.matchModelOf(poolCat, ['pv/pv-text', 'pv/pv-frame'], [], 'pv/别的');
+  assert.equal(m4.key, 'pv/pv-text', '按勾选先后取第一个收得下的');
+
+  /* 池子里的模式并集：同一个 role 签名在几家都算同一档。 */
+  const combos = ShotCfg.poolCombosOf(poolCat, ['pv/pv-frame', 'pv/pv-text']);
+  const text = combos.find(c => c.id === 'text');
+  const frame = combos.find(c => c.id === 'frame');
+  assert.ok(text && frame, '池子里的模式都列出来了');
+  assert.equal(text.owners.length, 2, '两家都有「纯文字」这一档 → 并成一项');
+  assert.equal(frame.owners.length, 1, '只有一家有「首帧」这一档');
+  /* 统一模式解析到某一型：id 命中 → role 签名命中 → 按素材回落（并记回落）。 */
+  assert.equal(ShotCfg.comboForShotOf({ id: 'frame', roles: ['first_frame'] },
+    poolCat.byKey.get('pv/pv-frame'), ['first_frame']).id, 'frame', '同一个型号上按 id 命中');
+  const fell = ShotCfg.comboForShotOf({ id: 'frame', roles: ['first_frame'] },
+    poolCat.byKey.get('pv/pv-text'), []);
+  assert.equal(fell.id, 'text', '这一型没有那一档 → 落回它自己的那一档');
+  assert.equal(fell.fellBack, true, '回落要记一笔（界面上说「按型号回落」）');
+  assert.equal(ShotCfg.comboForShotOf(null, poolCat.byKey.get('pv/pv-text'), []).fellBack, false,
+    '没点名模式就不算回落');
+
+  /* 配置项取并集：同一格在几家都有 → 一格，记下哪几型认领它。 */
+  const flds = ShotCfg.poolFieldsOf(poolCat, ['pv/pv-frame', 'pv/pv-text'], {});
+  const res = flds.find(f => f.key === 'resolution');
+  assert.ok(res, '两型都声明的画质档在并集里');
+  assert.equal(res.owners.length, 2, '并集那一格记着哪几型认领它');
+  /* 稀疏取值：只显示用户真填过的（空 = 不统一），不拿声明默认冒充已统一。 */
+  const sparse = ShotCfg.sparseFieldsOf(flds, { resolution: '720p' });
+  assert.equal(sparse.find(f => f.key === 'resolution').value, '720p', '填过的那格显示填的值');
+  assert.equal(sparse.find(f => f.key === 'aspect_ratio').value, '', '没填的那格是空的（不统一）');
+}
+
+/* 型号键（平台/型号）要跟着落到候选上：只落裸 id 时两家同名会认到别家去。 */
+{
+  const c = ShotCfg.normalize({ model: 'probe/shot-a' }, { catalog: cat }).cfg;
+  const take = {};
+  ShotCfg.applyToTake(take, c);
+  assert.equal(take.modelKey, 'probe/shot-a', '型号键跟着落盘');
+  assert.equal(take.model, 'shot-a', '裸 id 也照旧落');
+  const other = ShotCfg.normalize({ model: 'other/shot-a' }, { catalog: cat }).cfg;
+  const take2 = {};
+  ShotCfg.applyToTake(take2, other);
+  assert.equal(take2.modelKey, 'other/shot-a', '换型号时旧键跟着换');
+}
+
 console.log('✓ director-shot-cfg 全部通过');

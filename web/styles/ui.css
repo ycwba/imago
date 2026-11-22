@@ -1173,29 +1173,75 @@ dialog.ui-dlg:has(.pl-scope) .pr-foot { justify-content: flex-end; }
 .batch-settings .pf-field[hidden] { display: none; }
 .batch-settings label { color: var(--sub); font-size: var(--fs-12); }
 .batch-settings .dd { width: 100%; }
-.pl-shot-settings { padding: var(--sp-12); margin-bottom: 0; border-bottom: var(--hair) solid var(--line); }
+.pl-shot-settings { padding: 0; margin-bottom: 0; }
 .batch-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
   gap: var(--sp-12); margin-top: var(--sp-16); font-size: var(--fs-13); }
 .batch-price { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-4); }
 .batch-price b { color: var(--acc); }
 .batch-price[aria-busy="true"] { color: var(--sub); }
-/* 批量弹窗的「统一配置」与逐镜「配置」：复用 .bcfg 那一套控件，这里只管容器与折叠。
+/* 批量弹窗的「统一配置」与逐镜「单独设置」：复用 .bcfg 那一套控件，这里只管容器与折叠。
    顶部那块一直可见；逐镜默认收起，免得镜头一多就整屏都是档位。 */
+/* 统一配置：自成一段的卡（型号池 → 模式 / 时长 → 声明型配置条 → 一句报数）。 */
+.batch-uni { display: flex; flex-direction: column; gap: var(--sp-12); margin-bottom: var(--sp-16);
+  padding: var(--sp-12); background: var(--panel); border: var(--hair) solid var(--line);
+  border-radius: var(--radius-10); }
+.batch-uni-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-8); }
+.batch-uni-title { font-size: var(--fs-13); font-weight: 600; }
+.batch-uni-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-12); }
+.batch-uni-row .pf-field { display: flex; flex-direction: column; gap: var(--sp-8);
+  flex: 1 1 var(--sz-card-sm); min-width: 0; }
+.batch-uni-row .pf-field[hidden] { display: none; }
+.batch-uni-row label { color: var(--sub); font-size: var(--fs-12); }
+.batch-uni-row .dd { width: 100%; }
+.batch-uni-models { display: flex; flex-direction: column; gap: var(--sp-8); min-width: 0; }
+.batch-uni-models > label { color: var(--sub); font-size: var(--fs-12); }
+/* 统一条整行宽：外头这一块就是它的底，不再套一层盒。 */
+.batch-uni .batch-cfg { padding: 0; background: transparent; border: 0; }
 .batch-cfg { padding: var(--sp-8); background: var(--panel); border: var(--hair) solid var(--line);
   border-radius: var(--radius-6); }
 .batch-cfg-note { font-size: var(--fs-11); color: var(--sub); }
-/* 弹窗里那句「按这句改配置」：与顶部统一配置同一块，不另起一层弹窗。 */
-.batch-ai { display: flex; align-items: center; gap: var(--sp-8); margin-top: var(--sp-8); }
+/* 型号池：已选的是芯片（能一颗颗摘掉），没选的在展开的清单里（按平台分组）。 */
+.batch-msel { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.batch-msel-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.batch-msel-chips .chip { gap: var(--sp-4); }
+.batch-msel-chips .x { display: inline-flex; align-items: center; border: 0; background: none;
+  color: inherit; cursor: pointer; padding: 0; font-size: var(--fs-12); line-height: 1; }
+.batch-msel-chips .x:hover { color: var(--err); }
+.batch-msel-empty { font-size: var(--fs-12); color: var(--sub); }
+.batch-msel-add { height: var(--sz-ctl-sm); }
+.batch-msel-list { display: flex; flex-direction: column; gap: var(--sp-8); margin-top: var(--sp-8);
+  max-height: 320px; overflow-y: auto; padding: var(--sp-8); background: var(--input);
+  border: var(--hair) solid var(--line); border-radius: var(--radius-6); }
+.batch-msel-list[hidden] { display: none; }
+.batch-msel-group { display: flex; flex-direction: column; gap: var(--sp-4); }
+.batch-msel-gname { font-size: var(--fs-11); color: var(--sub); }
+.batch-msel-item { display: flex; align-items: center; gap: var(--sp-8); font-size: var(--fs-13); }
+.batch-msel-item input { flex-shrink: 0; accent-color: var(--acc); }
+.batch-msel-name { min-width: 0; }
+.batch-msel-roles { font-size: var(--fs-11); color: var(--sub); }
+/* 弹窗里那句「按这句改配置」：底部悬浮的一条 —— 不占内容的位置，列表滚到哪儿都在手边。 */
+.batch-ai { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: var(--sp-8);
+  margin: var(--sp-12) calc(-1 * var(--sp-16)) calc(-1 * var(--sp-16)); padding: var(--sp-8) var(--sp-16);
+  background: var(--panel); border-top: var(--hair) solid var(--line); box-shadow: var(--shadow-2); }
 .batch-ai .ui-inp { flex: 1 1 auto; min-width: 0; }
 .batch-ai-note { font-size: var(--fs-11); color: var(--sub); }
 .pl-shot-cfg { border-top: var(--hair) solid var(--line); }
-.pl-shot-cfg > summary { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-8) 0;
+.pl-shot-cfg > summary { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-4) var(--sp-8);
   cursor: pointer; font-size: var(--fs-11); color: var(--sub); list-style: none; }
+.pl-shot-cfg > summary:hover { background: var(--acc-tint-10); }
+.pl-shot-cfg > summary .cfg-expand { display: inline-flex; align-items: center; height: var(--sz-chip);
+  padding: 0 var(--sp-8); border-radius: var(--radius-999); font-size: var(--fs-11);
+  color: var(--sub); background: transparent; border: var(--hair) solid var(--line); }
+.pl-shot-cfg > summary:hover .cfg-expand { color: var(--acc); border-color: var(--acc-line-32); }
+.pl-shot-cfg[open] > summary .cfg-expand { color: var(--acc); background: var(--acc-tint-10);
+  border-color: var(--acc-line-32); }
 .pl-shot-cfg > summary::-webkit-details-marker { display: none; }
 .pl-shot-cfg > summary .cfg-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pl-shot-cfg > summary .cfg-expand::before { content: '配置'; }
 .pl-shot-cfg[open] > summary .cfg-expand::before { content: '收起'; }
-.pl-shot-cfg-body { padding: 0 0 var(--sp-12); }
+/* 这一镜单独设置过：折叠头上标出来（一眼认出哪几镜没跟统一配置）。 */
+.pl-shot-cfg[data-own="1"] > summary .cfg-label { color: var(--acc); font-weight: 600; }
+.pl-shot-cfg-body { display: flex; flex-direction: column; gap: var(--sp-8); padding: 0 0 var(--sp-12); }
 .bcfg-clear { height: var(--sz-chip); padding: 0 var(--sp-8); border-radius: var(--radius-999);
   font-size: var(--fs-11); color: var(--sub); background: transparent;
   border: var(--hair) solid var(--line); cursor: pointer; }

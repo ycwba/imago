@@ -37,7 +37,10 @@ function installProbe() {
     relay: '/probevideo', keyEnv: 'PROBEVIDEO_KEY', site: 'https://probe.invalid',
     endpoints: { create: '/v1/videos', detail: '/v1/videos/{id}', list: '/v1/videos', quote: '/v1/quote' },
     models: [{ id: 'probe-v1', name: '探针一号', min: 2, max: 10, modes: ['first_last_frame'] },
-      { id: 'probe-v2', name: '探针二号', min: 2, max: 6, modes: ['first_last_frame'], options: { max_outputs: 2, qualities: ['std', 'pro'], bools: { watermark: { def: true } }, durations: [2, 4, 6], combos: [
+      /* 时长按平台真实的样子声明成一段区间（[2,6] = 2~6 秒）：
+         时长档只认「区间」声明，离散的 [2,4,6] 不会被展开成档位 —— 那一镜会没有时长，
+         报价也就问不出来（这一族是公共层的既有口径，不在本次改动范围内）。 */
+      { id: 'probe-v2', name: '探针二号', min: 2, max: 6, modes: ['first_last_frame'], options: { max_outputs: 2, qualities: ['std', 'pro'], bools: { watermark: { def: true } }, durations: [2, 6], combos: [
         { id: 'text', mode: 'text_to_video', label: '纯文字', roles: [] },
         { id: 'frame', mode: 'first_last_frame', label: '首帧', roles: [{ role: 'first_frame', min: 1, max: 1 }] },
       ] } },
@@ -118,6 +121,23 @@ const choose = (page, selector, value) => page.eval((sel, v) => {
   input.value = v;
   input.dispatchEvent(new Event('change', { bubbles: true }));
 }, selector, value);
+/* 型号池：勾一颗（值是目录键 平台/型号）。 */
+const pickPool = (page, key) => page.eval(k => {
+  const box = document.querySelector('input[data-mkey="' + k + '"]');
+  if (!box) throw new Error('找不到型号 ' + k);
+  if (box.checked) return;
+  box.checked = true;
+  box.dispatchEvent(new Event('change', { bubbles: true }));
+}, key);
+/* 统一模式那一档的值是跨型号签名，按档名选更稳。 */
+const chooseByLabel = (page, selector, label) => page.eval((sel, lb) => {
+  const input = document.querySelector(sel);
+  if (!input) throw new Error('找不到选项 ' + sel);
+  const opt = [...input.options].find(o => o.textContent.trim() === lb);
+  if (!opt) throw new Error('没有这一档：' + lb);
+  input.value = opt.value;
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+}, selector, label);
 const clickEl = (page, selector) => page.eval(sel => {
   const el = document.querySelector(sel);
   if (!el) throw new Error('找不到元素 ' + sel);
@@ -226,7 +246,7 @@ const mixedWorkspace = () => {
     assert.equal(preview.overflow, 'auto');
     assert.ok(preview.text.includes('<雨夜> &'));
     assert.equal(preview.htmlInjected, false);
-    await choose(page, '[data-sh="sh1"][data-role="model"]', 'probe-v2');
+    await choose(page, '[data-sh="sh1"][data-role="model"]', 'probevideo/probe-v2');
     assert.equal(await page.eval(() => document.querySelector('.pl-prompt').open), true, '选型保留展开');
     assert.equal(await page.eval(() => document.querySelector('.pl-prompt-body').scrollTop), 120, '选型保留文案滚动');
     await choose(page, '[data-sh="sh1"][data-role="mode"]', 'frame');
@@ -234,11 +254,11 @@ const mixedWorkspace = () => {
       .find(b => b.textContent === '仅保存配置').disabled), true, '缺少首帧的模式不保存');
     assert.equal(await page.eval(() => document.querySelector('.pr-foot .pri').disabled), true, '不兼容模式不生成');
     await choose(page, '[data-sh="sh1"][data-role="mode"]', 'text');
-    await choose(page, '[data-sh="sh2"][data-role="model"]', 'probe-v3');
-    await choose(page, '[data-sh="sh3"][data-role="model"]', 'probe-v3');
+    await choose(page, '[data-sh="sh2"][data-role="model"]', 'probevideo/probe-v3');
+    await choose(page, '[data-sh="sh3"][data-role="model"]', 'probevideo/probe-v3');
     assert.equal(await page.eval(() => [...document.querySelectorAll('.pr-foot button')]
       .find(b => b.textContent === '仅保存配置').disabled), true, '不能静默丢首帧换纯文字型号');
-    await choose(page, '[data-sh="sh3"][data-role="model"]', 'probe-v1');
+    await choose(page, '[data-sh="sh3"][data-role="model"]', 'probevideo/probe-v1');
     for (const f of ['bad', 'draft', 'can', 'all']) {
       await page.eval(filter => document.querySelector('.pl-scope-chips [data-f="' + filter + '"]').click(), f);
       const active = await page.eval(() => {
@@ -269,9 +289,9 @@ const mixedWorkspace = () => {
     await openBatch(page);
     assert.ok((await page.eval(() => [...document.querySelectorAll('.pl-take .meta')].map(x => x.textContent)))
       .every(text => !text.includes('探针二号') && !text.includes('探针三号')), '取消不写入型号');
-    await choose(page, '[data-sh="sh1"][data-role="model"]', 'probe-v2');
+    await choose(page, '[data-sh="sh1"][data-role="model"]', 'probevideo/probe-v2');
     await choose(page, '[data-sh="sh1"][data-role="mode"]', 'text');
-    await choose(page, '[data-sh="sh2"][data-role="model"]', 'probe-v3');
+    await choose(page, '[data-sh="sh2"][data-role="model"]', 'probevideo/probe-v3');
     await action(page, '仅保存配置');
     await page.waitFor(async () => {
       const data = await (await fetch('/data/workspace')).json();
@@ -374,9 +394,10 @@ const mixedWorkspace = () => {
       'AI 改配置落到逐镜覆盖');
     assert.equal(await page.eval(() => document.querySelector('.pl-shot-cfg[data-sh="sh2"] [data-role="cfg-dur"]').value), '4',
       'AI 的逐镜时长落到那一镜');
-    await choose(page, '#batchModel', 'probe-v2');
-    await choose(page, '#batchMode', 'text');
-    await choose(page, '#batchDur', '4');
+    await pickPool(page, 'probevideo/probe-v2');
+    await chooseByLabel(page, '#batchMode', '纯文字');
+    await clickEl(page, '.pl-shot-cfg[data-sh="sh1"] > summary');
+    await choose(page, '.pl-shot-cfg[data-sh="sh1"] [data-role="cfg-dur"]', '4');
     await choose(page, '#batchCfg [data-cfg="quality"]', 'pro');
     await clickEl(page, '#batchCfg .bcfg-adv');
     await choose(page, '#batchCfg [data-sf="seed"]', '37');
@@ -448,6 +469,67 @@ const mixedWorkspace = () => {
     assert.deepEqual([b2.quality, b2.duration, b2.seed, b2.turbo, b2.watermark],
       ['std', 6, 37, false, false], '逐镜只改点名的那两格，其余沿用');
     assert.deepEqual(page.errors, [], '统一配置与逐镜覆盖无页面错误');
+    await page.close();
+
+    /* ---- 型号池：多选 → 每镜按素材自动匹配；池里配不上的只拦那一镜 ---- */
+    const poolWs = () => {
+      const ws = wsOf(), list = ws.projects[0].scenes[0].shots;
+      /* 这一镜有首帧：池里只有收首帧的那一型（探针二号）接得下。 */
+      list[0].candidates[0].firstFrame = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+      const plain = shotOf('sh2', '镜头二', '镜二画面');
+      const keep = shotOf('sh3', '镜头三', '镜三画面');
+      keep.candidates[0].model = 'probe-v2';
+      list.push(plain, keep);
+      return ws;
+    };
+    page = await boot(proxy, browser, 'pool', poolWs());
+    await page.setSize(1200, 900);
+    /* 页面自己也会给当前镜头问一次价（那是导演台右栏的估价，与这一批无关）：
+       只看开弹窗之后新问的那几次。 */
+    const quotesBefore = await page.eval(() => window.__GEN.quotes.length);
+    await openBatch(page);
+    /* 勾两型：先勾纯文字那型（探针三号），再勾收首帧那型（探针二号）。
+       带首帧的那一镜只能落到探针二号；纯文字那镜按勾选先后落到探针三号；
+       自己的型号还在池子里的那一镜留在探针二号（用户挑过的不被统一配置换掉）。 */
+    await pickPool(page, 'probevideo/probe-v3');
+    await pickPool(page, 'probevideo/probe-v2');
+    await page.waitFor(() => !document.querySelector('.pr-foot .pri').disabled, 8000).catch(() => {});
+    const poolNote = await page.eval(() => document.querySelector('.batch-cfg-note').textContent);
+    assert.match(poolNote, /探针/, '报数说清每一镜落到哪一型：' + poolNote);
+    const poolMetas = await page.eval(() => [...document.querySelectorAll('.pl-shot-head .meta')].map(x => x.textContent));
+    assert.ok(poolMetas[0] && poolMetas[0].includes('探针二号'),
+      '带首帧的那一镜落到收首帧的型号：' + JSON.stringify(poolMetas));
+    assert.ok(poolMetas[1] && poolMetas[1].includes('探针三号'),
+      '纯文字那镜落到先勾的那一型：' + JSON.stringify(poolMetas));
+    assert.ok(poolMetas[2] && poolMetas[2].includes('探针二号'),
+      '自己的型号还在池子里的那镜不动：' + JSON.stringify(poolMetas));
+    const quotedModels = await page.eval(n => [...new Set(window.__GEN.quotes.slice(n).map(q => q.model))], quotesBefore);
+    assert.ok(quotedModels.includes('probe-v2') && quotedModels.includes('probe-v3'),
+      '报价按型号分组：' + JSON.stringify({
+        quotes: await page.eval(() => window.__GEN.quotes),
+        takes: await page.eval(() => [...document.querySelectorAll('.pl-take .meta')].map(x => x.textContent)),
+        price: await page.eval(() => document.querySelector('.batch-price').textContent),
+        note: poolNote,
+      }));
+    await action(page, '开始生成');
+    await page.waitFor(() => window.__GEN.create.length >= 2, 20000);
+    const poolBodies = await page.eval(() => window.__GEN.create.map(x => x.body));
+    assert.ok(poolBodies.some(b => b.model === 'probe-v2') && poolBodies.some(b => b.model === 'probe-v3'),
+      '提交体按各镜匹配到的型号：' + JSON.stringify(poolBodies.map(b => b.model)));
+    assert.deepEqual(page.errors, [], '型号池匹配无页面错误');
+    await page.close();
+
+    /* 池子里没有收得下这镜素材的型号 → 只拦那一镜，其余照跑。 */
+    page = await boot(proxy, browser, 'poolmiss', poolWs());
+    await page.setSize(1200, 900);
+    await openBatch(page);
+    await pickPool(page, 'probevideo/probe-v3');
+    await page.waitFor(() => !document.querySelector('.pr-foot .pri').disabled, 8000).catch(() => {});
+    const missNote = await page.eval(() => document.querySelector('.batch-cfg-note').textContent);
+    assert.match(missNote, /没配上型号/, '报数说清有一镜配不上：' + missNote);
+    const missWhy = await page.eval(() => [...document.querySelectorAll('.pl-take .meta')].map(x => x.textContent));
+    assert.ok(missWhy.some(t => t.includes('所选型号都不收')), '那一镜写明为什么不能生成：' + JSON.stringify(missWhy));
+    assert.deepEqual(page.errors, [], '型号池配不上无页面错误');
     await page.close();
 
     /* ---- 侧栏助手：configure_shots 的 check → run → undo_edit 一次退回整批 ---- */

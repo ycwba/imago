@@ -47,12 +47,20 @@ export function catalogOf(groups) {
       const cap = C();
       const specs = (cap && cap.specs) ? cap.specs(m) : (options.inputSpecs || []);
       const roles = new Set((specs || []).map(x => x && x.role));
+      /* 每个 role 收几条（声明里的 max）：型号表上写「参考图 ×9」用。 */
+      const roleMax = {};
+      (specs || []).forEach(x => {
+        if (!x || !x.role) return;
+        roleMax[x.role] = Math.max(Number(x.max) || 0, Number(roleMax[x.role]) || 0);
+      });
       const e = {
         key: key, id: String(m.id), provider: String(g.id),
         providerName: g.displayName || g.name || String(g.id),
         name: m.name || String(m.id), model: m, group: g,
         min: span ? span[0] : 0, max: span ? span[1] : 0,
         first: roles.has('first_frame'), last: roles.has('last_frame'),
+        /* 这个型号声明里收得下的全部输入 role：型号池按它筛（哪一型收得下这镜的素材）。 */
+        roles: [...roles], roleMax: roleMax,
       };
       out.list.push(e);
       out.byKey.set(key, e);
@@ -713,6 +721,9 @@ export function applyToTake(def, cfg) {
   if (cfg.model) {
     def.model = cfg.model;
     def.modelAuto = cfg.modelChosen ? '' : (cfg.modelAuto || '');
+    /* 型号键（平台/型号）一起落：只落裸 id 时两家同名型号会认到别家去。
+       换型号时旧键要跟着换 —— 不换，下一次读会把这一条认成上一家的型号。 */
+    if (cfg.modelKey) def.modelKey = cfg.modelKey; else delete def.modelKey;
   }
   /* 标准字段按**候选上的落点名**原样抄（tier / res / ar / size / format …）——
      不在这里另列一张「标准字段有哪些」的表：normalize 写进 cfg 的就是要落的那些键，
@@ -865,6 +876,119 @@ export function modelOf(cfg, catalog) {
   const c = isCfg(cfg) ? cfg : cfgOfTake(cfg, catalog);
   if (!c) return null;
   return entryOfThing(c, catalog);
+}
+
+/* ============================================================================
+   型号池（统一配置多选型号）：这一批允许用的型号集合。
+   每镜按自己的素材 role 集合在池子里挑一型 —— 挑选顺序只有一份，就在这里。
+   ========================================================================== */
+
+/* role 的中文名只问公共层（Capabilities.roleZh），页面不自己拼角色名。 */
+function roleNameOf(r) {
+  const cap = C();
+  return (cap && cap.roleZh) ? cap.roleZh(r) : String(r || '');
+}
+
+/* 这一镜用到的输入 role → 池子里收得下它的那一型。
+   顺序：这一镜现在的型号优先（它已经在池子里、且收得下这些素材）→ 用户勾选的先后。
+   一个都收不下 → why 写明缺哪个 role（role 名走公共层），这一镜单独被拦，不整批中止。 */
+export function matchModelOf(catalog, keys, roles, preferKey) {
+  const cat = catalog || EMPTY;
+  const need = (roles || []).filter(Boolean);
+  const list = (keys || []).map(k => entryOfModel(k, cat)).filter(Boolean);
+  if (!list.length) return { key: '', entry: null, why: '' };
+  const hasRole = (e, r) => (e.roles || []).indexOf(r) >= 0;
+  const ok = list.filter(e => need.every(r => hasRole(e, r)));
+  if (!ok.length) {
+    const miss = need.filter(r => !list.some(e => hasRole(e, r)));
+    return { key: '', entry: null, why: '所选型号都不收' + (miss.map(roleNameOf).join(' / ') || '这组素材') };
+  }
+  const prefer = preferKey ? (ok.find(e => e.key === preferKey) || ok.find(e => e.id === preferKey)) : null;
+  const hit = prefer || ok[0];
+  return { key: hit.key, entry: hit, why: '' };
+}
+
+/* 池子里的配置项并集：同一格在几个型号上都有就并成一项，记下「哪几型认领它」。
+   取值清单取并集 —— 某一格在 A 型上只有 480p、B 型上有 1080p 时两档都得能选；
+   选到某型不收的值，那一镜按该型回落（normalize 的 notes），报数里单独算。 */
+export function poolFieldsOf(catalog, keys, opts) {
+  const o = opts || {};
+  const cat = catalog || EMPTY;
+  const list = (keys || []).map(k => entryOfModel(k, cat)).filter(Boolean);
+  const out = [], byKey = new Map();
+  list.forEach(e => {
+    fieldsOf({ model: e.key }, cat, { entry: e, combo: o.combo || '' }).forEach(f => {
+      if (!f) return;
+      const hit = byKey.get(f.key);
+      if (!hit) {
+        const item = Object.assign({}, f, { owners: [e.key] });
+        byKey.set(f.key, item); out.push(item);
+        return;
+      }
+      hit.owners.push(e.key);
+      if (Array.isArray(f.list) && f.list.length) {
+        const merged = hit.list.slice();
+        f.list.forEach(v => { if (merged.indexOf(v) < 0) merged.push(v); });
+        hit.list = merged;
+      }
+    });
+  });
+  return out;
+}
+
+/* 池子里的「输入模式」并集：各平台的 combo id 不通用，跨型号认的是**这一档收哪些 role**
+   （再加 intent）—— 同一个签名在几家都算同一档，就并成一项。 */
+export function poolCombosOf(catalog, keys) {
+  const cat = catalog || EMPTY;
+  const cap = C();
+  const list = (keys || []).map(k => entryOfModel(k, cat)).filter(Boolean);
+  const out = [], bySig = new Map();
+  list.forEach(e => {
+    const combos = (cap && cap.combos) ? (cap.combos(e.model) || []) : [];
+    combos.forEach(cb => {
+      const roles = (cb.roles || []).map(r => r.role).slice().sort();
+      const sig = String(cb.intent || '') + '|' + roles.join(',');
+      const hit = bySig.get(sig);
+      if (hit) { hit.owners.push(e.key); return; }
+      const item = { id: cb.id || '', sig: sig, roles: roles, intent: cb.intent || '',
+        label: (cap && cap.comboLabel) ? cap.comboLabel(cb) : String(cb.id || ''),
+        owners: [e.key] };
+      bySig.set(sig, item); out.push(item);
+    });
+  });
+  return out;
+}
+
+/* 把「统一模式」解析到某一型的 combo 上：先按 id 命中 → 再按 role 签名命中 →
+   都没有就按这一镜的素材让该型号自己回落（记 fellBack，界面上说「按型号回落」）。 */
+export function comboForShotOf(spec, entry, roles) {
+  const cap = C();
+  const model = entry && entry.model;
+  const want = plain(spec) ? spec : null;
+  if (!cap || !model) return { id: '', fellBack: false };
+  if (want && want.id) {
+    const byId = cap.comboOf(model, want.id);
+    if (byId) return { id: byId.id, fellBack: false };
+    if (Array.isArray(want.roles) && want.roles.length && cap.comboCovering) {
+      const cover = cap.comboCovering(model, want.roles);
+      if (cover) return { id: cover.id, fellBack: false };
+    }
+  }
+  const fb = cap.fallbackCombo ? cap.fallbackCombo(model, '', roles || []) : '';
+  return { id: fb || '', fellBack: !!(want && want.id) };
+}
+
+/* 稀疏取值：统一配置条上只显示用户真填过的值（空 = 不统一）。
+   声明默认值不算「填过」—— 把它显示成已选，用户会以为统一了它。 */
+export function sparseFieldsOf(fields, params) {
+  const p = plain(params) ? params : {};
+  return (fields || []).map(f => {
+    if (!f) return f;
+    const has = Object.prototype.hasOwnProperty.call(p, f.key);
+    const v = has ? p[f.key] : '';
+    if (v === '' || v === undefined || v === null) return Object.assign({}, f, { value: '' });
+    return Object.assign({}, f, { value: v });
+  });
 }
 
 /* ==========================================================================

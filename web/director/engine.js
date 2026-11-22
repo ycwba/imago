@@ -651,6 +651,7 @@ const Split = createSplit({
 const {
   SplitAssets, applyBoardFull, boardListText, boardFullItemsOf,
   chainModelList, chainModelWhy, chainWaitWhy, ensureChainModel, resolveChainFrame, snapBoard,
+  setModelPool,
 } = Split;
 
 /* Apply域（engine/apply.js）：AI 拆分镜与改稿的落盘（新素材建档 + `@待建:` 占位符 + 分镜写入）
@@ -1286,6 +1287,7 @@ const Gen = createGen({
   resolveChainFrame, scheduleSave, dlStage, assetStoreId, sameAssetSpace, loadCredits,
   updateMidLive, sortCandidates, provById, saveScheduleSoft, saveScheduleSlow, renderScenesLive, curDraftCand,
   applyRefSyntax, refTokenize, resolvedModel, ROLE_ZH, comboLabel, shotUsedRoles, shotCombo,
+  setModelPool: (...a) => setModelPool(...a),
   shotInputCaps, shotAdvCtx, shotAdvExtras, shotKeyframes, shotInputEntries, NO_PROMPT_WHY,
   shotBlockReason, provOf, needProv, shotQuote, renderAll, updateProjUI,
   /* 润色全部文案：按镜构造与单镜润色同一份（Ref 域在它之前建包，直接递名字） */

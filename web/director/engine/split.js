@@ -42,11 +42,20 @@ export function createSplit(E, document, window) {
    能力清单逐家到货（wb:cap-ready 广播）时立刻作废，不让旧清单压住新到货的那一家。 */
 let chainListMemo = { at: 0, list: null };
 window.addEventListener('wb:cap-ready', () => { chainListMemo = { at: 0, list: null }; });
+/* 批量生成时的型号池（目录键）：接续重挑型号只在池子里挑 —— 池子外的那一型
+   用户没勾，接续镜不该悄悄跳过去。判据仍只有 chain.js 的 pickChainModel 一份，
+   这里只把候选集收窄。 */
+let modelPool = null;
+function setModelPool(keys) {
+  modelPool = (keys && keys.length) ? keys.map(String) : null;
+  chainListMemo = { at: 0, list: null };
+}
 function chainModelList() {
   const now = Date.now();
   if (chainListMemo.list && now - chainListMemo.at < 5000) return chainListMemo.list;
   const out = [];
   (shotModels(null) || []).forEach(g => (g.models || []).forEach(m => {
+    if (modelPool && modelPool.indexOf(String(g.id) + '/' + String(m.id)) < 0) return;
     const op = (m && m.options) || g.options || {};
     const roles = new Set((window.Capabilities ? Capabilities.specs(m) : (op.inputSpecs || [])).map(x => x.role));
     const d = op.durations;
@@ -206,6 +215,7 @@ window.SplitAssets = SplitAssets;
   return {
     SplitAssets,
     applyBoardFull,
+    setModelPool,
     boardListText,
     boardFullItemsOf,
     chainModelList,

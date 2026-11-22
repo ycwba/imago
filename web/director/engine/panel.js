@@ -133,8 +133,18 @@ function shotModels(sh) {
 function resolvedModel(sh) {
   const groups = shotModels(sh);
   if (!sh) return groups[0] ? { ...groups[0].models[0], provider: groups[0].id, keyId: groups[0].keyId, options: groups[0].models[0].options || groups[0].options } : null;
-  if (cfg(sh).model && cfg(sh).model !== 'auto') {
-    for (const g of groups) { const m = g.models.find(m => m.id === cfg(sh).model); if (m) return { ...m, provider: g.id, keyId: g.keyId, options: m.options || g.options }; }
+  const c = cfg(sh) || {};
+  /* 型号键（平台/型号）优先：只按裸 id 认人的话，两家同名的型号会认到别家去。
+     键认不到（下架 / 换平台 / 这一镜的 role 变了把那一型筛掉了）→ 退回裸 id，行为与从前一致。 */
+  const key = String(c.modelKey || '');
+  if (key) {
+    for (const g of groups) {
+      const m = g.models.find(m => String(g.id) + '/' + String(m.id) === key);
+      if (m) return { ...m, provider: g.id, keyId: g.keyId, options: m.options || g.options };
+    }
+  }
+  if (c.model && c.model !== 'auto') {
+    for (const g of groups) { const m = g.models.find(m => m.id === c.model); if (m) return { ...m, provider: g.id, keyId: g.keyId, options: m.options || g.options }; }
     return null;
   }
   const g0 = groups[0]; if (!g0) return null;

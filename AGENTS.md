@@ -441,7 +441,12 @@ frame-ancestors 'none'; worker-src 'self' blob:
 
 ### 批量生成的型号与配置
 - 配置条只有 `window.CfgStrip` 一份（`forms.js`）：拆分镜审查弹窗与「生成全部视频」弹窗共用同一份画 / 接 / 重画逻辑，批量那侧只递薄适配器。
-- 顶部「统一配置」常显、逐镜覆盖默认收起：稀疏模型 `{model, combo, params, dur}`，逐镜优先、`params` 逐键合并，空值 = 清除 / 不统一；不写顶部 `uni`。
+- **统一型号是一个「型号池」**（可多选）：池子里的型号是「这一批允许用的型号」，每一镜仍然只有一个生效型号 —— 逐镜点名的 > 池子自动匹配的 > 沿用候选原型号。
+- 池子自动匹配只有一份判据（`shot-cfg.js` 的 `matchModelOf`）：按这一镜用到的输入 role（首帧 / 尾帧 / 参考图 / 接续上一镜）筛，**这一镜自己的型号优先**，其次按勾选先后；池里一型都收不下 → 这一镜单独被拦（「所选型号都不收 X」），其余镜照常生成。
+- 统一「模式」跨型号按 **role 签名**解析（各平台 combo id 不通用）：先按 id 命中 → 再按「这一档收哪些 role」命中 → 都没有就按该镜的素材让该型号自己回落，回落要报数（`comboForShotOf`）。
+- 统一配置项取**池子的并集**（`poolFieldsOf`），值只认用户真填过的（`sparseFieldsOf`：空 = 不统一，不拿声明默认冒充已统一）；某型不认领的那一格，在那镜上按它回落。
+- 顶部「统一配置」常显、逐镜覆盖默认收起（折叠头写明「跟随统一配置」还是「已单独设置」），镜头行直接显示生效的型号 / 模式 / 秒数；逐镜稀疏模型 `{model, combo, params, dur}`，逐镜优先、`params` 逐键合并，空值 = 清除 / 不统一；不写顶部 `uni`。
+- 型号的落盘带**型号键**（平台/型号）：只落裸 id 时两家同名会认到别家去（`applyToTake` 落 `modelKey`，`resolvedModel` 先认它）。
 - 规划唯一入口 `genAllPlan(choices, selection, uni)`：取指纹必须在 `shotBlockReason` / `ensureShotCombo` 读回**之后**（空模式会回落到实际可用档，早取一秒就成了两份规格）；执行前复核走同一道读回。
 - 报价键与提交体同源，都从 `ShotCfg` 出（`quoteKeyOfTake` / `quoteArgsOf`），形状字段按声明折回数值；不另写第二份报价键表。
 - AI 两处入口只写逐镜覆盖：弹窗内 `shot_config` Skill → `shot-config-ai.js`，侧栏助手 `configure_shots` → 桥 `shots`；都不碰提示词 / 顺序 / 接续 / 参考图。

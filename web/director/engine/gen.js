@@ -18,7 +18,7 @@ export function createGen(E) {
     $, canStatus, uid, mkCandidateBase, allShots, curScene, ensureChainModel, chainWaitWhy,
     resolveChainFrame, scheduleSave, dlStage, assetStoreId, sameAssetSpace, loadCredits,
     updateMidLive, sortCandidates, provById, saveScheduleSoft, saveScheduleSlow, renderScenesLive, curDraftCand,
-    applyRefSyntax, refTokenize, resolvedModel, ROLE_ZH, comboLabel, shotUsedRoles, shotCombo,
+    applyRefSyntax, refTokenize, resolvedModel, ROLE_ZH, comboLabel, shotUsedRoles, shotCombo, setModelPool,
     shotInputCaps, shotAdvCtx, shotAdvExtras, shotKeyframes, shotInputEntries, NO_PROMPT_WHY,
     shotBlockReason, provOf, needProv, shotQuote, renderAll, updateProjUI,
     shotPolishOf,
@@ -512,27 +512,52 @@ function settleShot(sh) {
 
 /* 目录现取（5 秒记忆），与拆分镜审查弹窗同一份；bustCatalog 在弹窗打开时调一次。 */
 const catOf = () => ShotCfg.catalogCached(Panel.shotModels(null) || []);
-const emptyUni = () => ({ model: '', combo: '', params: {}, dur: null });
+/* 顶部「统一配置」：型号是一个**池子**（可多选），其余项稀疏（空 = 不统一）。 */
+const emptyUni = () => ({ models: [], combo: null, params: {} });
 /* 这一镜有没有接续镜（统一时长跳过它：打乱长镜头分段，得不偿失）。 */
 const isChainedShot = sh => ((sh && sh.candidates) || []).some(c => c && c.linkPrev === 'tail' && !c.firstFrame);
+/* 这一镜手上用到的输入 role（首帧 / 尾帧 / 参考图 / 接续上一镜）：型号池按它筛，
+   收不下这些素材的型号直接出局。取默认候选那份 —— 它是这一镜的画面基准，
+   补建的克隆也克隆自它。 */
+const shotPoolRoles = sh => shotUsedRoles(defaultTakeOf(sh) || sh);
+/* 这一镜现在的型号（目录键）：它在池子里时优先用回它 —— 用户挑过的不因为统一配置被换掉。 */
+const currentModelKeyOf = (sh, cat) => {
+  const e = ShotCfg.modelOf(defaultTakeOf(sh) || {}, cat);
+  return e ? e.key : '';
+};
 /* 顶部那一套 + 这一镜的稀疏覆盖：型号 / 模式 / 时长逐镜优先，params 逐键合并，
    逐镜写空值 = 清掉顶部的那一项（「这一镜不要统一种子」）。 */
 function mergeChoiceOf(sh, uni, own) {
   const u = uni || emptyUni(), o = own || {};
   const out = {
-    model: u.model || '', combo: u.combo || '',
+    model: '', combo: '',
     params: Object.assign({}, u.params || {}),
-    dur: u.dur === undefined || u.dur === null ? null : u.dur,
+    dur: null,
+    modelWhy: '', comboFellBack: false,
   };
+  const cat = catOf();
+  const roles = shotPoolRoles(sh);
+  /* 型号：逐镜点名 > 型号池自动匹配（收得下这一镜素材的那一型）> 空（沿用候选原型号）。 */
   if (o.model !== undefined) out.model = String(o.model == null ? '' : o.model);
+  else if (u.models && u.models.length) {
+    const m = ShotCfg.matchModelOf(cat, u.models, roles, currentModelKeyOf(sh, cat));
+    out.model = m.key;
+    out.modelWhy = m.why;
+  }
+  /* 模式：逐镜点名 > 统一模式解析到这一镜的型号 > 该型号按自己的素材回落。 */
   if (o.combo !== undefined) out.combo = String(o.combo == null ? '' : o.combo);
+  else {
+    const entry = out.model ? ShotCfg.entryOfModel(out.model, cat) : null;
+    const r = ShotCfg.comboForShotOf(u.combo, entry, roles);
+    out.combo = r.id;
+    out.comboFellBack = !!r.fellBack;
+  }
   if (o.dur !== undefined) out.dur = o.dur;
   Object.keys(o.params || {}).forEach(k => {
     const v = o.params[k];
     if (v === '' || v === undefined || v === null) delete out.params[k];
     else out.params[k] = v;
   });
-  if (out.dur != null && isChainedShot(sh) && o.dur === undefined) out.dur = null;
   return out;
 }
 /* 一条候选 → 这一批真正要提交的 draft。没点任何配置时逐字走旧路
@@ -540,9 +565,12 @@ function mergeChoiceOf(sh, uni, own) {
 function batchDraftOf(sh, c, choice) {
   let draft = { ...c };
   const cat = catOf();
+  /* 型号是目录键（平台/型号）：写进候选的是裸 id，键另外落一份（认人不靠裸 id）。 */
+  const entry = choice.model ? ShotCfg.entryOfModel(choice.model, cat) : null;
   if (!choice.model) ensureChainModel(sh, draft);
   const savedDur = c && c.dur;
-  draft = Panel.plannedTake(sh, draft, choice);
+  if (entry) draft.modelKey = entry.key;
+  draft = Panel.plannedTake(sh, draft, entry ? Object.assign({}, choice, { model: entry.id }) : choice);
   /* 离散秒数清单（2/4/6 这种）不进 videoPlanOf 的「区间」判据，plannedTake 会把
      已保存的秒数删掉；批量这一路把用户点过的时长当配置，没重选就照旧带着。
      但只带回这一型号真收的秒数：5 秒在只收 2/4 的型号上会到提交那一刻才被拒。 */
@@ -604,7 +632,9 @@ function genAllPlan(choices = new Map(), selection = null, uni = null) {
       const made = batchDraftOf(sh, c, choice), draft = made.draft;
       drafts.set(c, draft);
       cfgNotes.set(c, made.notes);
-      const reason = shotBlockReason(sh, null, takePromptOf(sh, draft), draft);
+      /* 型号池里配不上的那一镜：候选自己没问题（它原来的型号还收得下这些素材），
+         拦它的是「用户只挑了收不下的型号」—— 这一句要跟着候选一起显示，别只写在报数里。 */
+      const reason = shotBlockReason(sh, null, takePromptOf(sh, draft), draft) || choice.modelWhy;
       const cw = draft.linkPrev === 'tail' && !draft.firstFrame ? chainWaitWhy(sh, draft) : '';
       /* 指纹要在所有读回之后取：`shotBlockReason` → `ensureShotCombo` 会把空模式
          回落到这一镜实际能用的那一档（改的就是 draft.combo），早取一秒就成了两份规格。 */
@@ -756,8 +786,6 @@ function applyBatchConfig(target, draft) {
 }
 async function genAllScopeDialog(plan) {
   const runProj = projOf(), choices = new Map(), views = new Map();
-  const groups = Panel.shotModels(null);
-  const models = groups.flatMap(g => g.models.map(m => ({ ...m, group: g.displayName || g.name })));
   const checked = new Map(), freshChecked = new Map();
   /* 顶部一套「统一配置」：一直可见，没选统一型号时按第一镜的生效型号列声明，
      逐镜再按各自型号认领（不支持的键跳过并报数）。 */
@@ -784,9 +812,21 @@ async function genAllScopeDialog(plan) {
       if (!freshChecked.has(sh)) freshChecked.set(sh, true);
     });
   };
-  const modelOptions = value => '<option value="">沿用候选型号</option>' + models.map(m =>
-    '<option value="' + esc(m.id) + '"' + (m.id === value ? ' selected' : '') + '>'
-    + esc(m.group + ' · ' + (m.name || m.id)) + '</option>').join('');
+  /* 型号下拉一律用**目录键**（平台/型号）：两家同名型号分得开，落盘也认得准。 */
+  const modelOptions = (value, emptyText) => {
+    const groups = new Map();
+    cat.list.forEach(e => {
+      const g = groups.get(e.providerName) || [];
+      g.push(e); groups.set(e.providerName, g);
+    });
+    let out = '<option value="">' + esc(emptyText || '沿用候选型号') + '</option>';
+    groups.forEach((list, name) => {
+      out += '<optgroup label="' + esc(name) + '">' + list.map(e =>
+        '<option value="' + esc(e.key) + '"' + (e.key === value ? ' selected' : '') + '>'
+        + esc(e.name) + '</option>').join('') + '</optgroup>';
+    });
+    return out;
+  };
   const modeOptions = (model, value) => '<option value="">按素材匹配</option>' + Capabilities.combos(model).map(c =>
     '<option value="' + esc(c.id) + '"' + (c.id === value ? ' selected' : '') + '>'
     + esc(Capabilities.comboLabel(c)) + '</option>').join('');
@@ -814,7 +854,7 @@ async function genAllScopeDialog(plan) {
     const sh = plan.todo[0];
     const d = sh && plan.drafts.get(defaultTakeOf(sh));
     const e = d && ShotCfg.modelOf(d, cat);
-    return e ? e.key : (models[0] ? models[0].id : '');
+    return e ? e.key : (cat.list[0] ? cat.list[0].key : '');
   };
   const choiceOf = sh => {
     let c = choices.get(sh);
@@ -836,7 +876,7 @@ async function genAllScopeDialog(plan) {
     Object.assign(params, got.topBools || {}, got.shape || {});
   };
   /* 顶部与逐镜共用同一套适配器形状（CfgStrip 不认识批量，也不认识配置键）。 */
-  const adapterOf = (specOfRow, writeKey, writeAdv, fallbackOf) => ({
+  const adapterOf = (specOfRow, writeKey, writeAdv, fallbackOf, over) => ({
     catalog: cat,
     start() { const sp = specOfRow(); return sp && cfgOfSpec(sp.key, sp.combo, sp.params, fallbackOf && fallbackOf()); },
     fields() {
@@ -867,19 +907,41 @@ async function genAllScopeDialog(plan) {
       writeAdv('top', c.adv.topBools);
       softRefresh();
     },
+    ...(over || {}),
   });
+  /* 池子里的头一型：统一条的高级三排按它画（各型号的高级项各自声明，
+     并到一块画会出现两个「加速」开关 —— 高级项逐镜可改，这里只给头一型）。 */
+  const primaryModelKey = () => (uni.models && uni.models[0]) || firstModelKey();
+  /* 统一模式那一档在头一型上叫什么：各平台 combo id 不通用，认不出就当没选（按素材匹配）。 */
+  const primaryComboId = () => {
+    const e = ShotCfg.entryOfModel(primaryModelKey(), cat);
+    if (!e || !uni.combo) return '';
+    const hit = Capabilities.comboOf(e.model, uni.combo.id);
+    return hit ? hit.id : '';
+  };
   const topAdapter = adapterOf(
-    () => ({ key: uni.model || firstModelKey(), combo: uni.combo, params: uni.params }),
+    () => ({ key: primaryModelKey(), combo: primaryComboId(), params: uni.params }),
     (key, value) => {
       if (value === '' || value === undefined || value === null) delete uni.params[key];
       else uni.params[key] = value;
       softRefresh();
     },
     (kind, value) => {
-      if (kind === 'model') { uni.model = value; uni.params = {}; uni.combo = ''; replan(); return; }
-      if (kind === 'adv') flattenAdv(value, uni.params, cfgOfSpec(uni.model || firstModelKey(), uni.combo, uni.params));
+      if (kind === 'adv') flattenAdv(value, uni.params, cfgOfSpec(primaryModelKey(), primaryComboId(), uni.params));
       else Object.assign(uni.params, value);
       softRefresh();
+    },
+    null,
+    {
+      /* 统一条显示**池子的并集**：同一格在池子里哪几型上有都算一格；
+         显示值只认用户真填过的（空 = 不统一），不拿声明默认冒充已统一。 */
+      fields() {
+        /* 池子空着时按第一镜的生效型号列（用户还没选型号，先让他看得见有什么可配）；
+           选了池子就列池子的并集。显示值一律只认用户真填过的。 */
+        const keys = uni.models.length ? uni.models : [primaryModelKey()];
+        const flds = ShotCfg.poolFieldsOf(cat, keys, { combo: primaryComboId() });
+        return ShotCfg.sparseFieldsOf(flds, uni.params);
+      },
     },
   );
   const draftOfSh = sh => {
@@ -911,28 +973,52 @@ async function genAllScopeDialog(plan) {
   );
   const configHTML = sh => {
     const choice = choices.get(sh) || {};
-    const ids = new Set(unitsOf(plan, sh).map(c => resolvedModel(plan.drafts.get(c))?.id));
-    const model = models.find(m => m.id === (choice.model || (ids.size === 1 ? [...ids][0] : '')));
+    const ownKey = choice.model ? ((ShotCfg.entryOfModel(choice.model, cat) || {}).key || '') : '';
+    const m = mergeChoiceOf(sh, uni, choice);
+    const entry = m.model ? ShotCfg.entryOfModel(m.model, cat) : null;
     const prefix = 'batch-' + sh.id, u = 'cfg-' + sh.id;
     const units = unitsOf(plan, sh), draft = units.length ? plan.drafts.get(units[0]) : null;
     const dur = choice.dur === undefined || choice.dur === null
-      ? (uni.dur == null ? ((units[0] && units[0].dur != null) ? units[0].dur
-        : (draft && draft.dur != null ? draft.dur : '')) : uni.dur) : choice.dur;
-    const head = '<div class="batch-settings pl-shot-settings"><div class="pf-field"><label for="' + esc(prefix + '-model') + '">视频型号</label>'
+      ? ((units[0] && units[0].dur != null) ? units[0].dur
+        : (draft && draft.dur != null ? draft.dur : '')) : choice.dur;
+    /* 这一镜有没有单独设置：型号 / 模式 / 时长 / 参数，任意一项有就是。 */
+    const own = !!(ownKey || choice.combo || choice.dur != null || Object.keys(choice.params || {}).length);
+    const cmb = entry ? entry.model : null;
+    const head = '<div class="batch-settings pl-shot-settings">'
+      + '<div class="pf-field"><label for="' + esc(prefix + '-model') + '">视频型号</label>'
       + '<select id="' + esc(prefix + '-model') + '" data-role="model" data-sh="' + esc(sh.id) + '">'
-      + modelOptions(choice.model) + '</select></div>'
-      + (Capabilities.combos(model).length ? '<div class="pf-field"><label for="' + esc(prefix + '-mode') + '">生成模式</label>'
+      + modelOptions(ownKey, uni.models.length ? '沿用统一配置' : '沿用候选型号') + '</select></div>'
+      + (Capabilities.combos(cmb).length ? '<div class="pf-field"><label for="' + esc(prefix + '-mode') + '">生成模式</label>'
         + '<select id="' + esc(prefix + '-mode') + '" data-role="mode" data-sh="' + esc(sh.id) + '">'
-        + modeOptions(model, choice.combo) + '</select></div>' : '') + '</div>';
-    return head + '<details class="pl-shot-cfg" data-sh="' + esc(sh.id) + '"'
-      + (openCfgs.has(sh.id) ? ' open' : '') + '><summary><span class="cfg-label">配置 · '
-      + (draft ? esc(ShotCfg.summaryOf(draft, cat)) : '程序默认') + '</span><span class="cfg-expand">配置</span></summary>'
-      + '<div class="bcfg pl-shot-cfg-body" data-u="' + esc(u) + '" data-sh="' + esc(sh.id) + '">'
-      + '<span class="bcfg-i"><i>时长</i><input class="ui-inp bcfg-in" type="number" min="1" step="1"'
-      + ' data-role="cfg-dur" data-key="dur" data-sh="' + esc(sh.id) + '" value="' + esc(String(dur)) + '"></span>'
+        + modeOptions(cmb, choice.combo || '') + '</select></div>' : '')
+      + '<div class="pf-field"><label for="' + esc(prefix + '-dur') + '">时长（秒）</label>'
+      + '<input class="ui-inp" id="' + esc(prefix + '-dur') + '" type="number" min="1" step="1"'
+      + ' data-role="cfg-dur" data-key="dur" data-sh="' + esc(sh.id) + '" value="' + esc(String(dur)) + '"></div>'
+      + '</div>';
+    return '<details class="pl-shot-cfg" data-sh="' + esc(sh.id) + '"' + (own ? ' data-own="1"' : '')
+      + (openCfgs.has(sh.id) ? ' open' : '') + '>'
+      + '<summary><span class="cfg-label">'
+      + (own ? '已单独设置 · ' + (draft ? esc(ShotCfg.summaryOf(draft, cat)) : '程序默认') : '跟随统一配置')
+      + '</span><span class="cfg-expand"></span></summary>'
+      + '<div class="pl-shot-cfg-body">' + head
+      + '<div class="bcfg" data-u="' + esc(u) + '" data-sh="' + esc(sh.id) + '">'
       + CfgStrip.html({ u: u }, shotAdapter(sh), { u: u, model: false })
+      + '</div>'
       + '<button type="button" class="bcfg-clear" data-role="cfg-clear" data-sh="' + esc(sh.id) + '">清除单独设置</button>'
       + '</div></details>';
+  };
+  /* 这一镜最后会用哪一型 / 哪一档 / 几秒：镜头行上直接写出来，不展开也能看见。 */
+  const effOf = sh => {
+    const units = unitsOf(plan, sh);
+    const d = units.length ? plan.drafts.get(units[0]) : null;
+    if (!d) return '';
+    const rm = resolvedModel(d);
+    const cb = shotCombo(d);
+    const bits = [];
+    if (rm) bits.push(rm.name || rm.id);
+    if (cb) bits.push(comboLabel(cb));
+    if (d.dur) bits.push(d.dur + ' 秒');
+    return bits.join(' · ');
   };
   const stale = p => p.todo.some(sh => unitsOf(p, sh).some(c => !allShots().includes(sh)
     || !(sh.candidates || []).includes(c) || (p.takes.get(sh).includes(c) && c.status !== 'draft')
@@ -940,6 +1026,50 @@ async function genAllScopeDialog(plan) {
   const recompute = () => { plan = genAllPlan(choices, null, uni); refreshChecks(); };
   const replan = () => { recompute(); paint(); };
   /* 改一格配置不整表重画：只改数据 + 底部读数 + 各镜摘要，保住焦点与展开态。 */
+  /* 型号池那两块：已选的做成芯片（能一颗颗摘掉），没选的在清单里（按平台分组）。 */
+  const poolItems = () => cat.list.map(e => ({
+    key: e.key, name: e.name, provider: e.providerName, roles: e.roles || [], roleMax: e.roleMax || {},
+  }));
+  /* 这一型收得下什么：role 名走公共层（Capabilities.roleZh），条数走声明。 */
+  const rolesTextOf = it => (it.roles || []).map(r => {
+    const cap = window.Capabilities;
+    const name = (cap && cap.roleZh) ? cap.roleZh(r) : String(r);
+    const max = Number(it.roleMax && it.roleMax[r]) || 0;
+    return max > 1 ? name + ' ×' + max : name;
+  }).join(' · ');
+  const paintPool = () => {
+    if (!root) return;
+    const chips = root.querySelector('.batch-msel-chips'), list = root.querySelector('.batch-msel-list');
+    if (!chips || !list) return;
+    const all = poolItems(), picked = new Set(uni.models);
+    chips.innerHTML = (all.filter(e => picked.has(e.key)).map(e =>
+      '<span class="chip on">' + esc(e.provider + ' · ' + e.name)
+      + '<button type="button" class="x" data-mdel="' + esc(e.key) + '" aria-label="移除">×</button></span>').join(''))
+      || '<span class="batch-msel-empty">未选型号 = 各镜沿用候选型号</span>';
+    const groups = new Map();
+    all.forEach(e => { const g = groups.get(e.provider) || []; g.push(e); groups.set(e.provider, g); });
+    list.innerHTML = [...groups].map(([name, items]) =>
+      '<div class="batch-msel-group"><span class="batch-msel-gname">' + esc(name) + '</span>'
+      + items.map(e => '<label class="batch-msel-item"><input type="checkbox" data-mkey="' + esc(e.key) + '"'
+        + (picked.has(e.key) ? ' checked' : '') + '>'
+        + '<span class="batch-msel-name">' + esc(e.name) + '</span>'
+        + '<span class="batch-msel-roles">' + esc(rolesTextOf(e)) + '</span></label>').join('')
+      + '</div>').join('');
+  };
+  /* 统一模式：池子里各型的这一档并成一项（跨型号认的是「这一档收哪些 role」）。 */
+  const paintUniMode = () => {
+    if (!root) return;
+    const sel = root.querySelector('#batchMode'), wrap = root.querySelector('[data-batch-mode]');
+    if (!sel || !wrap) return;
+    const combos = ShotCfg.poolCombosOf(cat, uni.models);
+    if (!combos.length) { wrap.hidden = true; sel.innerHTML = ''; return; }
+    const cur = uni.combo ? uni.combo.sig : '';
+    sel.innerHTML = '<option value="">按素材匹配</option>' + combos.map(c =>
+      '<option value="' + esc(c.sig) + '"' + (c.sig === cur ? ' selected' : '') + '>'
+      + esc(c.label) + '</option>').join('');
+    wrap.hidden = false;
+    Dropdowns.sync(sel);
+  };
   function paintCfgSummary() {
     if (!root) return;
     root.querySelectorAll('.pl-shot-cfg').forEach(el => {
@@ -960,9 +1090,8 @@ async function genAllScopeDialog(plan) {
       const N = plan.todo.filter(sh => {
         const m = mergeChoiceOf(sh, uni, choices.get(sh) || {});
         const keys = [];
-        if (uni.model && m.model === uni.model) keys.push('model');
-        if (uni.combo && m.combo === uni.combo) keys.push('combo');
-        if (uni.dur != null && m.dur != null) keys.push('duration');
+        if (uni.models.length && m.model && uni.models.indexOf(m.model) >= 0) keys.push('model');
+        if (uni.combo && m.combo) keys.push('combo');
         Object.keys(uni.params || {}).forEach(k => { if (Object.prototype.hasOwnProperty.call(m.params, k)) keys.push(k); });
         if (!keys.length) return false;
         const units = unitsOf(plan, sh), d = units.length ? plan.drafts.get(units[0]) : null;
@@ -974,8 +1103,24 @@ async function genAllScopeDialog(plan) {
         ['bools', 'topBools', 'shape'].forEach(g => ex[g].forEach(f => acc.add(f.key)));
         return keys.some(k => acc.has(k));
       }).length;
-      const filled = !!(uni.model || uni.combo || uni.dur != null || Object.keys(uni.params).length);
-      note.textContent = filled ? ('统一配置：' + N + ' 镜生效 · ' + M + ' 项被跳过') : '统一配置：未填';
+      /* 型号分布：这一批每一镜最后落到哪一型（池子里的那些）。 */
+      const dist = new Map();
+      let noMatch = 0;
+      plan.todo.forEach(sh => {
+        const m = mergeChoiceOf(sh, uni, choices.get(sh) || {});
+        if (m.modelWhy) { noMatch++; return; }
+        if (!uni.models.length || !m.model || uni.models.indexOf(m.model) < 0) return;
+        const e = ShotCfg.entryOfModel(m.model, cat);
+        const cur = dist.get(m.model) || { n: 0, name: e ? (e.providerName + ' · ' + e.name) : m.model };
+        cur.n++; dist.set(m.model, cur);
+      });
+      const parts = [...dist.values()].map(d => d.name + ' ' + d.n);
+      const filled = !!(uni.models.length || uni.combo || Object.keys(uni.params).length);
+      if (!filled) { note.textContent = '统一配置：未填'; note.removeAttribute('title'); return; }
+      note.textContent = '统一配置：' + N + ' 镜生效'
+        + (parts.length ? ' · ' + parts.join(' / ') : '')
+        + (noMatch ? ' · ' + noMatch + ' 镜没配上型号' : '')
+        + (M ? ' · ' + M + ' 项按型号回落' : '');
       note.title = rows.flat().join('；');
     }
   }
@@ -1019,7 +1164,8 @@ async function genAllScopeDialog(plan) {
         return '<section class="pl-shot" data-shot="' + esc(sh.id) + '" data-any="' + (n > 0 ? '1' : '')
           + '" data-all="' + (n === total && n ? '1' : '') + '"><label class="pl-shot-head">'
           + checkbox('shot', '', n === total && n > 0, name + ' · 全部候选') + '<b>' + esc(name)
-          + '</b><span class="meta">' + total + ' 条候选' + (selectedPlan.wait.includes(sh) ? ' · 等待上一镜' : '')
+          + '</b><span class="meta">' + [effOf(sh), total + ' 条候选',
+            selectedPlan.wait.includes(sh) ? '等待上一镜' : ''].filter(Boolean).join(' · ')
           + '</span></label>' + configHTML(sh) + '<div class="pl-takes">' + takeRows
           + (showFresh ? '<div class="pl-take"><label class="pl-take-check">'
             + checkbox('fresh', '', freshChecked.get(sh), name + ' · 补建候选') + '<span>补建 ' + freshN + ' 条</span></label>'
@@ -1030,7 +1176,7 @@ async function genAllScopeDialog(plan) {
         el.querySelector('[data-role="shot"]').indeterminate = el.dataset.any === '1' && el.dataset.all !== '1';
       });
       Dropdowns.build(list);
-      list.querySelectorAll('.pl-shot-cfg-body').forEach(box => {
+      list.querySelectorAll('.bcfg[data-sh]').forEach(box => {
         const sh = plan.todo.find(s => s.id === box.dataset.sh);
         if (!sh) return;
         const a = shotAdapter(sh), row = { u: box.dataset.u }, opt = { u: box.dataset.u, model: false };
@@ -1054,7 +1200,7 @@ async function genAllScopeDialog(plan) {
       const next = [...list.querySelectorAll('input, select')].find(el => {
         if (focusKey[1] === 'cfg') {
           return (el.dataset.sh || el.closest('[data-sh]')?.dataset.sh || '') === focusKey[0]
-            && (el.dataset.cfg || el.dataset.key || el.dataset.model || '') === focusKey[2];
+            && (el.dataset.cfg || el.dataset.key || el.dataset.model || el.dataset.role || '') === focusKey[2];
         }
         return el.dataset.sh === focusKey[0] && el.dataset.role === focusKey[1] && (el.dataset.i || '') === focusKey[2];
       });
@@ -1104,22 +1250,28 @@ async function genAllScopeDialog(plan) {
     title: '生成全部分镜',
     body(el) {
       root = el;
-      el.innerHTML = '<div class="batch-settings"><div class="pf-field"><label for="batchModel">统一型号</label>'
-        + '<select id="batchModel">' + modelOptions('') + '</select></div>'
+      el.innerHTML = '<section class="batch-uni">'
+        + '<div class="batch-uni-head"><span class="batch-uni-title">统一配置</span>'
+        + '<span class="batch-cfg-note"></span></div>'
+        + '<div class="pf-field batch-uni-models"><label>统一型号</label>'
+        + '<div class="batch-msel"><div class="batch-msel-chips"></div>'
+        + '<button type="button" class="ghost batch-msel-add">＋ 选型号</button></div>'
+        + '<div class="batch-msel-list" hidden></div></div>'
+        + '<div class="batch-uni-row">'
         + '<div class="pf-field" data-batch-mode hidden><label for="batchMode">统一模式</label><select id="batchMode"></select></div>'
-        + '<div class="pf-field"><label for="batchDur">统一时长（秒）</label><input class="ui-inp" id="batchDur" type="number" min="1" step="1" placeholder="留空 = 各镜自己"></div>'
+        + '</div>'
         + '<div class="bcfg batch-cfg" id="batchCfg" data-u="top">'
         + CfgStrip.html({ u: 'top' }, topAdapter, { u: 'top', model: false, sparse: true }) + '</div>'
-        + '<div class="batch-cfg-note"></div>'
-        + '<div class="batch-ai"><input class="ui-inp batch-ai-in" type="text" spellcheck="false"'
-        + ' placeholder="按这句改配置：全部换成 pro 画质 / 只把第三镜改成 4 秒…">'
-        + '<button type="button" class="ghost batch-ai-btn">按这句改配置</button>'
-        + '<span class="batch-ai-note"></span></div></div>'
+        + '</section>'
         + '<div class="pl-scope"><div class="pl-scope-chips"><div class="ui-seg" role="group" aria-label="候选状态">'
         + [['all', '全部'], ['draft', '草稿'], ['can', '可生成'], ['bad', '未就绪']].map(([f, name]) => '<button type="button" class="'
           + (f === 'all' ? 'on' : '') + '" data-f="' + f + '" aria-pressed="' + (f === 'all') + '">' + name + '</button>').join('')
         + '</div></div><div class="pl-scope-list"></div></div>'
-        + '<div class="batch-summary"><span class="pl-scope-sum"></span><div class="batch-price" aria-live="polite"></div></div>';
+        + '<div class="batch-summary"><span class="pl-scope-sum"></span><div class="batch-price" aria-live="polite"></div></div>'
+        + '<div class="batch-ai"><input class="ui-inp batch-ai-in" type="text" spellcheck="false"'
+        + ' placeholder="按这句改配置：全部换成 pro 画质 / 只把第三镜改成 4 秒…">'
+        + '<button type="button" class="ghost batch-ai-btn">按这句改配置</button>'
+        + '<span class="batch-ai-note"></span></div>';
       Dropdowns.build(el);
       const topBox = el.querySelector('#batchCfg'), topRow = { u: 'top' }, topOpt = { u: 'top', model: false, sparse: true };
       const topHooks = {
@@ -1163,23 +1315,38 @@ async function genAllScopeDialog(plan) {
         if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
         e.preventDefault(); askAI();
       };
-      el.querySelector('#batchModel').onchange = e => {
-        const model = e.target.value, m = models.find(x => x.id === model);
-        /* 配置属于型号：换统一型号清掉统一配置与模式，逐镜覆盖保留（逐镜优先）。 */
-        uni.model = model; uni.params = {}; uni.combo = '';
-        const mode = el.querySelector('#batchMode');
-        mode.innerHTML = modeOptions(m, '');
-        el.querySelector('[data-batch-mode]').hidden = !Capabilities.combos(m).length;
-        Dropdowns.sync(mode);
+      /* 型号池变了：统一模式那一档可能不再存在 → 落回「按素材匹配」；
+         配置条与报数一起重画（型号变了，各型号认领的配置项也变了）。 */
+      const poolChanged = () => {
+        const combos = ShotCfg.poolCombosOf(cat, uni.models);
+        if (uni.combo && !combos.some(c => c.sig === uni.combo.sig)) uni.combo = null;
+        paintPool(); paintUniMode();
         CfgStrip.paint(topBox, topRow, topAdapter, topHooks, topOpt);
         replan();
       };
-      el.querySelector('#batchMode').onchange = e => {
-        uni.combo = e.target.value;
-        replan();
+      el.querySelector('.batch-msel-add').onclick = () => {
+        const list = el.querySelector('.batch-msel-list');
+        const open = list.hidden;
+        list.hidden = !open;
+        if (open) Wb.viewport.reveal(list, { pin: el.querySelector('.batch-msel') });
       };
-      el.querySelector('#batchDur').onchange = e => {
-        uni.dur = e.target.value === '' ? null : Number(e.target.value);
+      el.querySelector('.batch-msel-chips').onclick = e => {
+        const b = e.target.closest('[data-mdel]');
+        if (!b) return;
+        uni.models = uni.models.filter(k => k !== b.dataset.mdel);
+        poolChanged();
+      };
+      el.querySelector('.batch-msel-list').onchange = e => {
+        const inp = e.target.closest('input[data-mkey]');
+        if (!inp) return;
+        const key = inp.dataset.mkey;
+        if (inp.checked) { if (uni.models.indexOf(key) < 0) uni.models.push(key); }
+        else uni.models = uni.models.filter(k => k !== key);
+        poolChanged();
+      };
+      el.querySelector('#batchMode').onchange = e => {
+        const hit = ShotCfg.poolCombosOf(cat, uni.models).find(c => c.sig === e.target.value);
+        uni.combo = hit ? { id: hit.id, sig: hit.sig, roles: hit.roles, intent: hit.intent, label: hit.label } : null;
         replan();
       };
       el.querySelector('.pl-scope-list').onclick = e => {
@@ -1206,12 +1373,12 @@ async function genAllScopeDialog(plan) {
         if (!sh || input.disabled) return;
         const takes = plan.takes.get(sh) || [], role = input.dataset.role;
         if (role === 'model') {
-          if (input.value) choices.set(sh, { model: input.value, combo: '' }); else choices.delete(sh);
+          /* 空 = 回到统一配置 / 候选型号（这一镜的覆盖整个清掉）。 */
+          if (input.value) { const c = choiceOf(sh); c.model = input.value; c.combo = ''; }
+          else choices.delete(sh);
           replan(); return;
         }
-        if (role === 'mode') {
-          choices.set(sh, { ...choices.get(sh), combo: input.value }); replan(); return;
-        }
+        if (role === 'mode') { choiceOf(sh).combo = input.value; replan(); return; }
         if (role === 'cfg-dur') {
           choiceOf(sh).dur = input.value === '' ? '' : Number(input.value);
           softRefresh(); return;
@@ -1222,6 +1389,7 @@ async function genAllScopeDialog(plan) {
         else freshChecked.set(sh, input.checked);
         paint();
       };
+      paintPool(); paintUniMode();
       refreshChecks();
     },
     onOpen(el) {
@@ -1641,6 +1809,8 @@ async function runGenAll(plan) {
   const runProj = projOf();
   const run = { runProj, abort: '', waitSince: new Map(), targets: plan.ok.concat(plan.wait) };
   genAllRun = run;
+  /* 型号池在这一次批量里生效：接续镜重挑型号只在池子里挑，不跳到池子外。 */
+  setModelPool(plan.uni && plan.uni.models);
   const alive = () => !run.abort && projOf() === runProj && wsOf().curId === runProj.id;
   /* 计划里带依赖的镜头开始「等上一镜」：中栏空态从这一刻起按等待文案说话。
      集合在收尾时清空，下一轮按新计划重算。 */
@@ -1744,6 +1914,7 @@ async function runGenAll(plan) {
     chainWaits.clear();
     genAllRun = null;
     genWaitIds = new Set();
+    setModelPool(null);
   }
   const aborted = !!run.abort || projOf() !== runProj;
   if (aborted) {
