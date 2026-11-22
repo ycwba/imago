@@ -164,6 +164,69 @@ function shapeCapsOf(entry, combo, tier) {
   return cap.shapeState(entry.model, combo, [], tier);
 }
 
+/* 这一行能写的**高级三排**：型号布尔 / 平台顶层开关 / 平台顶层非布尔字段。
+   为什么要有这一份：`fieldsOf` 只管 AdvParams 那几档（标准字段 + 型号级数组配置），
+   这三排住的是另外两处声明（`model.options.bools` 与 `provider.create.topBools / shapeFields`），
+   以前只有右栏的 `AdvExtras` 读它们 —— 拆分镜的 `{models}`、摘要与审查弹窗都看不到，
+   于是 seed / steps / turbo / upscale 在拆分镜这条路上等于不存在。
+   这里只做「按声明摊平 + 按同一份可见性判据过滤」，不列配置名清单：
+   `only` / `need` / `from:'caps.*'` 的判定仍只走 `AdvExtras.topBoolStateOf / shapeFieldStateOf`。 */
+function extraDeclsOf(entry, o) {
+  const opt = o || {};
+  const x = X(), cap = C();
+  const prov = (entry && entry.group) || {};
+  const combo = opt.combo !== undefined ? asText(opt.combo) : '';
+  const cb = (cap && cap.comboOf) ? cap.comboOf(entry.model, combo) : null;
+  const ctx = {
+    mode: (cb && cb.mode) || '', intent: (cb && cb.intent) || '',
+    caps: opt.caps !== undefined ? opt.caps : shapeCapsOf(entry, combo, opt.tier),
+    model: entry.id,
+  };
+  const bools = [];
+  const boolDecls = (x && x.boolDecls) ? x.boolDecls(entry.model) : {};
+  Object.keys(boolDecls).forEach(k => {
+    const d = boolDecls[k] || {};
+    bools.push({
+      key: k, label: ((x && x.BOOL_ZH && x.BOOL_ZH[k]) || k),
+      def: d.def !== false, bills: d.bills !== false,
+    });
+  });
+  const topBools = [];
+  ((x && x.topBoolDecls) ? x.topBoolDecls(prov) : []).forEach(pair => {
+    const f = pair[0], d = pair[1] || {};
+    const st = (x && x.topBoolStateOf) ? x.topBoolStateOf(d, ctx) : { hidden: false, def: false };
+    if (st.hidden) return;
+    topBools.push({ key: f, label: d.label || f, hint: d.hint || '', def: !!st.def });
+  });
+  const shape = [];
+  ((x && x.shapeFieldDecls) ? x.shapeFieldDecls(prov) : []).forEach(pair => {
+    const f = pair[0], d = pair[1] || {};
+    const st = (x && x.shapeFieldStateOf) ? x.shapeFieldStateOf(d, ctx.caps, ctx) : { shown: true, values: [] };
+    if (!st.shown) return;
+    shape.push({
+      key: f, label: d.label || f, hint: d.hint || '', kind: d.kind || 'select',
+      values: (st.values || []).map(asText), none: d.none || null,
+      min: d.min, max: d.max, placeholder: d.placeholder || '', to: d.to || '',
+    });
+  });
+  return { ctx: ctx, caps: ctx.caps, bools: bools, topBools: topBools, shape: shape };
+}
+
+/* 高级字段在 `{models}` 里的取值写法：全部从声明现拼（有取值列取值、数值列区间、其余写类型）。
+   空值选项（「不超分 / 不设种子」）不写进取值里 —— 它不是一个可填的值，想让平台用默认就不写这个键。 */
+function extraValueTextOf(f) {
+  if (f.values && f.values.length) return f.values.join('/');
+  if (f.kind === 'int' || f.kind === 'number') {
+    const lo = f.min === undefined || f.min === null ? '' : asText(f.min);
+    const hi = f.max === undefined || f.max === null ? '' : asText(f.max);
+    if (lo && hi) return lo + '–' + hi;
+    if (lo) return '≥' + lo;
+    if (hi) return '≤' + hi;
+    return f.kind === 'int' ? '整数' : '数值';
+  }
+  return '文本';
+}
+
 /* 型号目录 → Skill 的 `{models}` 段（与助手 `shot_models` 共用同一份文本）。
    一个型号一行，**按实际声明拼**：声明里有什么字段就写什么，没有的一个字不提。
    总长超过约 4000 字时先留「有时长区间 + 能接首帧」的那些（拆分镜最需要的两类），末尾注明。 */
@@ -180,6 +243,13 @@ export function modelsText(catalog) {
       }
       bits.push(f.key + ' ' + f.list.join('/') + (f.unit ? ' ' + f.unit : ''));
     });
+    /* 高级三排也写进这一行：否则 AI 只知道标准字段与型号级数组配置，
+       seed / steps / turbo / upscale 这类平台级声明它连名字都看不到。
+       取值 / 范围 / 开关全部现读声明；被 `only` / `need` / `from:'caps.*'` 藏掉的项不写。 */
+    const ex = extraDeclsOf(e, { combo: '' });
+    ex.bools.forEach(b => bits.push(b.key + ' 开/关'));
+    ex.topBools.forEach(b => bits.push(b.key + ' 开/关'));
+    ex.shape.forEach(f => bits.push(f.key + ' ' + extraValueTextOf(f)));
     if (e.min > 0 && e.max > 0) bits.push('duration ' + e.min + '–' + e.max + ' 秒');
     if (e.first) bits.push('可接首帧');
     /* 括号里是**型号键**（`平台/型号`）：AI 写 `model` 时照它抄 —— 只写平台与显示名
@@ -390,9 +460,30 @@ export function normalize(input, opts) {
     /* `base` = 这一行没指定时可供展示 / 估价的底稿（现有镜头取当前候选，新镜头取默认候选）。 */
     base: baseCfg ? Object.assign({}, baseCfg) : null, combo: comboIn,
   };
-  const usable = flds.map(f => f.key);
+  /* 三处高级声明先摊开：strict 的「可用键」要一次列全（标准 / 通用 / 型号布尔 /
+     平台顶层开关 / 平台顶层形状字段）。可见性仍按同一份判据过滤 —— 这一档没有的项
+     不写进「可用」，免得助手照着一份用不上的键重试。 */
+  const x = X(), cap = C();
+  const prov = entry.group || {};
+  const boolDecls = (x && x.boolDecls) ? x.boolDecls(entry.model) : {};
+  const topDecls = (x && x.topBoolDecls) ? x.topBoolDecls(prov) : [];
+  const shapeDecls = (x && x.shapeFieldDecls) ? x.shapeFieldDecls(prov) : [];
+  let ctx = null;
+  const usableOf = () => {
+    const out = flds.map(f => f.key);
+    Object.keys(boolDecls).forEach(k => out.push(k));
+    topDecls.forEach(pair => {
+      const st = (x && x.topBoolStateOf) ? x.topBoolStateOf(pair[1], ctx) : { hidden: false };
+      if (!ctx || !st.hidden) out.push(pair[0]);
+    });
+    shapeDecls.forEach(pair => {
+      const st = (x && x.shapeFieldStateOf) ? x.shapeFieldStateOf(pair[1], ctx && ctx.caps, ctx) : { shown: true };
+      if (!ctx || st.shown) out.push(pair[0]);
+    });
+    return out;
+  };
   const reject = (key, why) => {
-    if (strict) deny('「' + entry.name + '」不接受 ' + key + '：' + why + '。这个型号可用的键：' + (usable.join(' / ') || '（没有额外配置）'));
+    if (strict) deny('「' + entry.name + '」不接受 ' + key + '：' + why + '。这个型号可用的键：' + (usableOf().join(' / ') || '（没有额外配置）'));
     notes.push(key + '：' + why + '，没采用');
   };
   const spec = specOf();
@@ -458,19 +549,14 @@ export function normalize(input, opts) {
   /* ---------- 5. 高级开关（三处声明） ----------
      只收声明里真有的键；型号级布尔、平台级顶层开关、平台级形状字段各归各的账。
      不认识的键在最后统一判（先标准、再通用、再开关）。 */
-  const x = X();
-  const cap = C();
-  const prov = entry.group || {};
   const cb = (cap && cap.comboOf) ? cap.comboOf(entry.model, comboIn) : null;
-  const ctx = { mode: (cb && cb.mode) || '', intent: (cb && cb.intent) || '',
+  ctx = { mode: (cb && cb.mode) || '', intent: (cb && cb.intent) || '',
     caps: shapeCapsOf(entry, comboIn, cfg.tier), model: entry.id };
-  const boolDecls = (x && x.boolDecls) ? x.boolDecls(entry.model) : {};
   Object.keys(boolDecls).forEach(k => {
     if (!Object.prototype.hasOwnProperty.call(p, k)) return;
     const d = boolDecls[k] || {};
     cfg.adv.bools['bool_' + k] = truthy(p[k], d.def !== false) ? '1' : '0';
   });
-  const topDecls = (x && x.topBoolDecls) ? x.topBoolDecls(prov) : [];
   topDecls.forEach(pair => {
     const f = pair[0], d = pair[1];
     if (!Object.prototype.hasOwnProperty.call(p, f)) return;
@@ -481,7 +567,6 @@ export function normalize(input, opts) {
     }
     cfg.adv.topBools[f] = truthy(p[f], !!st.def);
   });
-  const shapeDecls = (x && x.shapeFieldDecls) ? x.shapeFieldDecls(prov) : [];
   shapeDecls.forEach(pair => {
     const f = pair[0], d = pair[1] || {};
     if (!Object.prototype.hasOwnProperty.call(p, f)) return;
@@ -590,26 +675,22 @@ export function summaryOf(cfg, catalog, opts) {
       if (v === undefined || v === null || v === '') return;
       bits.push(f.label + ' ' + v + (f.unit ? ' ' + f.unit : ''));
     });
-    const x = X();
-    const bools = (x && x.boolDecls) ? x.boolDecls(entry.model) : {};
-    Object.keys(c.adv && c.adv.bools || {}).forEach(k => {
-      const name = k.replace(/^bool_/, '');
-      if (!Object.prototype.hasOwnProperty.call(bools, name)) return;
-      bits.push(((x && x.BOOL_ZH && x.BOOL_ZH[name]) || name) + (c.adv.bools[k] === '1' ? ' 开' : ' 关'));
+    const ex = extraDeclsOf(entry, { combo: c.combo, tier: c.tier });
+    const adv = c.adv || {};
+    ex.bools.forEach(b => {
+      const v = (adv.bools || {})['bool_' + b.key];
+      if (v === undefined) return;
+      bits.push(b.label + (v === '1' ? ' 开' : ' 关'));
     });
-    const topDecls = (x && x.topBoolDecls) ? x.topBoolDecls(entry.group) : [];
-    topDecls.forEach(pair => {
-      const f = pair[0];
-      if (!Object.prototype.hasOwnProperty.call(c.adv && c.adv.topBools || {}, f)) return;
-      bits.push(((pair[1] && pair[1].label) || f) + (c.adv.topBools[f] ? ' 已开启' : ' 未开启'));
+    ex.topBools.forEach(b => {
+      const v = (adv.topBools || {})[b.key];
+      if (v === undefined) return;
+      bits.push(b.label + (v ? ' 已开启' : ' 未开启'));
     });
-    const shapeDecls = (x && x.shapeFieldDecls) ? x.shapeFieldDecls(entry.group) : [];
-    shapeDecls.forEach(pair => {
-      const f = pair[0];
-      if (!Object.prototype.hasOwnProperty.call(c.adv && c.adv.shape || {}, f)) return;
-      const v = c.adv.shape[f];
+    ex.shape.forEach(f => {
+      const v = (adv.shape || {})[f.key];
       if (v === '' || v === null || v === undefined) return;
-      bits.push(((pair[1] && pair[1].label) || f) + ' ' + v);
+      bits.push(f.label + ' ' + v);
     });
   }
   return bits.join(' · ');
@@ -731,38 +812,24 @@ export function advDeclsOf(take, catalog, opts) {
   const entry = (c && entryOfThing(c, catalog)) || o.entry || null;
   const out = { bools: [], topBools: [], shape: [], count: 0, entry: entry };
   if (!entry) return out;
-  const x = X(), cap = C();
-  const cb = (cap && cap.comboOf) ? cap.comboOf(entry.model, o.combo || (c && c.combo)) : null;
-  const ctx = { mode: (cb && cb.mode) || '', intent: (cb && cb.intent) || '',
-    caps: shapeCapsOf(entry, o.combo || (c && c.combo), c && c.tier), model: entry.id };
+  /* 三排的可见声明只算一份（`extraDeclsOf`）：审查弹窗画什么、`{models}` 写什么、
+     摘要印什么，三处问的是同一次过滤（`only` / `need` / `from:'caps.*'`）。 */
+  const ex = extraDeclsOf(entry, {
+    combo: o.combo !== undefined ? o.combo : (c && c.combo),
+    tier: c && c.tier,
+  });
   const store = (c && c.adv) || {};
-  const bools = (x && x.boolDecls) ? x.boolDecls(entry.model) : {};
-  Object.keys(bools).forEach(k => {
-    const prev = (store.bools || {})['bool_' + k];
-    out.bools.push({
-      key: k, label: ((x && x.BOOL_ZH && x.BOOL_ZH[k]) || k),
-      on: prev === undefined ? (bools[k].def !== false) : prev === '1',
-      bills: bools[k].bills !== false,
-    });
+  out.bools = ex.bools.map(b => {
+    const prev = (store.bools || {})['bool_' + b.key];
+    return Object.assign({}, b, { on: prev === undefined ? b.def : prev === '1' });
   });
-  ((x && x.topBoolDecls) ? x.topBoolDecls(entry.group) : []).forEach(pair => {
-    const f = pair[0], d = pair[1] || {};
-    const st = (x && x.topBoolStateOf) ? x.topBoolStateOf(d, ctx) : { hidden: false, def: false };
-    if (st.hidden) return;
-    const saved = (store.topBools || {})[f];
-    out.topBools.push({ key: f, label: d.label || f, hint: d.hint || '', on: saved === undefined ? !!st.def : !!saved });
+  out.topBools = ex.topBools.map(b => {
+    const saved = (store.topBools || {})[b.key];
+    return Object.assign({}, b, { on: saved === undefined ? b.def : !!saved });
   });
-  ((x && x.shapeFieldDecls) ? x.shapeFieldDecls(entry.group) : []).forEach(pair => {
-    const f = pair[0], d = pair[1] || {};
-    const st = (x && x.shapeFieldStateOf) ? x.shapeFieldStateOf(d, ctx.caps, ctx) : { shown: true, values: [] };
-    if (!st.shown) return;
-    const saved = (store.shape || {})[f];
-    out.shape.push({
-      key: f, label: d.label || f, hint: d.hint || '', kind: d.kind || 'select',
-      values: (st.values || []).map(asText), none: d.none || null,
-      min: d.min, max: d.max, placeholder: d.placeholder || '',
-      value: saved === undefined ? '' : asText(saved),
-    });
+  out.shape = ex.shape.map(f => {
+    const saved = (store.shape || {})[f.key];
+    return Object.assign({}, f, { value: saved === undefined ? '' : asText(saved) });
   });
   out.count = out.bools.length + out.topBools.length + out.shape.length;
   return out;

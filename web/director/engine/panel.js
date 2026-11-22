@@ -118,9 +118,15 @@ function shotModels(sh) {
   const groups = (window.Capabilities && Capabilities.modelsFor)
     ? Capabilities.modelsFor(provs, need)
     : provs.map(p => ({ p, models: (p.models || []).filter(m => (m.modes || []).length) }));
+  /* 整份平台声明原样带着（`create` / `pricing` / `inputTemplates` …）：
+     拆分镜的 `shot-cfg.js` 把这一组当平台声明读（`entry.group`），
+     只带 6 个键会把 `create.shapeFields` / `create.topBools` 丢掉 ——
+     于是 seed / steps / turbo / upscale 在拆分镜这条路上全被判成「这个型号没有这一项」。
+     `models` 换成这一镜筛过的那一份（其余键仍是平台级声明，不随筛型号变）。 */
   return groups.map(g => ({
+    ...g.p,
     id: g.p.id, name: g.p.name, displayName: g.p.displayName || g.p.name, keyId: g.p.keyId || g.p.id,
-    models: g.models, options: g.models[0]?.options || {},
+    models: g.models, options: g.models[0]?.options || g.p.options || {},
   }));
 }
 

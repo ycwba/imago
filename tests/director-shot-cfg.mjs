@@ -48,7 +48,12 @@ const groups = [{
   id: 'probe', name: '探针视频', displayName: '探针', keyId: 'probe',
   create: {
     topBools: { auto_polish: { label: '自动润色', def: false } },
-    shapeFields: { upscale: { label: '超分', kind: 'select', from: 'caps.upscale' } },
+    shapeFields: {
+      upscale: { label: '超分', kind: 'select', from: 'caps.upscale' },
+      /* 平台级非布尔字段（拾帧的 seed / steps 那一类）：没有 only / need / from，
+         任何一档都该出现在目录文本、配置项、摘要与写入口里。 */
+      seed: { kind: 'int', label: '随机种子', min: 0, max: 4294967295 },
+    },
   },
   models: [
     { id: 'shot-a', name: 'A 型', options: {
@@ -87,6 +92,12 @@ assert.ok(text.includes('duration 4–12 秒'), text);
 assert.ok(text.includes('looks cinematic/anime'), '虚构的声明型配置要出现在目录文本里：' + text);
 assert.ok(text.includes('可接首帧'), text);
 assert.ok(!/B 型[^\n]*可接首帧/.test(text), '不能接首帧的型号不写这一句');
+/* 高级三排也要进目录文本：型号布尔 / 平台顶层开关 / 平台级非布尔字段。
+   以前 `modelsText` 只拼 `fieldsOf`（标准字段 + 型号级数组配置），seed / steps / turbo
+   这类名字 AI 根本看不到 —— 用户说「统一随机种子」它也无从下笔。 */
+assert.ok(text.includes('generate_audio 开/关'), '型号布尔要进目录文本：' + text);
+assert.ok(text.includes('auto_polish 开/关'), '平台顶层开关要进目录文本：' + text);
+assert.ok(text.includes('seed 0–4294967295'), '平台级形状字段要进目录文本：' + text);
 
 /* ---------- 配置项：标准字段 + 通用的那一格 ---------- */
 const flds = ShotCfg.fieldsOf({ model: 'probe/shot-a' }, cat);
@@ -123,6 +134,18 @@ assert.equal(byKey.get('tier').value, 'quality', '标准字段按声明的默认
   assert.ok(sum.includes('探针 · A 型') && sum.includes('风格 anime') && sum.includes('12 秒'), sum);
 }
 
+/* ---------- 平台级形状字段：归一 / 摘要 / 审查弹窗三处都认 ---------- */
+{
+  const r = ShotCfg.normalize({ model: 'probe/shot-a', params: { seed: 12345 } }, { catalog: cat });
+  assert.equal(r.cfg.adv.shape.seed, 12345, 'seed 按声明写进 adv.shape，不再当「这个型号没有这一项」');
+  const sum = ShotCfg.summaryOf(r.cfg, cat);
+  assert.ok(sum.includes('随机种子 12345'), '摘要要印出种子：' + sum);
+  const adv = ShotCfg.advDeclsOf(r.cfg, cat);
+  const seed = adv.shape.find(x => x.key === 'seed');
+  assert.ok(seed, '审查弹窗的高级区要画得出种子');
+  assert.equal(seed.value, '12345');
+}
+
 /* ---------- 归一：认不出 / 越界 / 不认识的键（非 strict 记一条，strict 当场拒） ---------- */
 {
   const r = ShotCfg.normalize({ model: 'nope', params: { looks: 'doc' } }, { catalog: cat, base: { model: 'probe/shot-b' } });
@@ -140,7 +163,7 @@ assert.equal(byKey.get('tier').value, 'quality', '标准字段按声明的默认
   assert.ok(junk.notes.some(x => /mystery/.test(x)), JSON.stringify(junk.notes));
 
   assert.throws(() => ShotCfg.normalize({ model: 'probe/shot-a', params: { mystery: 1 } }, { catalog: cat, strict: true }),
-    /这个型号没有这一项[\s\S]*looks/, 'strict 要拒并列出实际可用的键');
+    /这个型号没有这一项[\s\S]*looks[\s\S]*seed/, 'strict 要拒并列出实际可用的键（含高级三排）');
   assert.throws(() => ShotCfg.normalize({ model: 'nope' }, { catalog: cat, strict: true }),
     /没有「nope」这个型号/);
   assert.throws(() => ShotCfg.normalize({ model: 'probe/shot-a', params: { count: 3 } }, { catalog: cat, strict: true }),
@@ -234,8 +257,8 @@ assert.equal(ShotCfg.normalize({ params: {} }, { catalog: cat }).cfg, null);
   const adv = ShotCfg.advDeclsOf(c, cat);
   assert.deepEqual(adv.bools.map(x => x.key), ['generate_audio']);
   assert.deepEqual(adv.topBools.map(x => x.key), ['auto_polish']);
-  assert.deepEqual(adv.shape.map(x => x.key), ['upscale']);
-  assert.equal(adv.count, 3);
+  assert.deepEqual(adv.shape.map(x => x.key), ['upscale', 'seed']);
+  assert.equal(adv.count, 4);
   assert.equal(adv.bools[0].on, true, '没动过按声明默认');
 }
 

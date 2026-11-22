@@ -65,7 +65,7 @@ assert.ok(text.includes('型号：探针 · shot-a · fast'), '清单正文要�
     scenes: [
       { name: '场景一', shots: [
         { ref: 's1-1', prompt: '新提示词', duration: 8, name: '改后名', note: '画面说明',
-          model: 'probe/shot-a', params: { tier: 'fast', looks: 'anime' } },
+          model: 'probe/shot-a', params: { tier: 'fast', looks: 'anime', seed: 12345 } },
         { prompt: '新增的一镜', duration: 4 },
         { ref: 's9-9', prompt: '对不上的也当新镜' },
       ] },
@@ -86,7 +86,7 @@ assert.ok(text.includes('型号：探针 · shot-a · fast'), '清单正文要�
   assert.equal(up.dur, 8);
   assert.equal(up.name, '改后名');
   assert.equal(up.model, 'probe/shot-a', 'AI 写的型号原样挂在行上');
-  assert.deepEqual(up.params, { tier: 'fast', looks: 'anime' }, 'AI 写的参数原样挂着（认领在 shot-cfg）');
+  assert.deepEqual(up.params, { tier: 'fast', looks: 'anime', seed: 12345 }, 'AI 写的参数原样挂着（认领在 shot-cfg）');
   const chainNew = parsed.items[3];
   assert.equal(chainNew.chain, 'tail');
   assert.deepEqual(chainNew.pics, [], '接上一镜的新镜不挂图（互斥）');
@@ -148,7 +148,7 @@ assert.ok(text.includes('型号：探针 · shot-a · fast'), '清单正文要�
     model: 'shot-a', modelAuto: '', modelChosen: true, provider: 'probe', modelKey: 'probe/shot-a',
     dur: 9, tier: 'quality', res: '1080p', ar: '16:9',
     opts: { looks: 'cinematic' },
-    adv: { bools: { bool_generate_audio: '1' }, topBools: {}, shape: { upscale: '2x' } },
+    adv: { bools: { bool_generate_audio: '1' }, topBools: {}, shape: { upscale: '2x', seed: 12345 } },
     entry: null, base: null,
   };
   const items = [{ upd: true, shotId: 's6', text: '原样', name: '', dur: 9, chain: '', pics: [], cfg: cfg }];
@@ -162,6 +162,7 @@ assert.ok(text.includes('型号：探针 · shot-a · fast'), '清单正文要�
   assert.equal(c6.ar, '16:9', '标准字段按型号声明补齐');
   assert.deepEqual(c6.opts, { looks: 'cinematic' }, 'opts 整份替换（旧键清掉）');
   assert.equal(c6.adv.shape.upscale, '2x', '高级开关整份落到候选上');
+  assert.equal(c6.adv.shape.seed, 12345, '平台级形状字段（随机种子）也要落到候选上');
   assert.equal(c6.dur, 9);
   const c7 = sc4[0].shots[1].candidates[0];
   assert.equal(c7.model, 'stay-model', '没被点名的镜头型号不动');

@@ -135,7 +135,7 @@ assert.equal(already.items[1].chain, 'tail');
 const cfgOf = (model, extra) => Object.assign({
   model: model, modelAuto: '', modelChosen: true, provider: 'p', modelKey: 'p/' + model,
   dur: 30, tier: 'fast', res: '1080p', opts: { looks: 'a' },
-  adv: { bools: { bool_x: '1' }, topBools: { tb: true }, shape: { upscale: '2x' } },
+  adv: { bools: { bool_x: '1' }, topBools: { tb: true }, shape: { upscale: '2x', seed: 12345 } },
 }, extra || {});
 {
   /* 全片有型号能吃下 30 秒（big 上限 30），但这一行点的是 small（上限 12）：
@@ -151,7 +151,7 @@ const cfgOf = (model, extra) => Object.assign({
   assert.ok(out2.items.every(x => x.dur >= 2 && x.dur <= 12), '每一段都在所选型号的区间里');
   assert.ok(out2.items.every(x => x.cfg && x.cfg.model === 'small'), '拆出的段继承型号');
   assert.ok(out2.items.every(x => x.cfg.opts.looks === 'a' && x.cfg.adv.bools.bool_x === '1'
-    && x.cfg.adv.shape.upscale === '2x'), '拆出的段继承 opts 与 adv');
+    && x.cfg.adv.shape.upscale === '2x' && x.cfg.adv.shape.seed === 12345), '拆出的段继承 opts 与 adv（含随机种子）');
   assert.ok(out2.items.every(x => x.chainModel === ''), '显式型号不算「程序代选」');
   assert.equal(out2.items[1].cfg.dur, out2.items[1].dur, 'cfg 上的时长跟着分段走');
 

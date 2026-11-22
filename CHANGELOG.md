@@ -3,6 +3,31 @@
 版本号以 `package.json` 的 `version` 为唯一真相；本文件按批次记「改了什么 / 影响什么 / 要不要重打基线」。
 提交历史里的 C / S / F / B / G 是批次代号，不是版本号。
 
+## 0.9.1 — 2026-11-22（拆分镜：平台声明全部动态可见）
+
+修复 0.9.0 的一处断链：`shotModels()` 只把平台组裁成 6 个键、把 `create` 丢了，`shot-cfg.js` 读不到
+`create.shapeFields` / `create.topBools` —— 用户让拆分镜「统一随机种子」，AI 回了 `params.seed` 也会被
+当成「这个型号没有这一项」丢掉；同时 `{models}` 从不列这三排，AI 连 `seed` 的名字都看不到。
+（`docs/已完成-拆分镜全部配置动态可见-2026-11-22.md`）
+
+- **平台组保留整份声明**：`web/director/engine/panel.js` 的 `shotModels()` 改为 `...g.p`，只把 `models`
+  换成这一镜筛过的那份。`create` / `pricing` / `inputTemplates` 等平台级声明从入口起就在，
+  `entry.group` 不再是一份被裁过的壳。
+- **三排声明收成一份**：`web/director/shot-cfg.js` 新增 `extraDeclsOf`（型号布尔 / `create.topBools` /
+  `create.shapeFields` 的可见声明 + 取值文本）。`modelsText` / `summaryOf` / `advDeclsOf` 三处共用；
+  被 `only` / `need` / `from:'caps.*'` 藏掉的项仍然不列、不发。
+- **`{models}` 补满**：拾帧的 `seed 0–4294967295`、`steps 1–12`、`voice_text`（仅 h3_ref2v）、
+  `platform_voice 开/关` 等现在会写进型号那一行；VGENV 的 `seed` / `prompt_optimization` 同理。
+  平台再声明一格，目录文本自动多出来，不改代码。
+- **strict 可用键补三排**：`normalize` 的「这个型号可用的键」现在包含型号布尔 / 顶层开关 / 形状字段，
+  助手 `configure_shot` 被拒时能看见 `seed` / `steps`，不再只看到标准字段。
+- **Skill**：`split-script` / `split-follow` 各 +1 版，新增「用户要求全片统一的参数每一镜都要写进 `params`」；
+  `npm run build` 重生成 12 份正文副本。
+- 判据：`tests/director-shot-cfg.mjs` 加 seed 进目录 / 归一 / 摘要 / 高级区与 strict 可用键；
+  `tests/director-board.mjs` 加 seed 落候选；`tests/director-chain.mjs` 加拆段继承 seed；
+  `tests/e2e/director-split-landing.cjs` 的桩方案每镜写 `params.seed`，断言系统提示含 `seed 0–4294967295`、
+  高级区有 `[data-sf="seed"]`、落盘后三镜 seed 一致。
+
 ## 0.9.0 — 2026-11-22（拆分镜按镜头选型号与配置）
 
 拆分镜的 AI 在出方案时能**按镜头选视频型号、读取并填写该型号声明的全部配置**，审查弹窗里每行可以

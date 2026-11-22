@@ -78,11 +78,14 @@ const wsOf = () => ({ projects: [{ id: 'pr_land', name: '未命名短片', curSc
       ] };
       const plan = JSON.stringify({ title: '雨夜短片', scenes: [
         { name: '雨夜街头', shots: [
-          { prompt: '第一个镜头画面：小雅在雨巷举着红伞经过路灯', duration: 5, name: '开场', note: '', chain: '' },
-          { prompt: '第二个镜头画面：小雅在雨巷路灯下收起红伞（延续上一镜落幅）', duration: 4, name: '推进', note: '', chain: 'tail' },
+          { prompt: '第一个镜头画面：小雅在雨巷举着红伞经过路灯', duration: 5, name: '开场', note: '', chain: '',
+            model: 'shizhen/h3_t2v', params: { seed: 123456 } },
+          { prompt: '第二个镜头画面：小雅在雨巷路灯下收起红伞（延续上一镜落幅）', duration: 4, name: '推进', note: '', chain: 'tail',
+            model: 'shizhen/h3_flf2v', params: { seed: 123456 } },
         ] },
         { name: '天台', shots: [
-          { prompt: '天台镜头：她推开天台的门', duration: 5, name: '', note: '', chain: '' },
+          { prompt: '天台镜头：她推开天台的门', duration: 5, name: '', note: '', chain: '',
+            model: 'shizhen/h3_t2v', params: { seed: 123456 } },
         ] },
       ] });
       T.chatStream = async (reg, sys, user, opts, onDelta) => {
@@ -204,7 +207,24 @@ const wsOf = () => ({ projects: [{ id: 'pr_land', name: '未命名短片', curSc
 
     const aiConstraint = await page.eval(() => window.__LAND.calls[0]);
     assert.doesNotMatch(aiConstraint, /视频型号：|输入模式：/, '拆分不附加手选型号约束');
-    assert.doesNotMatch(rows.sub, /型号|模式/, '审查不重复描述视频选型');
+    /* 型号目录必须带出平台声明的随机种子：AI 看不到 seed 就不可能「统一」它。
+       这一条同时守住 `shotModels()` 的组形状（少了 create → 这里一个字都没有）。 */
+    assert.match(aiConstraint, /seed 0–4294967295/, '型号目录要带出平台声明的随机种子');
+    assert.doesNotMatch(rows.sub, /输入模式/, '审查不重复描述输入模式');
+    assert.match(rows.sub, /3 镜指定了型号/, '审查要报出 AI 点名的型号数');
+    /* 高级区必须画得出平台声明的随机种子：这是 `shotModels` 组形状 + `advDeclsOf` 的合流处。
+       少了 `create`，这里连「高级」按钮都不会有。 */
+    const advSeed = await page.eval(() => {
+      const d = Array.from(document.querySelectorAll('dialog')).find(x => /分镜方案/.test(x.textContent || ''));
+      const btn = d && d.querySelector('.bcfg-adv');
+      if (btn) btn.click();
+      const box = d && d.querySelector('.bcfg-advbox');
+      const inp = box && box.querySelector('[data-sf="seed"]');
+      return { btn: !!btn, seed: !!inp, max: inp ? inp.getAttribute('max') : '' };
+    });
+    assert.ok(advSeed.btn, '审查弹窗每行要有「高级」入口');
+    assert.ok(advSeed.seed, '高级区要画得出平台声明的随机种子');
+    assert.equal(advSeed.max, '4294967295', '种子上限要照声明写，不能页面写死');
 
     /* 确认写入。 */
     await page.eval(() => {
@@ -240,6 +260,17 @@ const wsOf = () => ({ projects: [{ id: 'pr_land', name: '未命名短片', curSc
     const shotState = project => project.scenes.flatMap(sc => sc.shots).map(sh =>
       ({ id: sh.id, dur: sh.candidates[0].dur, chain: sh.candidates[0].linkPrev }));
     const landedShots = shotState(ws);
+    /* 用户那句「统一随机种子」在落盘后必须真的统一：每一镜的默认候选都带着同一个 seed。
+       以前 `shot-cfg.js` 把 seed 当「这个型号没有这一项」丢了，这里会是 undefined。 */
+    const seedOf = sh => {
+      const c = (sh.candidates || [])[0] || {};
+      return c.adv && c.adv.shape ? c.adv.shape.seed : undefined;
+    };
+    const seeded = ws.scenes.flatMap(sc => sc.shots);
+    if (!seeded.every(sh => seedOf(sh) === 123456)) {
+      throw new Error('拆分镜写的随机种子没有落到每一镜：'
+        + JSON.stringify(seeded.map(sh => ({ name: sh.name, seed: seedOf(sh) }))));
+    }
     const s1 = ws.scenes[0].shots[1];
     if (!s1.candidates || s1.candidates[0].linkPrev !== 'tail') throw new Error('接续标记没有落到候选上：' + JSON.stringify(s1.candidates));
     if (ws.scenes[1].name !== '天台' || ws.scenes[1].shots.length !== 1) throw new Error('新场景没有按方案落到后面：' + JSON.stringify(ws.scenes[1]));

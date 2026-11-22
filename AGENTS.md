@@ -431,8 +431,9 @@ frame-ancestors 'none'; worker-src 'self' blob:
 
 ### 拆分镜的型号与配置
 - **只认声明，不写死配置名**：型号有哪些配置、各能取什么值、默认是什么，全问 `Capabilities` / `AdvParams` / `AdvExtras`。
-- 唯一编排层 `web/director/shot-cfg.js`：`catalogOf` / `modelsText` / `fieldsOf` / `normalize` / `applyToTake` / `quoteArgsOf` / `quoteKeyOf` / `advDeclsOf`。
-- 声明里任何「数组型、非结构键、元素是标量」的键自动成为配置项（`AdvParams.dynamicOf`）；平台新增一格配置，`{models}` 文本、审查弹窗、助手目录、提交体与报价体一起出现，不改代码。
+- 唯一编排层 `web/director/shot-cfg.js`：`catalogOf` / `modelsText` / `fieldsOf` / `normalize` / `applyToTake` / `quoteArgsOf` / `quoteKeyOf` / `advDeclsOf` / `extraDeclsOf`（三排可见声明的唯一摊平处）。
+- `shotModels()` 的平台组必须保留**整份平台声明**（`create` / `pricing` / `inputTemplates` …），只把 `models` 换成这一镜筛过的那份；只带 `id / name / displayName / keyId / models / options` 会把 `create.shapeFields` / `create.topBools` 丢掉，seed / steps / turbo / upscale 就会被判成「这个型号没有这一项」。
+- 声明里任何「数组型、非结构键、元素是标量」的键自动成为配置项（`AdvParams.dynamicOf`）；型号布尔、平台 `create.topBools`、`create.shapeFields` 也按声明进 `{models}` 与审查弹窗「高级」；平台新增一格配置，`{models}` 文本、审查弹窗、助手目录、提交体与报价体一起出现，不改代码。
 - 型号与配置的持有者是**候选**；拆分镜只写 `defaultTakeOf(sh)`，`cfg = null` 表示「不动这一镜」。
 - 标准字段的落点只由 `AdvParams.SPEC` 决定；通用配置存 `take.opts`，提交并入 `params`（`Api.createBody` 泛型通道），报价走同一条 `params`（`AssetLib.estimateCost` 泛型通道）。
 - 时长只认顶层 `duration`；条数由用户控制，`params.count` 不接受。
