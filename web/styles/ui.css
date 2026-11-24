@@ -265,7 +265,7 @@ body.wb-splitting-y * { user-select: none !important; }
 @keyframes cardIn { from { opacity: 0; transform: translateY(var(--sp-8)); } to { opacity: 1; transform: translateY(0); } }
 .card-enter { animation: cardIn var(--dur-280) ease-out; }
 .task { position: relative; display: flex; gap: var(--sp-16); min-width: 0;
-  background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-14);
+  background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-10);
   padding: var(--sp-16); margin-bottom: var(--sp-12);
   transition: border-color var(--dur-180), box-shadow var(--dur-180); }
 .task:hover, .task:focus-within { border-color: var(--acc-line-32); box-shadow: var(--shadow-1); }
@@ -388,7 +388,7 @@ body.wb-splitting-y * { user-select: none !important; }
 /* 卡片内展开的详情：中性描边小卡片（不带强调色元素）。
    显隐由 .exp 的 0fr → 1fr 折叠控制（资产库 / 收藏 / 工作台同一副骨架），这里默认藏好。 */
 .cdet { display: none; margin-top: var(--sp-8); padding: var(--sp-8) var(--sp-12);
-  border: var(--hair) solid var(--line); background: var(--panel2); border-radius: var(--radius-6);
+  border: var(--hair) solid var(--line); background: var(--panel2); border-radius: var(--radius-10);
   font-size: var(--fs-13); color: var(--sub); white-space: pre-wrap;
   word-break: break-all; line-height: var(--lh-1-7); }
 /* 详情里的「完整提示词」块（复制按钮放在块内，不与卡片上的操作按钮同级）。
@@ -398,7 +398,7 @@ body.wb-splitting-y * { user-select: none !important; }
 .det-prompt-hd { display: flex; align-items: center; gap: var(--sp-8); font-size: var(--fs-12); color: var(--sub); margin: 0 0 var(--sp-8); }
 .det-prompt-hd .ghost.mini { padding: var(--sp-2) var(--sp-8); font-size: var(--fs-11); border-radius: var(--radius-6); }
 .det-prompt { font-size: var(--fs-13); line-height: var(--lh-1-7); color: var(--txt); background: var(--panel);
-  border: var(--hair) solid var(--line); border-radius: var(--radius-6); padding: var(--sp-8) var(--sp-12);
+  border: var(--hair) solid var(--line); border-radius: var(--radius-10); padding: var(--sp-8) var(--sp-12);
   height: 180px; overflow-y: auto; white-space: pre-wrap; word-break: break-word; }
 .det-body { white-space: pre-wrap; word-break: break-all; }
 .det-sep { height: 1px; background: var(--line); margin: var(--sp-8) 0 var(--sp-8); }
@@ -412,7 +412,7 @@ body.wb-splitting-y * { user-select: none !important; }
 .det-row .k { flex: 0 0 74px; color: var(--sub); }
 .det-row > span:last-child { flex: 1; word-break: break-all; }
 .det-ids { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
-.did { font-family: monospace; font-size: var(--fs-11); padding: var(--sp-2) var(--sp-8); border-radius: var(--radius-4);
+.did { font-family: monospace; font-size: var(--fs-11); padding: var(--sp-2) var(--sp-8); border-radius: var(--radius-999);
   background: var(--panel2); border: var(--hair) solid var(--line); cursor: pointer; }
 .did:hover { color: var(--acc); border-color: var(--acc); }
 .det-acts { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
@@ -574,7 +574,7 @@ input[type="number"] { font-family: inherit; }
   background: var(--control-bg);
 }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-8); }
-.sel-hint { font-size: var(--fs-11); color: var(--sub); margin-top: var(--sp-4); min-height: 14px; }
+.sel-hint { font-size: var(--fs-12); color: var(--sub); margin-top: var(--sp-4); min-height: var(--sp-16); }
 
 /* ---------- 左栏按钮行 / 素材缩略图（三个工作台 + 导演台统一外观） ---------- */
 /* 动作行（AI 润色 / 选素材 / 一键清空）一套定义、一种尺寸。
@@ -897,7 +897,7 @@ button.armed { min-width: 4.6em; }
   border-radius: var(--radius-10); background: var(--panel2); }
 .pinl-hd { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; margin-bottom: var(--sp-8); }
 .pinl-tt { display: inline-flex; align-items: center; gap: var(--sp-4); font-size: var(--fs-12); font-weight: 600; color: var(--acc); }
-.pinl-note { font-size: var(--fs-11); color: var(--sub); }
+.pinl-note { font-size: var(--fs-12); color: var(--sub); }
 .pinl-ta { width: 100%; min-height: 92px; padding: var(--sp-8) var(--sp-8); background: var(--panel); color: var(--txt);
   border: var(--hair) solid var(--line); border-radius: var(--radius-6); font-size: var(--fs-13); font-family: inherit;
   line-height: var(--lh-1-5); resize: vertical; }
@@ -957,13 +957,13 @@ button.armed { min-width: 4.6em; }
 /* 参照稿：平台改写工具给人看的对照文本（默认收起，点那一颗展开） */
 .pinl-ref { margin-top: var(--sp-8); font-size: var(--fs-12); }
 .pinl-refbody { margin-top: var(--sp-4); padding: var(--sp-8) var(--sp-12);
-  border: var(--hair) solid var(--line); border-radius: var(--radius-6); background: var(--panel2);
+  border: var(--hair) solid var(--line); border-radius: var(--radius-10); background: var(--panel2);
   color: var(--sub); font-size: var(--fs-12); line-height: var(--lh-1-5);
   white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow-y: auto; }
 /* 参照稿进审阅弹窗的那一份（润色全部文案：每条结果带自己的对照稿，默认收起） */
 .pr-ref { margin-top: var(--sp-4); font-size: var(--fs-12); }
 .pr-refbody { margin-top: var(--sp-4); padding: var(--sp-8) var(--sp-12);
-  border: var(--hair) solid var(--line); border-radius: var(--radius-6); background: var(--panel2);
+  border: var(--hair) solid var(--line); border-radius: var(--radius-10); background: var(--panel2);
   color: var(--sub); font-size: var(--fs-12); line-height: var(--lh-1-5);
   white-space: pre-wrap; word-break: break-word; max-height: 180px; overflow-y: auto; }
 
@@ -976,7 +976,7 @@ button.armed { min-width: 4.6em; }
 .split-opts label { display: inline-flex; align-items: center; gap: var(--sp-8); }
 /* 这一排的下拉密度跟旁边那个输入框一档（padding / 圆角 / 字号只取令牌）。 */
 .split-opts .dd-btn { padding: var(--sp-4) var(--sp-8); border-radius: var(--radius-4); font-size: var(--fs-12); }
-.split-opts input { padding: var(--sp-4) var(--sp-8); background: var(--input); border: var(--hair) solid var(--line); border-radius: var(--radius-4); color: var(--txt); font-size: var(--fs-12); width: 212px; }
+.split-opts input { padding: var(--sp-4) var(--sp-8); background: var(--input); border: var(--hair) solid var(--line); border-radius: var(--radius-6); color: var(--txt); font-size: var(--fs-12); width: 212px; }
 .split-opts input:focus { border-color: var(--acc); }
 
 /* ---------- 资产库选择器（AssetPicker） ----------
@@ -1088,13 +1088,13 @@ dialog.ui-dlg .dlg-line { font-size: var(--fs-13); line-height: var(--lh-1-5); c
 dialog.ui-dlg .dlg-line + .dlg-line { margin-top: var(--sp-4); }
 dialog.ui-dlg .dlg-line b { color: var(--acc); font-weight: 600; }
 dialog.ui-dlg .dlg-warn { margin-top: var(--sp-4); font-size: var(--fs-12); line-height: var(--lh-1-5); color: var(--warn); }
-dialog.ui-dlg .dlg-hint { margin-top: var(--sp-8); font-size: var(--fs-11); color: var(--sub); }
+dialog.ui-dlg .dlg-hint { margin-top: var(--sp-8); font-size: var(--fs-12); color: var(--sub); line-height: var(--lh-1-5); }
 
 #prDlg[open] { display: flex; }
 #prDlg .pr-cols { display: grid; grid-template-columns: 1fr 1.15fr; gap: var(--sp-12); }
 #prDlg .pr-col h4 { font-size: var(--fs-12); color: var(--sub); font-weight: 500; margin-bottom: var(--sp-8); }
 #prDlg .pr-col .ro { font-size: var(--fs-13); line-height: var(--lh-1-7); background: var(--panel2);
-  border: var(--hair) solid var(--line); border-radius: var(--radius-6); padding: var(--sp-8) var(--sp-12); max-height: 40vh; overflow-y: auto;
+  border: var(--hair) solid var(--line); border-radius: var(--radius-10); padding: var(--sp-8) var(--sp-12); max-height: 40vh; overflow-y: auto;
   white-space: pre-wrap; word-break: break-word; color: var(--sub); }
 #prDlg textarea { width: 100%; min-height: 40vh; font-size: var(--fs-13); line-height: var(--lh-1-7); padding: var(--sp-8) var(--sp-12);
   background: var(--input); border: var(--hair) solid var(--line); border-radius: var(--radius-6);
@@ -1179,6 +1179,12 @@ dialog.ui-dlg:has(.pl-scope) .pr-foot { justify-content: flex-end; }
 .batch-price { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-4); }
 .batch-price b { color: var(--acc); }
 .batch-price[aria-busy="true"] { color: var(--sub); }
+.pl-shot-price { display: inline-flex; align-items: center; gap: var(--sp-8); margin-left: auto; font-size: var(--fs-12); color: var(--sub); }
+.pl-shot-price b { color: var(--acc); }
+.pl-shot-price:empty { display: none; }
+.pr-foot .batch-summary { margin-top: 0; margin-right: auto; flex-wrap: nowrap; gap: var(--sp-12); }
+.pr-foot .batch-summary .pl-scope-sum { color: var(--sub); white-space: nowrap; }
+.pr-foot .batch-price { flex-direction: row; align-items: center; gap: var(--sp-8); }
 /* 批量弹窗的「统一配置」与逐镜「单独设置」：复用 .bcfg 那一套控件，这里只管容器与折叠。
    顶部那块一直可见；逐镜默认收起，免得镜头一多就整屏都是档位。 */
 /* 统一配置：自成一段的卡（型号池 → 模式 / 时长 → 声明型配置条 → 一句报数）。 */
@@ -1187,19 +1193,20 @@ dialog.ui-dlg:has(.pl-scope) .pr-foot { justify-content: flex-end; }
   border-radius: var(--radius-10); }
 .batch-uni-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-8); }
 .batch-uni-title { font-size: var(--fs-13); font-weight: 600; }
-.batch-uni-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-12); }
-.batch-uni-row .pf-field { display: flex; flex-direction: column; gap: var(--sp-8);
-  flex: 1 1 var(--sz-card-sm); min-width: 0; }
-.batch-uni-row .pf-field[hidden] { display: none; }
-.batch-uni-row label { color: var(--sub); font-size: var(--fs-12); }
-.batch-uni-row .dd { width: 100%; }
-.batch-uni-models { display: flex; flex-direction: column; gap: var(--sp-8); min-width: 0; }
-.batch-uni-models > label { color: var(--sub); font-size: var(--fs-12); }
+/* 一行装完：型号池 · 模式 · 声明型配置条（窄窗才换行）。 */
+.batch-uni-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-12); }
+.batch-uni-lb { font-size: var(--fs-12); color: var(--sub); white-space: nowrap; }
+.batch-uni-models { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); min-width: 0; }
+.batch-uni-mode { display: flex; align-items: center; gap: var(--sp-4); min-width: 0; }
+.batch-uni-mode[hidden] { display: none; }
+.batch-uni-mode label { color: var(--sub); font-size: var(--fs-12); white-space: nowrap; }
+.batch-uni-mode .dd { width: auto; }
+.batch-uni-line > .batch-cfg { flex: 1 1 auto; min-width: 0; }
 /* 统一条整行宽：外头这一块就是它的底，不再套一层盒。 */
 .batch-uni .batch-cfg { padding: 0; background: transparent; border: 0; }
 .batch-cfg { padding: var(--sp-8); background: var(--panel); border: var(--hair) solid var(--line);
-  border-radius: var(--radius-6); }
-.batch-cfg-note { font-size: var(--fs-11); color: var(--sub); }
+  border-radius: var(--radius-10); }
+.batch-cfg-note { font-size: var(--fs-12); color: var(--sub); }
 /* 型号池：已选的是芯片（能一颗颗摘掉），没选的在展开的清单里（按平台分组）。 */
 .batch-msel { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
 .batch-msel-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
@@ -1207,9 +1214,9 @@ dialog.ui-dlg:has(.pl-scope) .pr-foot { justify-content: flex-end; }
 .batch-msel-chips .x { display: inline-flex; align-items: center; border: 0; background: none;
   color: inherit; cursor: pointer; padding: 0; font-size: var(--fs-12); line-height: 1; }
 .batch-msel-chips .x:hover { color: var(--err); }
-.batch-msel-empty { font-size: var(--fs-12); color: var(--sub); }
 .batch-msel-add { height: var(--sz-ctl-sm); }
-.batch-msel-list { display: flex; flex-direction: column; gap: var(--sp-8); margin-top: var(--sp-8);
+/* 型号表就地展开：自己占满一行（它上面的型号池还在同一行里）。 */
+.batch-msel-list { flex: 1 0 100%; display: flex; flex-direction: column; gap: var(--sp-8);
   max-height: 320px; overflow-y: auto; padding: var(--sp-8); background: var(--input);
   border: var(--hair) solid var(--line); border-radius: var(--radius-6); }
 .batch-msel-list[hidden] { display: none; }
@@ -1219,18 +1226,16 @@ dialog.ui-dlg:has(.pl-scope) .pr-foot { justify-content: flex-end; }
 .batch-msel-item input { flex-shrink: 0; accent-color: var(--acc); }
 .batch-msel-name { min-width: 0; }
 .batch-msel-roles { font-size: var(--fs-11); color: var(--sub); }
-/* 弹窗里那句「按这句改配置」：底部悬浮的一条 —— 不占内容的位置，列表滚到哪儿都在手边。 */
-.batch-ai { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: var(--sp-8);
-  margin: var(--sp-12) calc(-1 * var(--sp-16)) calc(-1 * var(--sp-16)); padding: var(--sp-8) var(--sp-16);
-  background: var(--panel); border-top: var(--hair) solid var(--line); box-shadow: var(--shadow-2); }
+/* 弹窗里那句「按这句改配置」：页脚里的一整行 —— 挨着按钮排，列表滚到哪儿都在手边。 */
+.batch-ai { flex: 1 0 100%; display: flex; align-items: center; gap: var(--sp-8); }
 .batch-ai .ui-inp { flex: 1 1 auto; min-width: 0; }
-.batch-ai-note { font-size: var(--fs-11); color: var(--sub); }
+.batch-ai-note { font-size: var(--fs-12); color: var(--sub); }
 .pl-shot-cfg { border-top: var(--hair) solid var(--line); }
 .pl-shot-cfg > summary { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-4) var(--sp-8);
   cursor: pointer; font-size: var(--fs-11); color: var(--sub); list-style: none; }
 .pl-shot-cfg > summary:hover { background: var(--acc-tint-10); }
 .pl-shot-cfg > summary .cfg-expand { display: inline-flex; align-items: center; height: var(--sz-chip);
-  padding: 0 var(--sp-8); border-radius: var(--radius-999); font-size: var(--fs-11);
+  padding: 0 var(--sp-8); border-radius: var(--radius-999); font-size: var(--fs-12);
   color: var(--sub); background: transparent; border: var(--hair) solid var(--line); }
 .pl-shot-cfg > summary:hover .cfg-expand { color: var(--acc); border-color: var(--acc-line-32); }
 .pl-shot-cfg[open] > summary .cfg-expand { color: var(--acc); background: var(--acc-tint-10);
@@ -1242,10 +1247,6 @@ dialog.ui-dlg:has(.pl-scope) .pr-foot { justify-content: flex-end; }
 /* 这一镜单独设置过：折叠头上标出来（一眼认出哪几镜没跟统一配置）。 */
 .pl-shot-cfg[data-own="1"] > summary .cfg-label { color: var(--acc); font-weight: 600; }
 .pl-shot-cfg-body { display: flex; flex-direction: column; gap: var(--sp-8); padding: 0 0 var(--sp-12); }
-.bcfg-clear { height: var(--sz-chip); padding: 0 var(--sp-8); border-radius: var(--radius-999);
-  font-size: var(--fs-11); color: var(--sub); background: transparent;
-  border: var(--hair) solid var(--line); cursor: pointer; }
-.bcfg-clear:hover { color: var(--acc); border-color: var(--acc-line-32); }
 /* ---------- 「按这句再改」那一行（openList 的 onFollow；分组 / 平铺两种审阅共用） ----------
    润色结果面板 .pinl-chat 的同款搬进弹窗：对话记录、就地流式面板、输入行。 */
 #prDlg .pr-follow { padding: var(--sp-8) var(--sp-16) 0; border-top: var(--hair) solid var(--line); }
@@ -1338,12 +1339,8 @@ dialog.ui-dlg:has(.pl-scope) .pr-foot { justify-content: flex-end; }
 .bcfg-in { width: 88px; }
 .bcfg-sel:focus,
 .bcfg-in:focus { border-color: var(--acc); }
-.bcfg-adv { height: var(--sz-chip); padding: 0 var(--sp-8); border-radius: var(--radius-999);
-  font-size: var(--fs-11); color: var(--sub); background: transparent;
-  border: var(--hair) solid var(--line); cursor: pointer; }
-.bcfg-adv.on { color: var(--acc); background: var(--acc-tint-10); border-color: var(--acc-line-32); }
 .bcfg-advbox { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-8);
-  padding: var(--sp-8); background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-6); }
+  padding: var(--sp-8); background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-10); }
 .bcfg-advbox:empty { display: none; }
 
 /* 行上挂图缩略（AI 分配的随附图）：整行摊在正文格内部顶上，小格横排、多了才换行 ——
@@ -1375,7 +1372,7 @@ dialog.ui-dlg:has(.pl-scope) .pr-foot { justify-content: flex-end; }
 #cfDlg .cf-msg { font-size: var(--fs-13); line-height: var(--lh-1-7); white-space: pre-wrap; word-break: break-word; }
 #cfDlg .cf-opts { display: flex; flex-direction: column; gap: var(--sp-8); }
 #cfDlg .cf-opt { text-align: left; border: var(--hair) solid var(--line); background: var(--panel2);
-  border-radius: var(--radius-6); padding: var(--sp-12) var(--sp-12); cursor: pointer; font-family: inherit; color: inherit; }
+  border-radius: var(--radius-10); padding: var(--sp-12) var(--sp-12); cursor: pointer; font-family: inherit; color: inherit; }
 #cfDlg .cf-opt:not(:disabled):hover { border-color: var(--acc-line-32); background: var(--acc-tint-10); }
 #cfDlg .cf-opt b { display: block; font-size: var(--fs-13); font-weight: 600; }
 #cfDlg .cf-opt span { display: block; font-size: var(--fs-12); color: var(--sub); margin-top: var(--sp-4); }
@@ -1741,7 +1738,7 @@ button.phead-chip:hover b { color: var(--acc); }
 .raw-req[open] > summary { margin-bottom: var(--sp-8); }
 /* 标题这一行：标题永远是「原始请求」，右边一枚状态标说清「预览 · 哪一家 / 尚未算出」 */
 .raw-req > summary .raw-title { font-weight: 600; color: var(--txt); }
-.raw-req > summary .raw-chip { font-size: var(--fs-11); color: var(--sub); background: var(--panel);
+.raw-req > summary .raw-chip { font-size: var(--fs-12); color: var(--sub); background: var(--panel);
   border: var(--hair) solid var(--line); border-radius: var(--radius-999); padding: var(--sp-2) var(--sp-8); }
 .raw-req > summary .raw-chip.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) var(--a-30), transparent); }
 .raw-req > summary::-webkit-details-marker { display: none; }
@@ -1852,7 +1849,7 @@ button.phead-chip:hover b { color: var(--acc); }
 .ta-back .ta-at { background: var(--atbg); border-radius: var(--radius-4); }
 /* 鼠标滑过 @片段 时那张小卡 */
 .am-peek { position: fixed; z-index: 61; display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-8);
-  background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-6);
+  background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-10);
   box-shadow: var(--shadow-2); pointer-events: none; }
 .am-peek[hidden] { display: none; }
 .am-peek .pk-t { width: 40px; height: 40px; flex: 0 0 40px; border-radius: var(--radius-4); overflow: hidden;
@@ -1862,7 +1859,7 @@ button.phead-chip:hover b { color: var(--acc); }
 .am-peek .pk-k { font-size: var(--fs-11); color: var(--sub); }
 /* 候选浮层：挂在 body 上、position:fixed（编辑器会重画，挂里面会跟着丢）。 */
 .am-box { position: fixed; z-index: 60; width: 328px; max-height: 268px; overflow-y: auto;
-  background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-6);
+  background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-10);
   box-shadow: var(--shadow-2); padding: var(--sp-4); }
 .am-box[hidden] { display: none; }
 .am-box .mt-i { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-8); border-radius: var(--radius-4); cursor: pointer; }
@@ -1874,10 +1871,10 @@ button.phead-chip:hover b { color: var(--acc); }
 .am-box .mt-n { flex: 1; min-width: 0; font-size: var(--fs-13); color: var(--txt); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .am-box .mt-k { flex: 0 0 auto; max-width: 52%; font-size: var(--fs-11); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .am-box .mt-i.has-sub::after { content: '›'; margin-left: var(--sp-2); font-size: var(--fs-14); line-height: 1; color: var(--sub); }
-.am-box .mt-empty { padding: var(--sp-8); font-size: var(--fs-12); color: var(--sub); line-height: var(--lh-1-7); }
+.am-box .mt-empty { padding: var(--sp-8); font-size: var(--fs-12); color: var(--sub); line-height: var(--lh-1-5); }
 /* 二级菜单：鼠标停在某个角色上时，从右边滑出一列「这一位有哪些图」。 */
 .am-sub { position: fixed; z-index: 62; width: 272px; max-height: 300px; overflow-y: auto;
-  background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-6);
+  background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-10);
   box-shadow: var(--shadow-2); padding: var(--sp-4); }
 .am-sub[hidden] { display: none; }
 .am-sub .ms-h { padding: var(--sp-4) var(--sp-8); font-size: var(--fs-11); color: var(--sub); }
@@ -1909,7 +1906,7 @@ button.phead-chip:hover b { color: var(--acc); }
   min-height: var(--sz-ctl); padding: 0 var(--sp-12); border-radius: var(--radius-6);
   font-size: var(--fs-13); cursor: pointer; }
 .cmd-item.is-sel { background: var(--sel-bg); color: var(--pri); }
-.cmd-hint { color: var(--sub); font-size: var(--fs-11); }
+.cmd-hint { color: var(--sub); font-size: var(--fs-12); }
 .cmd-none { padding: var(--sp-16); color: var(--sub); font-size: var(--fs-13); }
 .cmd-foot { padding: var(--sp-8) var(--sp-16); border-top: var(--hair) solid var(--line);
   color: var(--sub); font-size: var(--fs-11); }
@@ -1919,7 +1916,7 @@ button.phead-chip:hover b { color: var(--acc); }
 .lb-ann-tools, .lb-ann-list { position: absolute; top: var(--sp-16); bottom: var(--sp-16);
   z-index: 12; display: flex; flex-direction: column; gap: var(--sp-8); overflow: auto;
   padding: var(--sp-12); background: var(--panel); border: var(--hair) solid var(--line);
-  border-radius: var(--radius-14); box-shadow: var(--shadow-3); }
+  border-radius: var(--radius-10); box-shadow: var(--shadow-3); }
 .lb-ann-tools { left: var(--sp-16); width: calc(var(--sp-64) + var(--sp-32)); }
 .lb-ann-list { right: var(--sp-16); width: calc(var(--sp-64) * 4); }
 .lb-ann-hd { display: flex; align-items: center; gap: var(--sp-8); color: var(--sub);
@@ -1964,3 +1961,159 @@ button.phead-chip:hover b { color: var(--acc); }
   font-size: var(--fs-11); line-height: var(--sz-chip); pointer-events: none; }
 /* 命令面板条目的悬停反馈（此前只有键盘选中态有样子，鼠标党悬停无任何变化） */
 .cmd-item:hover { background: var(--panel2); }
+
+/* ---------- 「生成全部分镜」统一配置 / 逐镜配置：布局整理 ----------
+   第一行：型号池 · 模式；第二行：配置条（独占一行）；高级区再独占一行、网格排列。
+   以前配置条与型号池挤在同一个 flex 行里且 align-items:center，
+   一展开「高级」配置块变高，左侧型号 / 模式被拉到垂直居中，高级区宽度也跟着内容乱伸。 */
+.batch-uni-line { align-items: flex-start; row-gap: var(--sp-12); }
+.batch-uni-models { flex: 1 1 auto; align-items: center; min-height: var(--sz-ctl-sm); }
+.batch-uni-models > .batch-uni-lb, .batch-uni-mode > label { line-height: var(--sz-ctl-sm); }
+.batch-uni-mode { flex: 0 0 auto; min-height: var(--sz-ctl-sm); }
+.batch-uni-line > .batch-cfg { flex: 1 0 100%; width: 100%; padding-top: var(--sp-12);
+  border-top: var(--hair) solid var(--line); border-radius: 0; }
+:is(.batch-uni, .pl-shot-cfg) .bcfg { gap: var(--sp-8); min-width: 0; }
+:is(.batch-uni, .pl-shot-cfg) .bcfg-row { align-items: center; gap: var(--sp-8) var(--sp-12); }
+:is(.batch-uni, .pl-shot-cfg) .bcfg-adv { margin-left: auto; flex-shrink: 0; }
+:is(.batch-uni, .pl-shot-cfg) .bcfg-advbox { display: grid; width: 100%; box-sizing: border-box;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); align-items: end; gap: var(--sp-8) var(--sp-12); }
+:is(.batch-uni, .pl-shot-cfg) .bcfg-advbox[hidden] { display: none; }
+:is(.batch-uni, .pl-shot-cfg) .bcfg-advbox > div { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
+:is(.batch-uni, .pl-shot-cfg) .bcfg-advbox > div > :is(label, .ed-label) { margin: 0; font-size: var(--fs-11); color: var(--sub);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: var(--sp-4); }
+:is(.batch-uni, .pl-shot-cfg) .bcfg-advbox .sel-hint { font-size: var(--fs-11); opacity: .8; }
+:is(.batch-uni, .pl-shot-cfg) .bcfg-advbox :is(select, input, .dd) { width: 100%; max-width: none; margin: 0; box-sizing: border-box; }
+:is(.batch-uni, .pl-shot-cfg) .bcfg-advbox :is(select, input) { height: var(--sz-ctl-sm); font-size: var(--fs-12); }
+:is(.batch-uni, .pl-shot-cfg) .bcfg-advbox .tool { height: var(--sz-ctl-sm); padding: 0 var(--sp-8); font-size: var(--fs-12);
+  justify-content: center; width: 100%; }
+.pl-shot-cfg-body .bcfg { padding: 0 var(--sp-8); }
+/* ---------- 「统一配置」收进页脚：按钮 + 摘要，点开浮层（贴着按钮向上展开） ---------- */
+.batch-uni-btn { display: inline-flex; align-items: center; gap: var(--sp-8); max-width: min(420px, 40vw); min-width: 0;
+  margin: 0; align-self: center; font-size: var(--fs-12); }
+.batch-uni-btn-lb { flex-shrink: 0; font-weight: 600; color: var(--txt); }
+.batch-uni-sum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); }
+.batch-uni-caret { flex-shrink: 0; color: var(--sub); transition: transform var(--dur-120); }
+.batch-uni-btn.on { color: var(--acc); border-color: var(--acc-line-32); background: var(--acc-tint-10); }
+.batch-uni-btn.on .batch-uni-caret { transform: rotate(180deg); }
+.batch-uni.batch-uni-pop { position: fixed; z-index: 35; margin: 0; box-sizing: border-box; overflow-y: auto;
+  overscroll-behavior: contain; box-shadow: var(--shadow-3); background: var(--panel);
+  transform-origin: left bottom; }
+.batch-uni.batch-uni-pop[hidden] { display: none; }
+/* 页脚上那颗按钮上方的空白：「按这句改配置」整行与按钮行之间只留一档行距，
+   空的说明文字不占位，页脚里各项都不带外边距。 */
+dialog.ui-dlg:has(.batch-uni-pop) .pr-foot { row-gap: var(--sp-8); align-items: center; }
+dialog.ui-dlg:has(.batch-uni-pop) .pr-foot > * { margin-top: 0; margin-bottom: 0; }
+.batch-ai-note:empty { display: none; }
+.pr-foot .batch-price:empty { display: none; }
+
+/* 列表下方那块空白：列表原来封顶 44vh，弹窗本身是定高的，剩下的高度就空着。
+   现在正文改成纵向弹性布局，镜头列表吃满剩余高度、自己滚动。 */
+dialog.ui-dlg:has(.batch-uni-pop) > .pr-body,
+dialog.ui-dlg:has(.batch-uni-pop) > .pr-body > :has(> .pl-scope) {
+  display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+dialog.ui-dlg:has(.batch-uni-pop) > .pr-body { overflow: hidden; padding-bottom: var(--sp-12); }
+dialog.ui-dlg:has(.batch-uni-pop) .pl-scope { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+dialog.ui-dlg:has(.batch-uni-pop) .pl-scope-chips { flex-shrink: 0; }
+dialog.ui-dlg:has(.batch-uni-pop) .pl-scope-list { flex: 1 1 auto; min-height: 0; max-height: none; }
+/* 批量弹窗里的配置条下拉改走公共 .dd 样式：控件压成小号，一行仍能并排几格。 */
+:is(.batch-uni, .pl-shot-cfg) .bcfg-i > .dd { width: auto; min-width: 96px; max-width: 200px; }
+:is(.batch-uni, .pl-shot-cfg) .bcfg-i > .dd .dd-btn { height: var(--sz-ctl-sm); font-size: var(--fs-12); padding: 0 var(--sp-8); }
+:is(.batch-uni, .pl-shot-cfg) .bcfg-advbox .dd { width: 100%; }
+:is(.batch-uni, .pl-shot-cfg) .bcfg-advbox .dd .dd-btn { width: 100%; height: var(--sz-ctl-sm); font-size: var(--fs-12); }
+
+/* 润色审阅：「对照稿」与「原文」两颗并排 */
+.pr-ref .ui-linkbtn + .ui-linkbtn { margin-left: var(--sp-12); }
+
+/* ---------- 拆分镜 · 联网搜参考图（挑图弹窗） ---------- */
+.wsp { display: flex; flex-direction: column; gap: var(--sp-16); }
+
+.wsp-why { font-size: var(--fs-12); color: var(--sub); line-height: var(--lh-1-5); }
+.wsp-ask { display: flex; flex-direction: column; gap: var(--sp-4); font-size: var(--fs-12); color: var(--warn); }
+.wsp-ask .ui-inp { height: var(--sz-ctl-sm); font-size: var(--fs-12); }
+/* 清单预览的勾选格：名字与复选框同一行，点整行都能勾 */
+.wsp-pick { display: inline-flex; align-items: center; gap: var(--sp-8); cursor: pointer; }
+/* 「存进素材库」做成可点标签：选中是软强调底，未选是线框、字色压一档 */
+.ui-tag-btn { cursor: pointer; font-weight: 500; }
+.ui-tag-btn:not(.on) { color: var(--sub); }
+.ui-tag-btn.on { background: var(--acc-tint-10); border-color: var(--acc-line-32); }
+.wsp-item.off .ui-tag-btn { pointer-events: none; }
+
+/* ---------- 拆分镜 · 素材确认（审阅弹窗顶上那一块） ---------- */
+#prDlg .pr-assets > .gh .pa-bulk { margin-left: auto; display: inline-flex; align-items: center; gap: var(--sp-8); }
+#prDlg .pr-assets > .gh .pa-bulkg { width: 140px; height: var(--sz-ctl-sm); font-size: var(--fs-12); }
+#prDlg .pr-assets > .pr-note { padding: 0 var(--sp-16) var(--sp-8); font-size: var(--fs-12); color: var(--sub); }
+#prDlg .pr-arow { flex-wrap: wrap; }
+#prDlg .pr-arow.off { opacity: .6; }
+#prDlg .pr-arow.off .pa-name { text-decoration: line-through; }
+#prDlg .pr-arow .pa-save { flex: 0 0 auto; display: inline-flex; align-items: center; cursor: pointer; }
+#prDlg .pr-arow .pa-save input { accent-color: var(--acc); }
+#prDlg .pr-arow .pa-pic { flex: 0 0 auto; width: 32px; height: 32px; object-fit: contain; border-radius: var(--radius-4);
+  border: var(--hair) solid var(--line); background: var(--panel); }
+#prDlg .pr-arow .pa-kindsel, #prDlg .pr-arow .pa-picsrc { flex: 0 0 auto; height: var(--sz-ctl-sm); font-size: var(--fs-12);
+  padding: 0 var(--sp-4); border-radius: var(--radius-6); background: var(--input); border: var(--hair) solid var(--line); color: var(--txt); }
+#prDlg .pr-arow .pa-group { flex: 0 0 130px; font-size: var(--fs-12); }
+#prDlg .pr-arow .pa-ai { flex: 1 0 100%; font-size: var(--fs-11); color: var(--acc); padding-left: calc(var(--sp-8) + var(--sp-16));
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#prDlg .pr-arow .pa-ai.no { color: var(--sub); }
+
+/* ============================================================================
+   公共组件层（规范见 docs/设计规范.md 第 3 节；样例页 web/ui-gallery.html）
+   页面与弹窗**只组合这些类**，不再为「一张卡 / 一枚标签 / 一格可选图」另写一套：
+   2026-11 统一之前，同一种卡片在各页有 60 多份写法，标签 / 小按钮有 16 份、空状态 20 份。
+   ========================================================================== */
+/* 标签（静态，不可点）：.ui-tag 是底；is-* 只换颜色，不换尺寸。 */
+.ui-tag.is-acc { color: var(--acc); background: var(--acc-tint-10); }
+.ui-tag.is-warn { color: var(--warn); background: var(--warn-tint); }
+.ui-tag.is-ok { color: var(--ok); background: color-mix(in srgb, var(--ok) var(--a-12), transparent); }
+.ui-tag.is-err { color: var(--err); background: color-mix(in srgb, var(--err) var(--a-12), transparent); }
+.ui-tag.is-line { background: transparent; border: var(--hair) solid var(--line); }
+/* 小胶囊按钮（可点、一行里的次要动作 / 开关）：与标签同高同字号，带描边。 */
+.ui-chipbtn { display: inline-flex; align-items: center; gap: var(--sp-4); height: var(--sz-chip); padding: 0 var(--sp-8);
+  border-radius: var(--radius-999); font-size: var(--fs-12); font-family: inherit; color: var(--sub); white-space: nowrap;
+  background: transparent; border: var(--hair) solid var(--line); cursor: pointer;
+  transition: color var(--dur-120), border-color var(--dur-120), background var(--dur-120); }
+.ui-chipbtn:hover:not(:disabled) { color: var(--acc); border-color: var(--acc-line-32); }
+.ui-chipbtn.on { color: var(--acc); background: var(--acc-tint-10); border-color: var(--acc-line-32); }
+/* 卡片（平铺内容块，不浮起）：浮起的那一种用 .card-surface。 */
+.ui-card { display: flex; flex-direction: column; gap: var(--sp-8); padding: var(--sp-12);
+  background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-10); }
+.ui-card.off { opacity: var(--a-55); }
+.ui-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); min-width: 0; }
+.ui-card-head > b { font-size: var(--fs-13); font-weight: 600; color: var(--txt); }
+.ui-card.off .ui-card-head > b { text-decoration: line-through; }
+.ui-card-head > .ui-card-act { margin-left: auto; }
+/* 工具行（搜索框 + 几颗小按钮）：输入框吃满剩余宽度。 */
+.ui-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.ui-toolbar > .ui-inp { flex: 1 1 200px; min-width: 0; height: var(--sz-ctl-sm); font-size: var(--fs-12); }
+/* 可选图格（挑图 / 挑候选）：方格、点一下切换选中，选中右上角打勾。 */
+.ui-tilegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: var(--sp-8); }
+.ui-tile { position: relative; display: flex; flex-direction: column; padding: 0; overflow: hidden; cursor: pointer;
+  aspect-ratio: 1; font-family: inherit; border: var(--hair-2) solid var(--line); border-radius: var(--radius-6);
+  background: repeating-conic-gradient(var(--panel2) 0 25%, var(--panel) 0 50%) 0 0 / var(--sp-16) var(--sp-16);
+  transition: border-color var(--dur-120), box-shadow var(--dur-120); }
+.ui-tile img { flex: 1 1 auto; min-height: 0; width: 100%; object-fit: contain; display: block; }
+.ui-tile-cap { flex-shrink: 0; font-size: var(--fs-11); color: var(--sub); padding: var(--sp-2) var(--sp-4); text-align: left;
+  background: var(--panel); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui-tile:hover { border-color: var(--acc-line-32); }
+.ui-tile.on { border-color: var(--acc); box-shadow: 0 0 0 var(--hair-2) var(--acc); }
+.ui-tile.on::after { content: '✓'; position: absolute; top: var(--sp-4); right: var(--sp-4); width: var(--sz-chip); height: var(--sz-chip);
+  display: flex; align-items: center; justify-content: center; border-radius: var(--radius-999);
+  background: var(--pri); color: var(--on-acc); font-size: var(--fs-11); font-weight: 700; }
+/* 可选行（挑素材 / 挑条目）：勾选框 + 缩略图 + 两行字，整行可点。 */
+.ui-pickgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--sp-8); }
+.ui-pickrow { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-8); cursor: pointer; min-width: 0;
+  border: var(--hair) solid var(--line); border-radius: var(--radius-6); background: var(--panel);
+  transition: border-color var(--dur-120), background var(--dur-120); }
+.ui-pickrow:hover { border-color: var(--acc-line-32); }
+.ui-pickrow.on { border-color: var(--acc); background: var(--acc-tint-10); }
+.ui-pickrow > input { flex-shrink: 0; accent-color: var(--acc); }
+.ui-pickrow-thumb { flex: 0 0 var(--sz-ctl); width: var(--sz-ctl); height: var(--sz-ctl); object-fit: cover; border-radius: var(--radius-4);
+  background: var(--panel2); display: flex; align-items: center; justify-content: center; font-size: var(--fs-11); color: var(--sub); }
+.ui-pickrow-txt { display: flex; flex-direction: column; min-width: 0; gap: var(--sp-2); font-size: var(--fs-12); }
+.ui-pickrow-txt > b { color: var(--txt); font-size: var(--fs-13); font-weight: 600; }
+.ui-pickrow-txt > .meta { color: var(--acc); font-size: var(--fs-11); }
+.ui-pickrow-txt > .sub { color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 禁用的输入框（与按钮的禁用态同一档透明度）。 */
+.ui-inp:disabled { opacity: var(--a-55); cursor: default; }
+/* 列表里的空状态（区块级的仍用 .empty，列表 / 卡片里用 .empty.sm）。 */
+.empty.sm { font-size: var(--fs-12); line-height: var(--lh-1-5); }

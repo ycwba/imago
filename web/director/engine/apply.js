@@ -36,6 +36,9 @@ export function createApply(E, document, window) {
     boardListText,
     boardFullItemsOf,
     applyBoardFull,
+    removeShot,
+    bindShotPics,
+    fitRefsToModel,
     SplitAssets,
     scheduleSave,
     reportScenePics,
@@ -60,8 +63,27 @@ window.addEventListener('wb:cap-ready', () => { ShotCfg.bustCatalog(); textMemo 
 function shotCatalog() { return ShotCfg.catalogCached(shotModels(null)); }
 function modelsTextOf() {
   const cat = shotCatalog();
-  if (textMemo.cat !== cat) textMemo = { cat: cat, text: ShotCfg.modelsText(cat) };
+  if (textMemo.cat !== cat) textMemo = { cat: cat, text: ShotCfg.modelsText(cat) + defaultModelNote(cat) };
   return textMemo.text;
+}
+/* 「不写 model 时程序用哪一型」：新镜头的默认候选按目录第一型落（resolvedModel 的回落同一条），
+   把它和它的参考图上限明说给 AI —— 不然没写型号的那几镜只能按最小上限去猜，挂图偏保守。 */
+function defaultModelNote(cat) {
+  const list = (cat && cat.list) || [];
+  if (!list.length) return '';
+  let e = list[0];
+  try {
+    const t = defaultTakeOf(newShot());
+    const c = t ? ShotCfg.cfgOfTake(t, cat) : null;
+    const hit = c && c.modelKey ? cat.byKey.get(c.modelKey) : null;
+    if (hit) e = hit;
+  } catch (x) { /* 取不到就按目录第一型 */ }
+  const accepts = (e.roles || []).indexOf('reference_image') >= 0;
+  const n = Number((e.roleMax || {}).reference_image) || 1;
+  return '\n（不写 model 时，程序默认用「' + e.providerName + ' · ' + e.name + '」（' + e.key + '）：'
+    + (accepts ? '参考图最多 ' + n + ' 张' : '不收参考图')
+    + '。现有镜头没写 model 时沿用它现在的型号，见现有分镜清单里那一镜的配置摘要；'
+    + '写了 chain:"tail" 的镜头程序会自动换成可接首帧的型号，参考图名额按 0 算）';
 }
 /* 随附素材（图片 / 视频 / 音频）→ 喂给文字 AI 的多模态输入。
    能力闸按**逐件**放行（prepareMedia 逐条记原因进 note）：型号不识图 / 不收视频音频、
@@ -220,6 +242,44 @@ async function askRound(o) {
 const BOARD_ASK_FOCUS = '整片的题材与风格基调、叙事节奏（每镜几秒、快剪还是多留白）、'
   + '要不要旁白、景别与镜头运动的取向';
 
+/* 「素材确认」那一张清单的行：AI 判定的新素材（带它的存 / 不存建议）+ 联网找参考里挑过图的那几项。
+   · AI 回的条目可以带 `save:false`（这一条只在这一趟用、不值得建档）；没写当作建议存；
+   · 程序判「只出现一次」的那几条不再静默丢掉，作为「AI 建议不存」摆出来让用户自己定；
+   · 联网找参考的条目同名就并进去（带上那张图，图来源默认「用搜索图」），不同名的追加。 */
+function confirmRowsOf(na, web) {
+  const raw = Array.isArray(na && na.raw) ? na.raw : [];
+  const rawOf = nm => raw.find(r => r && nameKey(String(r.name || '')) === nameKey(nm)) || {};
+  const rows = ((na && na.plan) || []).map(a => {
+    const r = rawOf(a.name);
+    const aiSave = !(r.save === false || r.save === 'false');
+    /* AI 对「图从哪来」的建议（draw / none）：素材确认里那一格的默认值。 */
+    const picSrc = r.pic === 'none' ? 'none' : (r.pic === 'draw' ? 'draw' : undefined);
+    return Object.assign({}, a, { aiSave, why: a.why || String(r.why || '') }, picSrc ? { picSrc } : {});
+  });
+  ((na && na.skipped) || []).forEach(sk => {
+    if (!sk || !sk.name || !/只出现/.test(String(sk.why || ''))) return;
+    const r = rawOf(sk.name);
+    rows.push({ name: sk.name, kind: BoardAssets.castKind(r.kind), look: String(r.look || r.desc || ''),
+      voice: String(r.voice || ''), aiSave: false, why: sk.why + (r.why ? '；' + r.why : '') });
+  });
+  const KIND = { char: 'actor', scene: 'scene', prop: 'prop' };
+  (web || []).forEach(w => {
+    if (!w || !w.name) return;
+    const hit = rows.find(x => nameKey(x.name) === nameKey(w.name));
+    if (hit) {
+      hit.pic = w.pic; hit.fromWeb = true;
+      /* 用户在联网页点过「存进素材库」标签 → 以用户的选择为准（连「不存」也算数）；
+         没点过就照旧：联网只说「建议存」时盖 true，建议不存不拦别处判定的要存。 */
+      if (w.saveTouched) hit.aiSave = !!w.aiSave;
+      else if (w.aiSave) hit.aiSave = true;
+      if (!hit.look && w.look) hit.look = w.look;
+      return;
+    }
+    rows.push({ name: w.name, kind: KIND[w.kind] || 'prop', look: w.look || '', voice: '', pic: w.pic,
+      fromWeb: true, aiSave: !!w.aiSave, why: (w.why || '') + '（联网找参考）' });
+  });
+  return rows;
+}
 /* 「顺便给新素材出图」（拆分镜确认后的可选第二步）：出图要花钱，**勾了才排队** ——
    确认框是唯一入口，不勾就维持「只建档不出图」。出图管道只有 `Chars.Pipe.drawPreview`
    一条（素材库「批量补预览图」走的同一条），出完由 `wb:char-pic` 事件回填占位符并补参考图。 */
@@ -266,15 +326,21 @@ function landNewAssets(list, groupName) {
   const out = { saved: [], failed: [], group: String(groupName || '').trim(), why: '' };
   if (!list || !list.length) return out;
   if (!D || !D.Lib || !D.Lib.save) { out.why = '素材库没有加载，新素材没有建档'; return out; }
+  out.groups = new Set();
+  out.toDraw = [];
   (list || []).forEach(a => {
+    if (a && a.save === false) return;                    // 素材确认里没勾的：不建
     const name = String((a && a.name) || '').trim();
     if (!name) { out.failed.push({ name: '', why: '没有名字' }); return; }
-    const spec = BoardAssets.libSpec({ name, kind: a.kind, look: a.look, voice: a.voice, why: a.why }, out.group);
+    const g = a.group !== undefined ? String(a.group || '').trim() : out.group;
+    const spec = BoardAssets.libSpec({ name, kind: a.kind, look: a.look, voice: a.voice, why: a.why }, g);
     let item = null;
     try {
       if (spec.kind === 'scene') item = D.newScene(spec);
       else if (spec.kind === 'prop') item = D.newProp(spec);
       else item = D.newChar(spec);
+      /* 图来源选「用搜索图」：那张图直接当预览图（建档即有图，不用再出、也不留占位符）。 */
+      if (a.pic && a.picSrc === 'search') { if (spec.kind === 'scene') item.img = a.pic; else item.face = a.pic; }
     } catch (e) {
       out.failed.push({ name, why: errText(e) });
       return;
@@ -284,6 +350,8 @@ function landNewAssets(list, groupName) {
       const e = D.Lib.writeError && D.Lib.writeError();
       if (e) { out.failed.push({ name, why: e }); return; }
       out.saved.push(saved || item);
+      out.groups.add(g || '未分组');
+      if ((a.picSrc || 'draw') === 'draw' && !(a.pic && a.picSrc === 'search')) out.toDraw.push(saved || item);
     } catch (e) {
       out.failed.push({ name, why: errText(e) });
     }
@@ -330,6 +398,469 @@ function markPendingTokens(shots, list) {
 /* 页头「拆分镜」那一颗的入口：一个输入格走全部（新剧情 / 续写 / 修改要求），
    AI 按输入与现有清单自己决定改哪几镜、加哪几镜（统一格式，见 split 契约）。
    写入是两段式：先给用户看一遍（可逐条改 / 删），确认才落盘。 */
+/* ---------- 联网找参考（拆分镜可选的第 0 步，表单上那颗开关） ----------
+   不只 logo：凡是 AI 读完剧本觉得「光靠文字描述画不准、要先看一眼真东西」「会反复出现、
+   值得定下来存进素材库」「说法有歧义、要你先拍板是哪一个」的东西，都列出来 ——
+   真实品牌 / 标志 / 产品、地标与特定建筑、具体年代的服饰器物、特定物种 / 食物 / 车型、
+   画风参照、反复出现的道具与场景等（真实人物不搜：肖像不拿来当参考）。
+   流程：文字 AI 列清单（每项带用途：参考 / 存档 / 待确认）→ 逐项搜图 → 用户挑图、
+   回答待确认的问题、决定存不存进素材库 → 挑中的作为「随附素材」（label 以「搜索图·」开头）
+   随这一趟拆分发出去；存档的那几项当场建进素材库（带这张图当预览图），拆分时就能 @ 它。 */
+const esc = s => window.esc(s);
+const nameKey = s => (window.nameKey ? window.nameKey(String(s == null ? '' : s)) : String(s == null ? '' : s).trim().toLowerCase());
+const WEB_PICS_KEY = 'dir.split.webPics';
+const WEB_PIC_PREFIX = '搜索图·';
+const webPicsLast = () => { try { return localStorage.getItem(WEB_PICS_KEY) === '1'; } catch (e) { return false; } };
+const webPicsRemember = on => { try { localStorage.setItem(WEB_PICS_KEY, on ? '1' : '0'); } catch (e) { /* 存不了就下次再勾 */ } };
+async function searchMod() {
+  if (window.Search) return window.Search;
+  if (typeof window.__spaLoadScript === 'function') {
+    try { await window.__spaLoadScript('web/domain/search.js', () => window.Search); } catch (e) { /* 加载失败按没开处理 */ }
+  }
+  return window.Search || null;
+}
+async function webSearchOn() {
+  const S = await searchMod();
+  if (!S || typeof S.state !== 'function') return false;
+  try { return !!(await S.state()).enabled; } catch (e) { return false; }
+}
+/* 外站图 → 定型的 dataURL：长边压到 1536，带透明的（png / svg / webp / gif）出 png，其余出 jpeg。 */
+function normPicDataUrl(dataUrl, type) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const w0 = img.naturalWidth || 512, h0 = img.naturalHeight || 512;
+        const k = Math.min(1, 1536 / Math.max(w0, h0));
+        const w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k));
+        const cv = document.createElement('canvas');
+        cv.width = w; cv.height = h;
+        const g = cv.getContext('2d');
+        const alpha = /png|svg|webp|gif|icon/i.test(String(type || ''));
+        if (!alpha) { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); }
+        g.drawImage(img, 0, 0, w, h);
+        resolve(cv.toDataURL(alpha ? 'image/png' : 'image/jpeg', 0.9));
+      } catch (e) { reject(e); }
+    };
+    img.onerror = () => reject(new Error('图片读不出来'));
+    img.src = dataUrl;
+  });
+}
+const WEB_KIND_ZH = { char: '角色', scene: '场景', prop: '物品', style: '风格' };
+const WEB_USE_ZH = { ref: '参考', save: '存进素材库', confirm: '待确认' };
+/* 让文字 AI 从剧本里列「需要参考 / 需要存档 / 需要确认」的东西（最多 8 项）。 */
+async function webPicTargets(v, signal) {
+  /* 只拿这一趟范围里的名字去重（「不新建 / 不导入」两档不读素材库）。 */
+  const named = (SplitAssets && SplitAssets.resolve) ? (SplitAssets.resolve(v.assetSrc).entries || []) : [];
+  const have = named.map(x => String((x && x.name) || '')).filter(Boolean).slice(0, 80);
+  /* 指令正文在 Skill（web_refs.json，设置页可改）。 */
+  const sys = TextAI.prompt('web_refs');
+  const user = '剧本：\n' + String(v.script || '').slice(0, 12000)
+    + (v.note ? '\n\n用户备注：' + v.note : '')
+    + (have.length ? '\n\n素材库里已有（不要列）：' + have.join('、') : '');
+  const txt = await TextAI.chat(REGOf(), sys, user, { signal, noTools: true });
+  const j = parseJsonLoose(txt);
+  const list = (j && Array.isArray(j.items)) ? j.items : [];
+  const seen = new Set();
+  return list.map(x => {
+    const kind = ['char', 'scene', 'prop', 'style'].includes(x && x.kind) ? x.kind : 'prop';
+    const use = (Array.isArray(x && x.use) ? x.use : String((x && x.use) || '').split(/[,，\s]+/))
+      .map(u => String(u).trim().toLowerCase()).filter(u => WEB_USE_ZH[u]);
+    return {
+      name: String((x && x.name) || '').trim().slice(0, 12),
+      kind,
+      use: use.length ? [...new Set(use)] : ['ref'],
+      query: String((x && x.query) || '').trim().slice(0, 200),
+      why: String((x && x.why) || '').trim().slice(0, 160),
+      look: String((x && x.look) || '').trim().slice(0, 300),
+      question: String((x && x.question) || '').trim().slice(0, 160),
+    };
+  }).filter(x => x.name && x.query && !seen.has(x.name) && seen.add(x.name)).slice(0, 8);
+}
+/* 一项的候选图：搜图 → 逐张经服务端取回 dataURL（缩略图也只能这样画，页面 CSP 不认外站图）。 */
+async function webPicCandidates(S, it, signal, onProgress) {
+  const d = await S.images({ query: it.query, limit: 10 });
+  const rows = (d && d.images) || [];
+  const out = [];
+  let at = 0;
+  const worker = async () => {
+    while (at < rows.length && out.length < 6 && !(signal && signal.aborted)) {
+      const r = rows[at++];
+      try {
+        const got = await S.image(r.url);
+        if (got && got.dataUrl && !(signal && signal.aborted)) {
+          out.push({ src: got.dataUrl, type: got.type, url: r.url, title: r.title || '', domain: r.domain || '' });
+          if (onProgress) onProgress();
+        }
+      } catch (e) { /* 这一张取不回来就跳过 */ }
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  return out.slice(0, 6);
+}
+/* 搜图前的「先确认要找什么」：AI 列完清单先摆给用户勾选 / 改搜索词 / 回答待确认问题，
+   确认过的才进真正的搜图。返回勾中的 items；null = 用户取消整趟拆分。
+   这一层绝不调 S.images —— 「先看清楚要找什么再搜」是这一层的全部意义。 */
+async function webPicPreview(items) {
+  let root = null, sumEl = null;
+  const live = () => items.filter(it => !it.skip);
+  const tagHtml = it => '<span class="ui-tag is-line">' + esc(WEB_KIND_ZH[it.kind] || '物品') + '</span>'
+    + it.use.map(u => '<span class="ui-tag ' + (u === 'confirm' ? 'is-warn' : 'is-line') + '">' + esc(WEB_USE_ZH[u]) + '</span>').join('');
+  const paintSum = () => {
+    if (!sumEl) return;
+    const L = live();
+    sumEl.textContent = '已勾 ' + L.length + ' / ' + items.length + ' 项 · 只有勾中的才会去搜图并随这一趟发给 AI';
+  };
+  const paint = () => {
+    if (!root) return;
+    root.innerHTML = items.map((it, k) => '<section class="ui-card wsp-item' + (it.skip ? ' off' : '') + '" data-k="' + k + '">'
+      + '<div class="ui-card-head"><label class="wsp-pick"><input type="checkbox" data-pick="' + k + '"' + (it.skip ? '' : ' checked') + '><b>' + esc(it.name) + '</b></label>'
+      + tagHtml(it) + '</div>'
+      + (it.why ? '<div class="wsp-why">' + esc(it.why) + '</div>' : '')
+      + (it.look ? '<div class="wsp-why">' + esc(it.look) + '</div>' : '')
+      + (it.use.includes('confirm') && it.question
+        ? '<label class="wsp-ask"><span>' + esc(it.question) + '</span><input class="ui-inp" data-ans="' + k + '" value="'
+          + esc(it.answer) + '" placeholder="写下你的回答（会一起交给拆分 AI）；也可以改下面的搜索词"></label>' : '')
+      + '<div class="ui-toolbar"><span class="ui-tag is-line">将按这句搜图</span>'
+      + '<input class="ui-inp" data-q="' + k + '" value="' + esc(it.query) + '" spellcheck="false" aria-label="搜索词"></div>'
+      + '</section>').join('');
+    paintSum();
+  };
+  const r = await window.UiDialog.open({
+    size: 'workflow',
+    title: '联网找参考 · 先确认要找什么',
+    sub: 'AI 读完剧本，先列出这些可能需要参考 / 存进素材库 / 要你确认的东西。勾上的才会去搜图；没勾的这一趟不找，也不发给拆分 AI。搜索词和回答都能改。',
+    body(el) {
+      el.innerHTML = '<div class="wsp"></div><div class="dlg-hint wsp-sum" role="status"></div>';
+      root = el.querySelector('.wsp'); sumEl = el.querySelector('.wsp-sum');
+      paint();
+      root.addEventListener('change', e => {
+        const c = e.target.closest && e.target.closest('[data-pick]');
+        if (c) { items[+c.dataset.pick].skip = !c.checked; c.closest('.wsp-item').classList.toggle('off', !c.checked); paintSum(); }
+      });
+      root.addEventListener('input', e => {
+        const a = e.target.closest && e.target.closest('[data-ans]');
+        if (a) { items[+a.dataset.ans].answer = a.value; return; }
+        const q = e.target.closest && e.target.closest('[data-q]');
+        if (q) items[+q.dataset.q].query = q.value;
+      });
+    },
+    onOpen(el) { sumEl = el.closest('dialog').querySelector('.wsp-sum'); paintSum(); },
+    actions: [{ label: '取消拆分', value: null }, { label: '按选中的继续', value: 'go', primary: true }],
+  });
+  if (r !== 'go') return null;
+  return live();
+}
+/* 整轮：返回 { media:[随附素材条目], notes:[发给拆分 AI 的说明] }；null = 用户取消整趟拆分。 */
+async function webPicRound(v) {
+  const S = await searchMod();
+  if (!S || !(await webSearchOn())) {
+    Toast.warn('联网搜索没有启用（设置 → 联网搜索），这一趟不找参考');
+    return { media: [], notes: [], assets: [], names: [] };
+  }
+  const ab = new AbortController();
+  let dead = false;
+  const dlg = PromptReview.openProcess({ size: 'workflow', title: '联网找参考',
+    onAbort: () => { dead = true; ab.abort(); } });
+  const body = dlg.querySelector('#prBody');
+  const say = t => { if (!dead) InlinePolish.loading(body, t); };
+  say('正在读剧本，找需要参考、需要存进素材库或需要你确认的东西…');
+  let items = [];
+  try { items = await webPicTargets(v, ab.signal); }
+  catch (e) {
+    if (dead) return null;
+    PromptReview.closeProcess(dlg);
+    Toast.warn('没列出要找参考的东西（' + errText(e) + '），这一趟直接拆分');
+    return { media: [], notes: [], assets: [], names: [] };
+  }
+  if (dead) return null;
+  if (!items.length) {
+    PromptReview.closeProcess(dlg);
+    setStatus('剧本里没有需要联网参考的东西，直接拆分');
+    return { media: [], notes: [], assets: [], names: [] };
+  }
+  /* 先摆清单让用户勾：这一层只列 AI 的判断，一张图都不搜。用户取消 = 取消整趟拆分。 */
+  PromptReview.closeProcess(dlg);
+  const chosen = await webPicPreview(items);
+  if (dead || !chosen) return null;
+  items = chosen;
+  if (!items.length) {
+    setStatus('没有勾中要找参考的东西，直接拆分');
+    return { media: [], notes: [], assets: [], names: [] };
+  }
+  /* 用户点头后才开过程面板搜图；改过的搜索词 / 回答已在预览里写回 item。 */
+  const dl2 = PromptReview.openProcess({ size: 'workflow', title: '联网找参考',
+    onAbort: () => { dead = true; ab.abort(); } });
+  const body2 = dl2.querySelector('#prBody');
+  const say2 = t => { if (!dead) InlinePolish.loading(body2, t); };
+  let got = 0;
+  say2('正在搜图：' + items.map(x => x.name).join('、'));
+  for (const it of items) {
+    if (dead) return null;
+    try {
+      it.cands = await webPicCandidates(S, it, ab.signal, () => { got++; say2('正在搜图：已取回 ' + got + ' 张'); });
+    } catch (e) { it.cands = []; it.err = errText(e); }
+  }
+  if (dead) return null;
+  PromptReview.closeProcess(dl2);
+  return await webPicPick(S, items, v);
+}
+async function webPicPick(S, items, v) {
+  /* 「不新建素材（不碰素材库）」那一档：这一趟不往库里写，「存进素材库」那一格不画。 */
+  const noLib = !!(v && v.noNew);
+  /* 默认：每项勾第一张；AI 建议存档的默认勾「存进素材库」；待确认的先把问题摆出来。 */
+  items.forEach(it => {
+    it.picked = new Set(it.cands && it.cands.length ? [0] : []);
+    it.save = !noLib && it.use.includes('save');     // AI 的建议，用户可在这一页点标签改
+    it.saveTouched = false;                          // 用户是否点过「存进素材库」标签（下游据此决定要不要盖掉同名条目的 AI 建议）
+    /* 预览页里填过的回答要保住：只补空值，别整句抹掉。 */
+    if (it.answer === undefined) it.answer = '';
+    it.skip = false;
+  });
+  let root = null, sumEl = null, goBtn = null;
+  const live = () => items.filter(it => !it.skip);
+  const paintSum = () => {
+    const L = live();
+    const n = L.reduce((k, it) => k + it.picked.size, 0);
+    const sv = noLib ? 0 : L.filter(it => it.save && it.picked.size).length;
+    const ask = L.filter(it => it.use.includes('confirm') && !String(it.answer || '').trim()).length;
+    if (sumEl) sumEl.textContent = '已选 ' + n + ' 张' + (sv ? ' · 标记为存进素材库 ' + sv + ' 项（点标签可改，拆完在「素材确认」里再核）' : '')
+      + (ask ? ' · ' + ask + ' 个问题没回答（按 AI 的理解走）' : '')
+      + ' · 选中的图作为参考图随这一趟发给 AI，挂到用得上它的镜头';
+    if (goBtn) goBtn.textContent = n ? '使用选中的 ' + n + ' 张，继续拆分' : '不用参考图，继续拆分';
+  };
+  /* 「存进素材库」不再是静态建议标签：点一下切换这一项要不要建档（noLib 档不画）。 */
+  const tags = (it, k) => '<span class="ui-tag is-line">' + esc(WEB_KIND_ZH[it.kind] || '物品') + '</span>'
+    + it.use.map(u => {
+      if (u === 'save' && !noLib) {
+        return '<button type="button" class="ui-tag ui-tag-btn' + (it.save ? ' on' : '') + '" data-save="' + k + '"'
+          + ' aria-pressed="' + !!it.save + '" title="点一下切换：这一项要不要存进素材库">' + esc(WEB_USE_ZH[u]) + '</button>';
+      }
+      return '<span class="ui-tag ' + (u === 'confirm' ? 'is-warn' : 'is-line') + '">' + esc(WEB_USE_ZH[u]) + '</span>';
+    }).join('');
+  const paint = () => {
+    if (!root) return;
+    root.innerHTML = items.map((it, k) => '<section class="ui-card wsp-item' + (it.skip ? ' off' : '') + '" data-k="' + k + '">'
+      + '<div class="ui-card-head"><b>' + esc(it.name) + '</b>' + tags(it, k)
+      + '<button type="button" class="ui-chipbtn ui-card-act" data-skip="' + k + '">' + (it.skip ? '恢复' : '不要这一项') + '</button></div>'
+      + (it.why ? '<div class="wsp-why">' + esc(it.why) + '</div>' : '')
+      + (it.skip ? '' : (
+        (it.use.includes('confirm') && it.question
+          ? '<label class="wsp-ask"><span>' + esc(it.question) + '</span><input class="ui-inp" data-ans="' + k + '" value="'
+            + esc(it.answer) + '" placeholder="写下你的回答（会一起交给拆分 AI）；也可以改下面的搜索词重新搜"></label>' : '')
+        + '<div class="ui-toolbar"><input class="ui-inp" data-q="' + k + '" value="' + esc(it.query) + '" spellcheck="false" aria-label="搜索词">'
+        + '<button type="button" class="ghost mini" data-re="' + k + '">重新搜</button>'
+        + '<button type="button" class="ghost mini" data-up="' + k + '">本地图片上传（替换 / 补图）</button>'
+        + '<input type="file" accept="image/*" data-upf="' + k + '" hidden></div>'
+        + (it.busy ? '<div class="empty sm">搜图中…</div>'
+          : (it.cands && it.cands.length)
+            ? '<div class="ui-tilegrid">' + it.cands.map((c, i) => '<button type="button" class="ui-tile'
+              + (it.picked.has(i) ? ' on' : '') + '" data-k="' + k + '" data-i="' + i + '" title="'
+              + esc((c.title ? c.title + ' · ' : '') + (c.domain || c.url)) + '" aria-pressed="' + it.picked.has(i) + '">'
+              + '<img alt="" src="' + esc(c.src) + '"><span class="ui-tile-cap">' + esc(c.domain || '') + '</span></button>').join('') + '</div>'
+            : '<div class="empty sm">' + esc(it.err ? '没搜到：' + it.err : '没搜到可用的图，换个词试试') + '</div>')
+      )) + '</section>').join('');
+    paintSum();
+  };
+  const picked = await window.UiDialog.open({
+    size: 'workflow',
+    title: '联网找参考',
+    sub: 'AI 读完剧本，觉得下面这些要先看一眼真图、存下来或问你一声。挑图（搜得不对就本地上传替换、没搜到也能自己补）、回答问题、点「存进素材库」标签改建议；然后继续拆分。',
+    body(el) {
+      el.innerHTML = '<div class="wsp"></div><div class="dlg-hint wsp-sum" role="status"></div>';
+      root = el.querySelector('.wsp'); sumEl = el.querySelector('.wsp-sum');
+      paint();
+      root.addEventListener('input', e => {
+        const a = e.target.closest && e.target.closest('[data-ans]');
+        if (a) { items[+a.dataset.ans].answer = a.value; paintSum(); }
+      });
+      /* 本地上传：压缩 → dataURL（CSP 不认 blob: / 外站图），作为新候选 push 且只勾它 ——
+         这就是「替换 AI 搜到的那张」；原本没搜到（cands 空）时等同于用户自己补图。 */
+      root.addEventListener('change', async e => {
+        const f = e.target.closest && e.target.closest('[data-upf]');
+        if (!f || !f.files || !f.files.length) return;
+        const k = +f.dataset.upf, it = items[k], file = f.files[0];
+        try {
+          const src = await AssetTransfer.toDataURL(await compressImg(file));
+          it.cands = (it.cands || []).concat([{ src, type: file.type, url: '', title: file.name, domain: '本地上传', local: true }]);
+          it.picked = new Set([it.cands.length - 1]);
+          it.err = '';
+          paint();
+          Toast.ok('已用本地图片替换「' + it.name + '」的参考图');
+        } catch (err) { Toast.warn('这张图读不出来：' + errText(err)); }
+      });
+      root.addEventListener('click', async e => {
+        const b = e.target.closest('.ui-tile');
+        if (b) {
+          const it = items[+b.dataset.k], i = +b.dataset.i, set = it.picked;
+          if (set.has(i)) set.delete(i); else set.add(i);
+          b.classList.toggle('on', set.has(i)); b.setAttribute('aria-pressed', String(set.has(i)));
+          paintSum();
+          return;
+        }
+        const sk = e.target.closest('[data-skip]');
+        if (sk) { const it = items[+sk.dataset.skip]; it.skip = !it.skip; paint(); return; }
+        const sv = e.target.closest('[data-save]');
+        if (sv) {
+          const it = items[+sv.dataset.save];
+          it.save = !it.save; it.saveTouched = true;   // 用户定过：下游同名条目不许再拿 AI 建议盖回来
+          paint(); return;
+        }
+        const up = e.target.closest('[data-up]');
+        if (up) {
+          const inp = root.querySelector('[data-upf="' + up.dataset.up + '"]');
+          if (inp) inp.click();
+          return;
+        }
+        const re = e.target.closest('[data-re]');
+        if (re) {
+          const k = +re.dataset.re, it = items[k];
+          const inp = root.querySelector('[data-q="' + k + '"]');
+          const q = String((inp && inp.value) || '').trim();
+          if (!q) return;
+          it.query = q; it.busy = true; it.err = ''; paint();
+          try { it.cands = await webPicCandidates(S, it, null); } catch (err) { it.cands = []; it.err = errText(err); }
+          it.busy = false;
+          it.picked = new Set(it.cands.length ? [0] : []);
+          paint();
+        }
+      });
+      root.addEventListener('keydown', e => {
+        const inp = e.target.closest && e.target.closest('[data-q]');
+        if (inp && e.key === 'Enter') { e.preventDefault(); const b = root.querySelector('[data-re="' + inp.dataset.q + '"]'); if (b) b.click(); }
+      });
+    },
+    onOpen(el) {
+      goBtn = el.closest('dialog').querySelector('.pr-foot .pri');
+      paintSum();
+    },
+    actions: [{ label: '取消拆分', value: null }, { label: '继续', value: 'go', primary: true }],
+  });
+  if (picked !== 'go') return null;
+  const media = [], notes = [], assets = [], names = [];
+  let fail = 0;
+  for (const it of live()) {
+    const ans = String(it.answer || '').trim();
+    if (it.use.includes('confirm') && it.question) {
+      notes.push('「' + it.name + '」：' + it.question + ' → ' + (ans || '用户没回答，按「' + it.query + '」这个理解'));
+    }
+    const idx = [...it.picked].sort((a, b) => a - b);
+    const srcs = [];
+    for (let n = 0; n < idx.length; n++) {
+      const c = it.cands[idx[n]];
+      try { srcs.push(await normPicDataUrl(c.src, c.type)); } catch (e) { fail++; }
+    }
+    if (!srcs.length) continue;
+    const kz = WEB_KIND_ZH[it.kind] || '物品';
+    srcs.forEach((src, n) => media.push({ kind: 'image', src, webPic: true,
+      label: WEB_PIC_PREFIX + kz + '·' + it.name + (srcs.length > 1 ? '（' + (n + 1) + '）' : '') }));
+    const atRef = it.kind !== 'style' && !noLib;
+    if (atRef) names.push(it.name);
+    notes.push('搜索图「' + it.name + '」（' + kz + '，用途：' + it.use.map(u => WEB_USE_ZH[u]).join(' / ') + '）：' + (it.why || '')
+      + (atRef ? '；提示词里写 @' + it.name + ' 引用它' : ''));
+    /* 素材确认的候选：风格类不进（它不是一条素材）；「不碰素材库」那一档整批不进。 */
+    if (atRef) assets.push({ name: it.name, kind: it.kind, why: it.why, pic: srcs[0], aiSave: !!it.save,
+      saveTouched: !!it.saveTouched, look: [it.look, ans].filter(Boolean).join('；') });
+  }
+  if (fail) Toast.warn(fail + ' 张参考图读不出来，没带上');
+  return { media, notes, assets, names };
+}
+/* 「AI 先挑，我再增删」：范围里的条目全列出来，AI 挑中的先勾上；可搜、可勾、可放开看整个素材库。
+   返回最终那一份（同时写回 st），null = 用户取消整趟拆分。 */
+async function pickAssetsDialog(v, st) {
+  const D = window.Chars;
+  const scope = SplitAssets.resolve(v.assetSrc).entries;
+  const aiSet = new Set((st.picked || []).map(x => x && x.id).filter(Boolean));
+  const chosen = new Set(aiSet);
+  let showAll = false, q = '';
+  let listEl = null, sumEl = null;
+  const pool = () => (showAll ? SplitAssets.named() : scope);
+  const kindZh = x => (D && D.LIB_KINDS && D.libKindOf) ? (D.LIB_KINDS[D.libKindOf(x)] || '素材') : '素材';
+  const paint = () => {
+    if (!listEl) return;
+    const k = q.trim().toLowerCase();
+    const rows = pool().filter(x => !k || String(x.name || '').toLowerCase().indexOf(k) >= 0
+      || String((D && D.descOf && D.descOf(x)) || '').toLowerCase().indexOf(k) >= 0);
+    listEl.innerHTML = rows.length ? rows.map(x => {
+      const pic = (D && D.picOf && D.picOf(x)) || '';
+      const desc = String((D && D.descOf && D.descOf(x)) || '').replace(/\s+/g, ' ').slice(0, 80);
+      return '<label class="ui-pickrow' + (chosen.has(x.id) ? ' on' : '') + '"><input type="checkbox" data-id="' + esc(x.id) + '"'
+        + (chosen.has(x.id) ? ' checked' : '') + '>'
+        + (pic ? '<img class="ui-pickrow-thumb" alt="" src="' + esc(pic) + '">' : '<span class="ui-pickrow-thumb">无图</span>')
+        + '<span class="ui-pickrow-txt"><b>' + esc(x.name) + '</b><span class="meta">' + esc(kindZh(x))
+        + (aiSet.has(x.id) ? ' · AI 选的' : '') + (scope.indexOf(x) < 0 ? ' · 范围外' : '') + '</span>'
+        + '<span class="sub">' + esc(desc || '（没有描述）') + '</span></span></label>';
+    }).join('') : '<div class="empty">没有匹配的素材</div>';
+    const all = SplitAssets.named();
+    const n = all.filter(x => chosen.has(x.id)).length;
+    if (sumEl) sumEl.textContent = '已选 ' + n + ' 条（AI 选了 ' + aiSet.size + ' 条）· 选中的会交给拆分 AI，提示词里用 @名字 引用并自动挂图';
+  };
+  const r = await window.UiDialog.open({
+    size: 'workflow',
+    title: '这一次要用的素材',
+    sub: '素材范围：' + SplitAssets.scopeText(v.assetSrc) + '。AI 按剧本先挑了一遍，你可以增删。',
+    body(el) {
+      el.innerHTML = '<div class="ui-toolbar" style="margin-bottom: var(--sp-12)"><input class="ui-inp aps-q" placeholder="搜名字或描述" spellcheck="false">'
+        + (scope.length < SplitAssets.named().length ? '<label class="pf-check-l"><input type="checkbox" class="aps-all"><span>显示整个素材库</span></label>' : '')
+        + '<button type="button" class="ghost mini" data-aps="ai">只用 AI 选的</button>'
+        + '<button type="button" class="ghost mini" data-aps="none">全不选</button></div>'
+        + '<div class="ui-pickgrid aps-list"></div><div class="dlg-hint aps-sum" role="status"></div>';
+      listEl = el.querySelector('.aps-list'); sumEl = el.querySelector('.aps-sum');
+      el.querySelector('.aps-q').oninput = e => { q = e.target.value; paint(); };
+      const allBox = el.querySelector('.aps-all');
+      if (allBox) allBox.onchange = () => { showAll = allBox.checked; paint(); };
+      el.querySelector('[data-aps="ai"]').onclick = () => { chosen.clear(); aiSet.forEach(id => chosen.add(id)); paint(); };
+      el.querySelector('[data-aps="none"]').onclick = () => { chosen.clear(); paint(); };
+      listEl.addEventListener('change', e => {
+        const c = e.target.closest && e.target.closest('input[data-id]');
+        if (!c) return;
+        if (c.checked) chosen.add(c.dataset.id); else chosen.delete(c.dataset.id);
+        c.closest('.ui-pickrow').classList.toggle('on', c.checked);
+        paint();
+      });
+      paint();
+    },
+    actions: [{ label: '取消拆分', value: null }, { label: '用选中的素材继续', value: 'go', primary: true }],
+  });
+  if (r !== 'go') return null;
+  const all = SplitAssets.named();
+  const fin = all.filter(x => chosen.has(x.id));
+  const added = fin.filter(x => !aiSet.has(x.id)).length;
+  const removed = [...aiSet].filter(id => !chosen.has(id)).length;
+  SplitAssets.restage(st, fin, added, removed);
+  return fin;
+}
+function bindWebPicsToLib(shots, saved) {
+  const D = window.Chars;
+  if (!D || !saved || !saved.length) return 0;
+  const bySrc = new Map();
+  saved.forEach(x => {
+    const pic = (D.refPicOf ? D.refPicOf(x) : (x && (x.face || x.img))) || '';
+    if (pic && x && x.id && x.name) bySrc.set(pic, x);
+  });
+  if (!bySrc.size) return 0;
+  let n = 0;
+  const fixHolder = c => {
+    if (!c) return;
+    const imgs = Array.isArray(c.refImages) ? c.refImages : [];
+    const metas = Array.isArray(c.refMeta) ? c.refMeta : (c.refMeta = []);
+    imgs.forEach((src, i) => {
+      const x = bySrc.get(src);
+      if (!x) return;
+      const m = metas[i] || (metas[i] = { id: null, label: null });
+      if (m.id === x.id) return;
+      if (m.label && !/^@?搜索图·/.test(String(m.label))) return;   // 别的来源的同一张图：不抢
+      m.id = x.id; m.label = String(x.name); n++;
+    });
+    (Array.isArray(c.refParked) ? c.refParked : []).forEach(p => {
+      const x = p && bySrc.get(p.src);
+      if (!x) return;
+      p.meta = Object.assign({}, p.meta || {}, { id: x.id, label: String(x.name) }); n++;
+    });
+  };
+  (shots || []).forEach(sh => (sh && sh.candidates || []).forEach(fixHolder));
+  return n;
+}
 async function aiStoryboard() {
   /* 上一趟还在真跑（挑素材 / 反问判断 / 流式拆分）就不重开：两趟并发会抢同一个流式面板，
      写出来的字两趟叠在一起分不清是谁的。问答摆出来等人回答时不算忙 —— 那一趟用户可能已经
@@ -392,6 +923,14 @@ async function aiStoryboard() {
      档位就是 'no-new' 时整行藏起来（那一档本来就不建新档，不必再问一次）。 */
   fields.push({ key: 'assetNoNew', type: 'checkbox', label: '不新建素材', hint: '不往素材库建新档',
     value: SplitAssets.lastNoNew() === '1', hidden: scopeVal === SplitAssets.NO_NEW });
+  /* 联网找参考（开关，记住上次的选择）：没启用联网搜索时照样画，说明里讲清要去哪开。 */
+  const searchOn = await webSearchOn();
+  if (projOf() !== project) return;
+  fields.push({ key: 'webPics', type: 'checkbox', label: '联网找参考',
+    value: searchOn && webPicsLast(),
+    hint: searchOn
+      ? '拆分前先让 AI 找出需要参考图、需要存进素材库或需要你确认的东西，联网搜图给你挑'
+      : '需要先在「设置 → 联网搜索」里启用' });
   fields.push({ key: 'note', type: 'text', label: '备注（可选）',
     placeholder: '风格、节奏等要求', hint: '不写入提示词' });
   const v = await PromptForm.open({
@@ -411,6 +950,7 @@ async function aiStoryboard() {
   if (v.assetSrc) SplitAssets.remember(v.assetSrc);
   /* 勾选框那一行藏着时不递值（forms.js 的规矩）—— 那时档位是 'no-new'，本来就不建新档。 */
   if (v.assetNoNew !== undefined) SplitAssets.rememberNoNew(v.assetNoNew);
+  if (v.webPics !== undefined) webPicsRemember(!!v.webPics);
   /* 「素材范围优先」跟着这一趟走（Skill 声明了哪些组排在前面）。 */
   v.refRule = refRule;
   /* 这一趟建不建新素材：入表单那一刻定下来，一趟之内不改口
@@ -562,6 +1102,20 @@ async function aiBoardRun(v) {
   /* 这一趟的身份：用户点取消 / 新一轮顶掉它之后，每个 await 回来都靠它认出「这趟已经不作数」 */
   const run = { dead: false, project: projOf() };
   splitRun = run;
+  /* 第 0 步（开关开着才有）：联网找参考，挑中的图并进随附素材（排在用户自己附的后面）。 */
+  if (v.webPics) {
+    const extra = await webPicRound(v);
+    if (!splitAlive(run)) return;
+    if (extra === null) { splitRun = null; setStatus('已取消'); return; }
+    if (extra.media.length) v.media = (v.media || []).concat(extra.media);
+    /* 挑过图的条目进拆分结果的「素材确认」；拆分 AI 写成 @名字 的那几个，没存的落盘时改回文字。 */
+    v.webAssets = extra.assets || [];
+    v.webNames = extra.names || [];
+    /* 待确认的回答与每张搜索图的用途：并进这一趟「发给 AI 的备注」（只进请求，不落进提示词）。 */
+    if (extra.notes.length) {
+      v.note = [String(v.note || '').trim(), '【联网找参考】' + extra.notes.join('；')].filter(Boolean).join('\n');
+    }
+  }
   /* 随附素材 → 多模态输入（挑的时候已定型 dataURL，这里只过能力闸）。 */
   const mediaPrep = await prepareAttachments(v.media);
   if (!splitAlive(run)) return;
@@ -571,6 +1125,14 @@ async function aiBoardRun(v) {
   let draftPicChain = [];
   /* AI 回的 title（短片命名用；审查弹窗 sub 也报）。 */
   let lastParsed = null;
+  /* AI 标成「已并入上一镜」的现有镜头（shotId → {ref, scene}）：跨「按这句再改」几轮累积，
+     落盘时删掉。后来哪一轮又把它当「改」带回来了，就从这份里摘掉（以改为准）。 */
+  const dropMap = new Map();
+  const takeDrops = (parsed, reset) => {
+    if (reset) dropMap.clear();
+    ((parsed && parsed.drops) || []).forEach(d => dropMap.set(d.shotId, d));
+    ((parsed && parsed.items) || []).forEach(it => { if (it && it.upd && it.shotId) dropMap.delete(it.shotId); });
+  };
   /* 素材只问一次：审查弹窗里点「重新规划」重跑这一趟时复用同一份挑中名单，
      不然每次重试都多问一遍文字 AI（多扣一次 tokens，而挑出来的还是那几条）。 */
   let staged = null;
@@ -590,14 +1152,42 @@ async function aiBoardRun(v) {
   let splitInfo = null;
   /* 素材挑选也收进过程面板：范围内有条目时它是**真的一次文字 AI 调用**，
      干等没有下文看起来就像卡死了。同一趟只挑一次（staged 记住）。 */
+  /* 「素材范围」管到底：AI 看得见的名单（`{cast}`）、落盘时按 @名字 去库里拿图，都只在这一批里。
+     「不新建」「不导入」两档这一批是空的 —— 以前 `{cast}` 照旧塞进整个素材库，
+     AI 照着名单写了 @名字，落盘又按全库挂图，等于「不碰素材库」没生效。 */
+  const scopePool = SplitAssets.resolve(v.assetSrc).entries.slice();
+  let castText = scopePool.length ? BoardVars.castOf(scopePool)
+    : '（这一趟不使用素材库：不要用 @名字 引用素材库里的条目，人物、场景、物品都在提示词里用文字写清外貌；'
+      + (v.noNew ? '也不要新建素材）' : '需要反复出现的主体可以按要求起新名）');
   const ensureStaged = async () => {
     if (staged) return staged;
-    const mine = { phase: 'loading', busy: true, note: '正在按素材范围挑这一次要用的素材…' };
-    splitUI = mine;
-    renderSplitPanel();
-    staged = await SplitAssets.stage(REGOf(), v.script, v.assetSrc, v.refRule);
-    if (splitUI === mine) splitUI = null;
-    if (splitAlive(run) && staged.warn) Toast.warn(staged.warn);
+    /* 范围里有条目时：AI 先挑一遍 → 摆出来让用户增删（「AI 先挑，我再增删」）。
+       这一步在拆分的过程弹窗开出来**之前**做（自己开一张过程卡、挑完关掉），
+       否则挑素材那张弹窗会把过程弹窗顶掉。范围是空的（不新建 / 不导入）就不问也不摆。 */
+    const scopeN = SplitAssets.resolve(v.assetSrc).entries.length;
+    let pdlg = null;
+    if (scopeN && !splitDlg) {
+      pdlg = PromptReview.openProcess({ size: 'workflow', title: '挑这一次要用的素材',
+        onAbort: () => { run.dead = true; } });
+      InlinePolish.loading(pdlg.querySelector('#prBody'), '正在按素材范围挑这一次要用的素材…');
+    } else {
+      const mine = { phase: 'loading', busy: true, note: '正在按素材范围挑这一次要用的素材…' };
+      splitUI = mine;
+      renderSplitPanel();
+    }
+    const st = await SplitAssets.stage(REGOf(), v.script, v.assetSrc, v.refRule);
+    if (pdlg) PromptReview.closeProcess(pdlg);
+    else if (splitUI && splitUI.phase === 'loading') splitUI = null;
+    if (!splitAlive(run)) { staged = st; return staged; }
+    if (st.warn) Toast.warn(st.warn);
+    if (scopeN && pdlg) {
+      const fin = await pickAssetsDialog(v, st);
+      if (fin === null) { run.dead = true; splitRun = null; setStatus('已取消'); staged = st; return staged; }
+    }
+    staged = st;
+    /* 用户手加的、范围外的条目也进这一趟的名单与挂图池。 */
+    (staged.picked || []).forEach(x => { if (scopePool.indexOf(x) < 0) scopePool.push(x); });
+    castText = scopePool.length ? BoardVars.castOf(scopePool) : castText;
     return staged;
   };
   /* 现有清单是不是只有空占位：每一场都还是默认名、每一镜都还没动过 ——
@@ -613,8 +1203,10 @@ async function aiBoardRun(v) {
      · `{dur}`    —— 时长区间那句 */
   const varsOf = (boardText2, what) => BoardVars.vars({
     what: what === undefined ? (v.script || '') : String(what || ''),
-    cast: BoardVars.castOf(SplitAssets.named()),
-    assets: BoardVars.assetsOf(staged ? staged.picked : [], x => (window.Chars && Chars.descOf) ? Chars.descOf(x) : ''),
+    cast: castText,
+    assets: (staged && staged.picked && staged.picked.length)
+      ? BoardVars.assetsOf(staged.picked, x => (window.Chars && Chars.descOf) ? Chars.descOf(x) : '')
+      : '（这一次没有选中的素材）',
     board: boardText2 == null ? boardText : boardText2,
     dur: boardDurNote(),
     models: modelsTextOf(),
@@ -634,6 +1226,7 @@ async function aiBoardRun(v) {
         text: boardListOfItems(out),
         TextAI: window.TextAI, parseJsonLoose,
       });
+      newAssets.plan = confirmRowsOf(newAssets, v.webAssets || []);
     } catch (e) {
       newAssets = { raw: [], plan: [], skipped: [], warn: '没问成新素材（' + errText(e) + '），这一次不建新素材' };
       Toast.warn(newAssets.warn);
@@ -646,10 +1239,10 @@ ${fillSkillVars(splitSysOf(), varsOf())}
 约束：由你决定拆几个镜头、每一镜多长。${boardDurNote()}${staged.rule}`;
   const userOfRun = () => `剧本/修改要求：\n${v.script}` + userNoteLine(v)
     + (boardText
-      ? ('\n\n当前已有分镜（清单里的 ref 就是镜头编号：要改哪一镜就带它的 ref，原样保留的也带 ref 原样输出；'
-        + '新镜头不带 ref。场景名照抄已有场景名才能归并，确要新开剧情段落才另起新名。别重复已有的镜头）:\n'
-        + boardText)
-      : '\n\n当前还没有实际分镜（只有空占位）：直接按正文从零拆一份完整方案。');
+      ? ('\n\n当前已有分镜（清单里的 ref 就是镜头编号）：只输出要改的镜头（overrides 里带 ref、只写改的字段）'
+        + '和要新增的镜头（adds；场景名照抄已有场景名才能归并）；没提到的镜头原样保留，不要输出。'
+        + '别重复已有的镜头）:\n' + boardText)
+      : '\n\n当前还没有实际分镜（只有空占位）：全部镜头放进 adds，从零拆一份。');
   const ask = async () => {
     await ensureStaged();
     if (!splitAlive(run)) return null;
@@ -672,6 +1265,7 @@ ${fillSkillVars(splitSysOf(), varsOf())}
     const j = parseJsonLoose(txt);
     const parsed = boardFullItemsOf(j, snapBoard(projOf().scenes), mediaPrep.pics);
     if (!parsed.items.length) throw new Error(j ? 'AI 输出里没有镜头' : 'AI 没有给出可用的分镜结构');
+    takeDrops(parsed, true);
     draftPicUnknown = parsed.unknownRefs;
     draftPicChain = parsed.picChain;
     lastParsed = parsed;
@@ -687,6 +1281,19 @@ ${fillSkillVars(splitSysOf(), varsOf())}
       models: chainModelList(), canDur: durWritable(), maxName: 12, keep: it => !!it.upd,
     });
     const out = splitInfo.items;
+    /* 稀疏规格里「没改的镜头」不进 AI 输出，但审查弹窗要列全供用户挑选 / 再改：
+       拆段之后并入，标 kept（原样展示、落盘跳过；用户在弹窗里动过才翻 upd）。 */
+    (parsed.keptItems || []).forEach(ki => {
+      out.push({
+        key: ki.ref, ref: ki.ref, shotId: ki.shotId,
+        scene: ki.scene, curScene: ki.scene,
+        name: ki.orig.name || '', dur: ki.orig.dur || null, note: ki.orig.note || '',
+        text: ki.orig.prompt || '', chain: ki.orig.chain || '', pics: [],
+        model: ki.orig.model || '', params: {},
+        upd: false, kept: true, orig: ki.orig,
+        label: '未改 · ' + ki.scene + ' · ' + ki.ref,
+      });
+    });
     lastOut = out;
     /* ---- 第 4 段：这份方案里有没有「该新建一条素材」的主体 ----
        问失败**不拦**这一趟拆分：照实报一句，按「不建新素材」继续。 */
@@ -720,12 +1327,25 @@ ${fillSkillVars(splitSysOf(), varsOf())}
     const cfgN = rows.filter(it => it.cfg && it.cfg.modelChosen).length;
     const fixN = rows.filter(it => it.cfgNotes && it.cfgNotes.length).length;
     return [
-      '改 ' + rows.filter(it => it.upd).length + ' 镜 · 新增 ' + rows.filter(it => !it.upd).length + ' 镜',
+      '改 ' + rows.filter(it => it.upd).length + ' 镜 · 新增 ' + rows.filter(it => !it.upd && !it.kept).length + ' 镜'
+        + (rows.some(it => it.kept) ? ' · 未改 ' + rows.filter(it => it.kept).length + ' 镜（原样保留）' : ''),
+      dropMap.size ? '合并后删除 ' + dropMap.size + ' 镜（' + [...dropMap.values()].map(d => d.ref).join('、') + '）' : '',
       lastParsed.unknownRefs ? lastParsed.unknownRefs + ' 个 ref 对不上，按新镜头写入' : '',
       splitInfo && splitInfo.split ? '长镜头拆分 ' + splitInfo.split + ' 镜' : '',
       /* 「谁指定了型号」与「哪几镜的配置被程序按声明收正过」各报一句：
          前者是用户要看的决定，后者是「AI 写的值与声明对不上」的实数。 */
       cfgN ? cfgN + ' 镜指定了型号' : '',
+      (() => {
+        const cat = shotCatalog();
+        const capOf = it => {
+          const key = (it.cfg && it.cfg.modelKey) || (it.base && it.base.modelKey) || '';
+          const e = (key && cat.byKey.get(key)) || (cat.list || [])[0];
+          if (!e) return Infinity;
+          return (e.roles || []).indexOf('reference_image') >= 0 ? (Number((e.roleMax || {}).reference_image) || 1) : 0;
+        };
+        const over = rows.filter(it => it.chain !== 'tail' && (it.pics || []).length > capOf(it)).length;
+        return over ? over + ' 镜点的参考图超过型号上限（写入时先挂重要的，其余暂存）' : '';
+      })(),
       fixN ? fixN + ' 镜的配置按声明收正' : '',
       mediaInfoOf(mediaPrep, draftPicUnknown, unusedPicsOf(mediaPrep.pics, rows.map(it => it.pics)),
         draftPicChain.length + ((splitInfo && splitInfo.picDropped) || []).length),
@@ -751,6 +1371,9 @@ ${fillSkillVars(splitSysOf(), varsOf())}
        这一趟不建新档时整块不画（没有要建的东西）。 */
     assetEditable: !noNew,
     assets: (newAssets && newAssets.plan) || [],
+    /* 分组：默认存进项目组；可从已有分组里挑，或直接写一个新组名。 */
+    assetGroupDefault: (() => { try { return Groups.assetGroupName(WSOf(), projOf()) || ''; } catch (e) { return ''; } })(),
+    assetGroups: (() => { try { return ((window.Chars && Chars.Lib && Chars.Lib.groups()) || []).map(g => g && g.name).filter(Boolean); } catch (e) { return []; } })(),
     onAssets: (list) => { chosenAssets = list || []; },
     /* 「按这句再改」（审查弹窗里那一行）：弹窗把**此刻这份**（含用户手改）递回来当底稿，
        AI 按 split_follow 契约在它上面改一轮（输出改后的**完整方案**），流式画在弹窗里。 */
@@ -767,6 +1390,7 @@ ${fillSkillVars(TextAI.prompt('split_follow'), varsOf(boardListOfItems(current),
       const j = parseJsonLoose(txt);
       const parsed2 = boardFullItemsOf(j, snapBoard(run.project.scenes), mediaPrep.pics);
       if (!parsed2.items.length) throw new Error('AI 的调整结果里没有镜头');
+      takeDrops(parsed2, false);
       draftPicUnknown = parsed2.unknownRefs;
       draftPicChain = parsed2.picChain;
       lastParsed = parsed2;
@@ -834,6 +1458,36 @@ ${fillSkillVars(TextAI.prompt('split_follow'), varsOf(boardListOfItems(current),
   }
   /* ---- 落盘（唯一写点 applyBoardFull）：ref 行就地改、新行按场景归并追加 ---- */
   const r0 = applyBoardFull(reviewed, proj.scenes, mediaPrep.pics);
+  /* ---- 合并删除：AI 标「已并入上一镜」的现有镜头 ----
+     硬拦两类，照实报数、留给用户在左栏自己删：
+       · 正在生成（Wb.stLive）—— 提交出去收不回来，删了任务结果就没处落；
+       · 已有生成结果或已被选用 —— 那是花过钱的内容，自动删不得。
+     用户在审查弹窗里又把它当「改」认下的（reviewed 里有它的 shotId）也不删。 */
+  const keptIds = new Set((reviewed || []).filter(it => it && it.upd && it.shotId).map(it => it.shotId));
+  const dropRes = { n: 0, refs: [], live: [], made: [] };
+  dropMap.forEach((d, id) => {
+    if (keptIds.has(id)) return;
+    let sc = null, sh = null;
+    for (const s of (proj.scenes || [])) { const x = (s.shots || []).find(y => y && y.id === id); if (x) { sc = s; sh = x; break; } }
+    if (!sh) return;
+    const cands = sh.candidates || [];
+    if (cands.some(c => c && window.Wb && Wb.stLive && Wb.stLive(c.status))) { dropRes.live.push(d.ref); return; }
+    if (sh.selId || cands.some(c => c && c.status !== 'draft')) { dropRes.made.push(d.ref); return; }
+    if (removeShot(sc, sh)) { dropRes.n++; dropRes.refs.push(d.ref); }
+  });
+  if (dropRes.n && r0.at) {
+    /* 删了镜头之后下标会挪：按第一条写入的镜头重新找一次位置。 */
+    const first = (r0.touched || [])[0];
+    r0.at = null;
+    if (first) for (let i = 0; i < proj.scenes.length; i++) {
+      const k = (proj.scenes[i].shots || []).indexOf(first);
+      if (k >= 0) { r0.at = { scene: i, shot: k }; break; }
+    }
+  }
+  const dropNote = (dropRes.n ? '；合并后删除 ' + dropRes.n + ' 镜（' + dropRes.refs.join('、') + '）' : '')
+    + (dropRes.live.length ? '；' + dropRes.live.join('、') + ' 正在生成，没删' : '')
+    + (dropRes.made.length ? '；' + dropRes.made.join('、') + ' 已有生成结果，没删（可在左栏手动删）' : '');
+  const keptN = Math.max(0, r0.kept - dropRes.n - dropRes.live.length - dropRes.made.length);
   /* 新挂接续的镜头落到支持首帧的型号上：长镜拆段那一路已带型号，AI 手写 chain 的由它现挑。 */
   r0.touched.forEach(sh => {
     const def = defaultTakeOf(sh);
@@ -852,10 +1506,33 @@ ${fillSkillVars(TextAI.prompt('split_follow'), varsOf(boardListOfItems(current),
       if (!sc.sceneLibId && String(sc.name || '').trim() === nm) sc.sceneLibId = e.id;
     });
   });
-  markPendingTokens(r0.touched, landed.saved);
+  /* 占位符只给「还没有图」的那几条（建档时已经带搜索图的直接按 @名字 挂图）。 */
+  markPendingTokens(r0.touched, landed.saved.filter(x => !(x && (x.face || x.img || x.anchor))));
+  /* 用搜索图建档的素材：那张图在落盘时是按「搜索图·类别·名字」挂上的（没有素材 id）。
+     建档之后把它**认领**成这条素材的引用 —— refMeta 记上 id、标签换成素材名：
+     提示词里的 @名字 从此指向这张图；素材改名（renameShotRefs 按 id 刷标签）、
+     素材库换图（refreshLibRefs 按 id 跟新图）都跟得上。按图片地址认（建档用的就是同一张）。 */
+  bindWebPicsToLib(r0.touched, landed.saved || []);
+  /* 联网找参考的条目：拆分 AI 一律写成 @名字；最后没存进素材库（也不是库里已有）的那几个改回普通文字，
+     不留一个指不到任何东西的 @。 */
+  (() => {
+    const webNames = (v.webNames || []).filter(Boolean);
+    if (!webNames.length) return;
+    const lib = SplitAssets.named().concat(landed.saved || []);
+    const left = webNames.filter(nm => !lib.some(x => nameKey(String(x.name || '')) === nameKey(nm)));
+    if (!left.length) return;
+    r0.touched.forEach(sh => {
+      const d = defaultTakeOf(sh);
+      if (!d || !d.prompt) return;
+      let p = String(d.prompt);
+      left.forEach(nm => { p = p.replace(new RegExp('@' + reEscape(nm) + '(?![\\u3400-\\u9fffA-Za-z0-9·])', 'g'), nm); });
+      if (p !== d.prompt) d.prompt = p;
+    });
+  })();
   const assetNote = landed.saved.length
     ? '，新建素材 ' + landed.saved.length + ' 条（'
-      + (landed.group ? '组「' + landed.group + '」' : '未分组') + '，出图后自动补进参考图）'
+      + ([...(landed.groups || [])].map(g => g === '未分组' ? g : '组「' + g + '」').join('、') || '未分组')
+      + (landed.toDraw.length ? '；' + landed.toDraw.length + ' 条出图后自动补进参考图' : '') + '）'
     : (landed.failed.length ? '，有 ' + landed.failed.length + ' 条素材没建出来' : '');
   if (landed.failed.length) {
     Toast.warn('有素材没建出来：' + landed.failed.map(f => f.name + '（' + f.why + '）').join('、'));
@@ -872,17 +1549,38 @@ ${fillSkillVars(TextAI.prompt('split_follow'), varsOf(boardListOfItems(current),
   reportScenePics(r0.pics,
     '已写入 ' + r0.upd + ' 镜改动、' + r0.add + ' 个新镜头'
     + (r0.newScenes ? '、新开 ' + r0.newScenes + ' 个场景' : '')
-    + (r0.kept ? '；现有 ' + r0.kept + ' 镜未提及，原样保留' : '')
+    + (keptN ? '；现有 ' + keptN + ' 镜未提及，原样保留' : '')
+    + dropNote
     + (r0.unknownRefs ? '；' + r0.unknownRefs + ' 个 ref 对不上，按新镜头写入' : '')
     + chainNote + chainRefusedNote + overwriteNote
     + (nameBits.length ? '；' + nameBits.join('；') : '')
     + assetNote + clampNote(r0.clamped),
-    SplitAssets.bind(r0.touched.map(sh => ({ ...sh, candidates: [defaultTakeOf(sh)] })), staged.picked),
+    /* 挂图池 = 这一趟范围里的条目 + 这一趟刚建档的新素材（它们还是占位符，bind 会跳过、出图后再补挂）。 */
+    SplitAssets.bind(r0.touched.map(sh => ({ ...sh, candidates: [defaultTakeOf(sh)] })), staged.picked,
+      scopePool.concat(landed.saved || [])),
     { n: r0.picN, shots: r0.picShots, dup: r0.picDup, why: r0.picWhy, unknown: r0.picUnknown });
+  /* 风格类搜索图最后挂：上面那一步已经把随附图与 @素材的图挂好了，这里只吃剩下的空位；
+     挂不下的不硬挤（风格句已经写在每一镜的提示词里），照实说一声。 */
+  const styleRes = { n: 0, full: 0 };
+  (r0.styleJobs || []).forEach(jb => {
+    const x = bindShotPics(defaultTakeOf(jb.sh), jb.idxs, mediaPrep.pics);
+    styleRes.n += x.n || 0;
+    if (x.why) styleRes.full++;
+  });
+  /* AI 可能给现有镜头换了型号（上限变小）：按各镜现在的型号收一次，多的暂存不丢。 */
+  let fitParked = 0;
+  r0.touched.forEach(sh => {
+    /* 拆分镜写的是默认候选（applyBoardFull 的口径），按它收；cfg(sh) 是「当前查看那条」，不一定是它。 */
+    try { const t = defaultTakeOf(sh); if (t) fitParked += (fitRefsToModel(t).parked || 0); } catch (e) { /* 收不了就按提交时的截断走 */ }
+  });
+  if (fitParked) Toast.warn(fitParked + ' 张参考图超出所选型号的上限，已暂存（风格 / 场景参考先让位；换回收得多的型号会自动放回）', 7000);
+  if (styleRes.full) {
+    Toast.warn(styleRes.full + ' 个镜头的参考图已满，风格参考图没挂（画风已写在提示词里；需要的话在右栏换掉一张）', 7000);
+  }
   renderAll(); scheduleSave();
   /* 新素材可以顺便出预览图（确认框勾了才排队 —— 花钱任务不自动发）。
      不等出图结果：拆分镜本身已经落盘，出图是后面几步，用户可以先去干别的。 */
-  if (landed.saved.length) maybeFillNewAssetPics(landed.saved).catch(() => {});
+  if (landed.toDraw && landed.toDraw.length) maybeFillNewAssetPics(landed.toDraw).catch(() => {});
 }
 
   return {
