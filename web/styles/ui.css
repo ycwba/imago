@@ -1315,6 +1315,8 @@ dialog.ui-dlg:has(.pl-scope) .pr-foot { justify-content: flex-end; }
 #prDlg .pr-row.brow .bchain { flex: 0 0 auto; display: inline-flex; align-items: center; height: 20px; padding: 0 var(--sp-8);
   border-radius: var(--radius-10); font-size: var(--fs-11); color: var(--acc); white-space: nowrap;
   background: var(--acc-tint-10); border: var(--hair) solid var(--acc-line-32); }
+/* 没改过的镜头：弱化标记，与真正会就地更新的 ref 一眼分开。 */
+#prDlg .pr-row.brow .bchain.is-kept { color: var(--sub); background: var(--panel2); border-color: var(--line); }
 #prDlg .pr-row.brow textarea { flex: 1 1 auto; min-width: 0; }
 /* 分开镜审阅里的台词（`lineEditable`）：提示词与「说话的人 + 台词」上下两格。
    行的外框仍是 .brow，这里只多一列把两块正文包住；台词格与导演台右栏同高一行起步。 */

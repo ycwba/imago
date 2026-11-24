@@ -97,6 +97,13 @@ function snapBoard(scenes) {
       refs: !!((def && Array.isArray(def.refImages) && def.refImages.some(Boolean))
         || (def && Array.isArray(def.keyframes) && def.keyframes.some(k => k && k.assetId && !k.deleted))
         || (def && def.refVideo) || (def && def.refAudio)),
+      /* 已有参考图的原始地址 + 标签 / 库号（与 refImages 平行）：审查弹窗两个视图都要画出它们，
+         不能只报一句「有参考素材」。地址归一留给 apply.js（board.js 是纯算法，不碰 window.Api）。 */
+      refPics: (Array.isArray(def && def.refImages) ? def.refImages : []).map((src, i) => {
+        if (!src) return null;
+        const meta = (Array.isArray(def.refMeta) && def.refMeta[i]) || {};
+        return { src: String(src), label: String(meta.label || ''), assetId: meta.id ? String(meta.id) : '' };
+      }).filter(Boolean),
       /* 候选镜头摘要（只读）：AI 改稿时看得见这一镜已经有哪几条候选、各自要什么，
          免得把同一条重造一遍或当作没有。只列前 4 条，其余报数量。 */
       takes: cs.slice(0, 4).map(c => ({ status: takeStatusZh(c),
@@ -382,6 +389,21 @@ function applyBoardFull(items, scenes, pics) {
       /* 型号与配置：`it.cfg` 为空 = AI 没点名这一镜的配置，一个字都不动
          （现有镜头的型号、标准字段、`opts`、`adv` 全部原样保留）。 */
       if (it.cfg && def) applyToTake(def, it.cfg);
+      /* 摘掉「这一镜原本就有的参考图」：弹窗把已有图也画出来、可点 × 摘，
+         basePics 是进入弹窗时的那批下标；现在不在行 pics 里的就是要从镜头上真删的。
+         只删图片表里标了 fromRef 的（带 rawSrc），AI 这趟新点的图不在这个集合里。 */
+      if (def && Array.isArray(it.basePics) && it.basePics.length) {
+        const now = new Set((it.pics || []).slice());
+        it.basePics.forEach(i => {
+          if (now.has(i)) return;
+          const pic = (pics || [])[i];
+          if (!pic || !pic.fromRef || !pic.rawSrc) return;
+          const k = (Array.isArray(def.refImages) ? def.refImages : []).indexOf(pic.rawSrc);
+          if (k < 0) return;
+          def.refImages.splice(k, 1);
+          if (Array.isArray(def.refMeta)) def.refMeta.splice(k, 1);
+        });
+      }
       if (it.pics && it.pics.length) picJobs.push({ sh, idxs: it.pics });
       r.upd++; touched.push(sh);
       if (!atRef) atRef = sh;

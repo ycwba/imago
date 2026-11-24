@@ -875,6 +875,9 @@ window.CfgStrip = (function () {
   function openBoard(o, dlg, body, okBtn, resolve) {
     let uid = 0, rows = [];
     const canDur = !!o.durEditable, canEst = typeof o.estimate === 'function';
+    /* 图片地址由调用方（导演台 producers）在传 o.pics 前就地归一：随附图是 dataURL、
+       已有参考图过 assetSrc/mediaSrc，这里只认现成 src —— ui 层不直接读 domain 的 Api。 */
+    const picSrcOf = p => String((p && p.src) || '');
     /* 「型号与配置」那一行只在调用方递了适配器时画（只有导演台会递）：
        这一层不认识型号目录、也不认识任何配置键 —— 画几项、能取什么值、改一格写到哪儿，
        全问 `o.cfg`。没有适配器时整块不出现，平铺与其它调用方一个字节都不变。 */
@@ -914,8 +917,11 @@ window.CfgStrip = (function () {
              本层不认识它们的内容 —— 画什么、改一格写哪儿，全由调用方递进来的 `o.cfg` 适配器说。 */
           cfg: (src.cfg && typeof src.cfg === 'object') ? src.cfg : null,
           base: (src.base && typeof src.base === 'object') ? src.base : null,
-          /* AI 点的随附图：只存合法下标。 */
-          pics: pr ? pr.slice() : [] };
+          /* AI 点的随附图 + 这一镜已有的参考图：只存合法下标（两者已在 producers 侧并成一张表）。
+             basePics 是「进入弹窗前就有」的那批：摘掉它们要真正从镜头上删，不是只从这一行摘。 */
+          pics: pr ? pr.slice() : [],
+          basePics: Array.isArray(src.basePics)
+            ? src.basePics.filter(i => Number.isInteger(i) && i >= 0 && i < picsN) : [] };
       });
     }
     rows = normAll(o.items);
@@ -931,20 +937,42 @@ window.CfgStrip = (function () {
        由这里插进去 —— 删条目、拖动、改秒数之后这一行必须跟着变，而它变得**不许动清单**。 */
     const sum = document.createElement('div');
     sum.className = 'pr-sum';
+    /* 修改一份已有分镜时给两个视图：只看这一趟动过的 / 看改完后的全部。
+       没有「改」这回事时（纯新增 / 平铺弹窗）不画这一档 —— 全是改动，分了也没意义。
+       复用公共 `.ui-seg`（gen.js 的候选筛选同款），不另起组件。 */
+    const canSeg = (o.items || []).some(x => x && (x.kept || x.upd));
+    let view = 'changed';
+    const isChanged = r => !!(r && (r.edited || (r.raw && (r.raw.upd || r.raw.kept !== true))));
     sum.innerHTML = `<span class="s"><i>镜数</i><b id="prN">0</b></span>
       <span class="s"><i>总时长</i><b id="prTot">—</b></span>
       ${canEst ? '<span class="s"><i>估价</i><b id="prEst">—</b></span>' : ''}
+      ${canSeg ? '<span class="ui-seg pr-view" role="tablist" aria-label="分镜视图">'
+        + '<button type="button" class="on" data-view="changed" aria-pressed="true">仅改动 <b id="prChangedN">0</b></button>'
+        + '<button type="button" data-view="all" aria-pressed="false">全部</button></span>' : ''}
       <span class="pn" id="prPin" hidden></span>`;
     dlg.querySelector('.pr-head').after(sum);
     const qN = sum.querySelector('#prN'), qTot = sum.querySelector('#prTot');
     const qEst = sum.querySelector('#prEst'), qPin = sum.querySelector('#prPin');
+    /* 切视图只重画清单：sum（含芯片）、输入框的数据、okBtn 的 rows 全不动。 */
+    if (canSeg) sum.querySelectorAll('[data-view]').forEach(b => {
+      b.onclick = () => {
+        const v = b.dataset.view;
+        if (v === view) return;
+        view = v;
+        sum.querySelectorAll('[data-view]').forEach(x => {
+          const on = x.dataset.view === view;
+          x.classList.toggle('on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        paint();
+      };
+    });
 
     /* 按**相邻同名**并组（拖动只在一场内换序，所以相邻就足够，不必全场排序）。
        名字不叫 `groups` —— 那个名字是 `Chars.Lib` 分组名单三兄弟的一份判据（按 `nameKey` 合并），
        这一处只是「弹窗里把同一场的镜头画在同一个组头下面」，两件事共用一个名字迟早让人认错。 */
-    function sceneGroups() {
+    function sceneGroups(list) {
       const out = []; let cur = null;
-      rows.forEach(r => {
+      (list || rows).forEach(r => {
         if (!cur || cur.scene !== r.scene) { cur = { scene: r.scene, items: [] }; out.push(cur); }
         cur.items.push(r);
       });
@@ -962,10 +990,11 @@ window.CfgStrip = (function () {
       const picThumbs = (Array.isArray(o.pics) && r.pics && r.pics.length)
         ? `<span class="pr-pics">${r.pics.map(i => {
             const p = (o.pics || [])[i];
-            if (!p || !p.src) return '';
-            return `<span class="pr-pic" data-lb="${i}" title="图${i + 1}${p.label ? ' · ' + esc(p.label) : ''}（点开大图）">
-              <img src="${p.src}" alt=""><button type="button" class="pr-picrm" data-picrm="${i}" data-u="${r.u}"
-                title="这次不挂这张图">${icon('close', 10)}</button></span>`;
+            const src = picSrcOf(p);
+            if (!src) return '';
+            return `<span class="pr-pic${(r.basePics || []).indexOf(i) >= 0 ? ' is-base' : ''}" data-lb="${i}" title="图${i + 1}${p.label ? ' · ' + esc(p.label) : ''}（点开大图）">
+              <img src="${src}" alt=""><button type="button" class="pr-picrm" data-picrm="${i}" data-u="${r.u}"
+                title="这一镜不挂这张图">${icon('close', 10)}</button></span>`;
           }).join('')}</span>` : '';
       /* 配置条挂在正文下面（在 `.bcol` 内）：只画控件，不写解释句。 */
       const cfgCell = CFG ? `<div class="bcfg" data-u="${r.u}">${cfgStripHTML(r)}</div>` : '';
@@ -973,8 +1002,12 @@ window.CfgStrip = (function () {
         ? `<div class="bcol">${picThumbs}${textCell}${cfgCell}</div>` : textCell;
       const chain = r.chain === 'tail'
         ? '<span class="bchain" title="尾帧接首帧">接上一镜</span>' : '';
-      /* 带 ref 的行是「改这一镜现有内容」：把编号亮出来，与新增的行一眼分开。 */
-      const refTag = (r.raw && r.raw.ref) ? `<span class="bchain" title="写入时就地更新这一镜">${esc(String(r.raw.ref))}</span>` : '';
+      /* 带 ref 的行是「改这一镜现有内容」：把编号亮出来，与新增的行一眼分开。
+         没动过的 kept 行要说清「原样保留」，别让人以为写入时会覆盖它。 */
+      const keptRow = !!(r.raw && r.raw.kept && !r.edited);
+      const refTag = (r.raw && r.raw.ref)
+        ? `<span class="bchain${keptRow ? ' is-kept' : ''}" title="${keptRow ? '这一镜没改，原样保留' : '写入时就地更新这一镜'}">${esc(keptRow ? '未改 · ' + String(r.raw.ref) : String(r.raw.ref))}</span>`
+        : '';
       return `<div class="pr-row brow${r.edited ? ' pin' : ''}" data-u="${r.u}" data-scene="${esc(r.scene)}">
         <span class="grip" draggable="true" title="在本场景内拖动排序">${icon('list', 12)}</span>
         <span class="no">${r.no}</span>
@@ -989,11 +1022,14 @@ window.CfgStrip = (function () {
       /* 「待建素材」那块在镜头清单**上面** —— 它决定的是「这一镜引用谁」，
          放在下面会被镜头那一大堆挤到看不见。 */
       keepBodyScroll(body, () => {
-        body.innerHTML = assetRowsHTML() + (rows.length
-          ? sceneGroups().map(g => `<div class="pr-grp" data-scene="${esc(g.scene)}">
+        /* 视图只管**显示哪几行**：出口的 rows / snapshot / 估价 / okBtn 一律读全量，
+           切到「仅改动」绝不能把 kept 行从采用结果里删掉。 */
+        const shown = (!canSeg || view === 'all') ? rows : rows.filter(isChanged);
+        body.innerHTML = assetRowsHTML() + (shown.length
+          ? sceneGroups(shown).map(g => `<div class="pr-grp" data-scene="${esc(g.scene)}">
               <div class="gh"><b>${esc(g.scene)}</b><span class="gn">${g.items.length} 镜</span></div>
               ${g.items.map(rowHTML).join('')}</div>`).join('')
-          : `<div class="pr-loading">${esc(o.empty || '没有可用的镜头')}</div>`);
+          : `<div class="pr-loading">${esc(canSeg && !rows.length ? (o.empty || '没有可用的镜头') : '这一趟没有改动，切到「全部」看改完后的分镜')}</div>`);
       });
       okBtn.disabled = !rows.length;
       bindRows();
@@ -1028,7 +1064,9 @@ window.CfgStrip = (function () {
           if (e.target.closest('[data-picrm]')) return;
           const p = (o.pics || [])[+el.dataset.lb];
           if (!p || !window.Wb || !Wb.lightbox) return;
-          try { Wb.lightbox.open(p, o.pics); } catch (err) { /* 灯箱没就绪就当没点 */ }
+          /* 灯箱整表入手：把这一份的地址也归一，否则缩略看着正常、放大却是被 CSP 拦掉的外链。 */
+          const table = (o.pics || []).map(x => Object.assign({}, x, { src: picSrcOf(x) }));
+          try { Wb.lightbox.open(table[+el.dataset.lb] || p, table); } catch (err) { /* 灯箱没就绪就当没点 */ }
         };
       });
       body.querySelectorAll('[data-del]').forEach(b => {
@@ -1117,6 +1155,8 @@ window.CfgStrip = (function () {
         if (sub) sub.textContent = o.describe(snapshot()) || '';
       }
       qN.textContent = String(rows.length);
+      const chgN = sum.querySelector('#prChangedN');
+      if (chgN) chgN.textContent = String(rows.filter(isChanged).length);
       if (canDur) {
         let tot = 0, miss = 0;
         rows.forEach(r => { if (r.dur == null) miss++; else tot += r.dur; });

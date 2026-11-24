@@ -119,6 +119,65 @@ function unusedPicsOf(pics, lists) {
   lists.forEach(l => (l || []).forEach(i => used.add(i)));
   return (pics || []).map((p, i) => used.has(i) ? null : i).filter(x => x != null);
 }
+/* 把「这一镜已有的参考图」并进审查弹窗的图片表：追加到随附图的**末尾**（AI 的图号照旧指向前段），
+   按 src 去重，返回 {pics, baseOf}——baseOf 是 shotId → 已有图在 pics 里的下标。
+   行的 `basePics` 记的就是这批下标：弹窗里与 AI 点的图一起显示 / 可摘；落盘时已有图不重挂、
+   被摘掉的按 rawSrc 从 def.refImages/refMeta 真正删掉（applyBoardFull）。
+   原表（mediaPrep.pics）一个字不动 —— 报数里的「随附参考图 N 张」不含这些已有图。 */
+function withRefPics(snap, basePics) {
+  const pics = (basePics || []).slice();
+  const at = new Map();
+  pics.forEach((p, i) => { if (p && p.src) at.set(p.src, i); });
+  const baseOf = new Map();
+  const A = window.Api || {};
+  const norm = raw => {
+    const s = String(raw == null ? '' : raw);
+    if (!s) return '';
+    if (/^data:/i.test(s) || /^\/(getv|fetch|asset)\?/i.test(s) || /^\/asset\//i.test(s)) return s;
+    if (A.mediaSrc) return A.mediaSrc(s);
+    return s;
+  };
+  (snap || []).forEach(S => (S.shots || []).forEach(t => {
+    const idxs = [];
+    (t.refPics || []).forEach(rp => {
+      if (!rp || !rp.src) return;
+      const key = rp.assetId ? ('id:' + rp.assetId) : ('src:' + rp.src);
+      let i = at.get(key);
+      if (i == null) {
+        const src = rp.assetId && A.assetSrc ? A.assetSrc(rp.assetId) : norm(rp.src);
+        i = pics.length;
+        pics.push({ kind: 'image', src, rawSrc: rp.src, label: rp.label || '', assetId: rp.assetId || '', fromRef: true });
+        at.set(key, i);
+      }
+      if (!idxs.includes(i)) idxs.push(i);
+    });
+    if (idxs.length) baseOf.set(t.sh.id, idxs);
+  }));
+  return { pics, baseOf };
+}
+/* 未改镜头进审查弹窗的那一行（首轮稀疏规格 / follow 漏抄的镜头两处共用一份）：
+   原样展示、落盘跳过；用户在弹窗里动过 forms.js 会翻成 upd:true 再就地写。
+   basePics 是它本来就挂着的参考图，弹窗里要画出来、也能摘。 */
+/* 给一轮解析出来的「改镜行」补上这一镜本来挂着的参考图下标（首轮 / follow 两处共用）。 */
+function attachBasePics(list, baseOf) {
+  (list || []).forEach(it => {
+    if (!it || !it.shotId) return;
+    it.basePics = ((baseOf && baseOf.get(it.shotId)) || []).slice();
+    if (it.basePics.length) it.pics = [...new Set((it.pics || []).concat(it.basePics))];
+  });
+}
+function keptRowOf(ki, baseOf) {
+  const base = ((baseOf && baseOf.get(ki.shotId)) || []).slice();
+  return {
+    key: ki.ref, ref: ki.ref, shotId: ki.shotId,
+    scene: ki.scene, curScene: ki.scene,
+    name: ki.orig.name || '', dur: ki.orig.dur || null, note: ki.orig.note || '',
+    text: ki.orig.prompt || '', chain: ki.orig.chain || '', pics: base.slice(),
+    model: ki.orig.model || '', params: {},
+    upd: false, kept: true, orig: ki.orig, basePics: base,
+    label: '未改 · ' + ki.scene + ' · ' + ki.ref,
+  };
+}
 
 /* ---------- 拆分镜的「AI 反问」那一轮（与润色同一套两段式）----------
    过程状态存 splitUI；转圈 / 反问 / 流式都画在**一张居中弹窗**里（PromptReview.openProcess），
@@ -1118,6 +1177,10 @@ async function aiBoardRun(v) {
   }
   /* 随附素材 → 多模态输入（挑的时候已定型 dataURL，这里只过能力闸）。 */
   const mediaPrep = await prepareAttachments(v.media);
+  /* 审查弹窗的图片表：默认就是这趟随附图；AI 解析出镜头后会把「已有参考图」追加成副本表
+     （见 withRefPics），弹窗渲染与落盘都读这一份。初始化成原表，让「重新规划」等未重解析的
+     路径仍有表可用。 */
+  let reviewPics = mediaPrep.pics;
   if (!splitAlive(run)) return;
   /* AI 写了但对不上的 ref / 图号（每轮重算）：弹窗 sub 照实报数。 */
   let draftPicUnknown = 0;
@@ -1263,7 +1326,10 @@ ${fillSkillVars(splitSysOf(), varsOf())}
     }
     if (!splitAlive(run)) return null;   // 取消：这一趟的结果不再用（弹窗已收，面板不在屏幕上）
     const j = parseJsonLoose(txt);
-    const parsed = boardFullItemsOf(j, snapBoard(projOf().scenes), mediaPrep.pics);
+    const snap = snapBoard(projOf().scenes);
+    const refTbl = withRefPics(snap, mediaPrep.pics);
+    reviewPics = refTbl.pics;                  // 弹窗与落盘共用这张含已有图的副本表
+    const parsed = boardFullItemsOf(j, snap, mediaPrep.pics);
     if (!parsed.items.length) throw new Error(j ? 'AI 输出里没有镜头' : 'AI 没有给出可用的分镜结构');
     takeDrops(parsed, true);
     draftPicUnknown = parsed.unknownRefs;
@@ -1281,19 +1347,13 @@ ${fillSkillVars(splitSysOf(), varsOf())}
       models: chainModelList(), canDur: durWritable(), maxName: 12, keep: it => !!it.upd,
     });
     const out = splitInfo.items;
+    /* 改镜行补上「这一镜本来就有」的参考图下标：弹窗里与 AI 这趟点的图一起显示、可摘；
+       没有的话 kept 行与改镜行都会把已有图漏掉（用户看着像图丢了）。basePics 落盘时用来
+       识别「弹窗里摘掉的是一张已有图」——AI 这趟点的图不在这个集合里。 */
+    attachBasePics(out.filter(it => it && it.upd), refTbl.baseOf);
     /* 稀疏规格里「没改的镜头」不进 AI 输出，但审查弹窗要列全供用户挑选 / 再改：
        拆段之后并入，标 kept（原样展示、落盘跳过；用户在弹窗里动过才翻 upd）。 */
-    (parsed.keptItems || []).forEach(ki => {
-      out.push({
-        key: ki.ref, ref: ki.ref, shotId: ki.shotId,
-        scene: ki.scene, curScene: ki.scene,
-        name: ki.orig.name || '', dur: ki.orig.dur || null, note: ki.orig.note || '',
-        text: ki.orig.prompt || '', chain: ki.orig.chain || '', pics: [],
-        model: ki.orig.model || '', params: {},
-        upd: false, kept: true, orig: ki.orig,
-        label: '未改 · ' + ki.scene + ' · ' + ki.ref,
-      });
-    });
+    (parsed.keptItems || []).forEach(ki => out.push(keptRowOf(ki, refTbl.baseOf)));
     lastOut = out;
     /* ---- 第 4 段：这份方案里有没有「该新建一条素材」的主体 ----
        问失败**不拦**这一趟拆分：照实报一句，按「不建新素材」继续。 */
@@ -1361,8 +1421,8 @@ ${fillSkillVars(splitSysOf(), varsOf())}
     describe: boardReviewSummary,
     validate: () => splitAlive(run) ? '' : '项目已切换，请重新拆分',
     items, applyLabel: '写入这份分镜',
-    /* 行上挂图缩略图要从这张表里取（src）—— AI 点的图按这一格渲染、可就地摘。 */
-    pics: mediaPrep.pics,
+    /* 行上挂图缩略图要从这张表里取（src）—— AI 点的图 + 这一镜已有的参考图都按这一格渲染、可就地摘。 */
+    pics: reviewPics,
     retry: ask,
     mode: 'board', durEditable: durWritable(), estimate: boardEstimate,
     /* 型号与配置那一行（只有导演台会递这一份适配器）：公共弹窗按它画控件、把改动交回来。 */
@@ -1388,7 +1448,10 @@ ${fillSkillVars(TextAI.prompt('split_follow'), varsOf(boardListOfItems(current),
         { signal: ctl.signal, media: mediaPrep.media }, ctl.push);
       if (!splitAlive(run)) throw new Error('项目已切换或拆分已取消');
       const j = parseJsonLoose(txt);
-      const parsed2 = boardFullItemsOf(j, snapBoard(run.project.scenes), mediaPrep.pics);
+      const snap2 = snapBoard(run.project.scenes);
+      const refTbl2 = withRefPics(snap2, mediaPrep.pics);
+      reviewPics = refTbl2.pics;
+      const parsed2 = boardFullItemsOf(j, snap2, mediaPrep.pics);
       if (!parsed2.items.length) throw new Error('AI 的调整结果里没有镜头');
       takeDrops(parsed2, false);
       draftPicUnknown = parsed2.unknownRefs;
@@ -1400,6 +1463,10 @@ ${fillSkillVars(TextAI.prompt('split_follow'), varsOf(boardListOfItems(current),
         models: chainModelList(), canDur: durWritable(), maxName: 12, keep: it => !!it.upd,
       });
       const next = splitInfo.items;
+      /* 与首轮同一份底稿：这一镜已有的参考图也带进弹窗（AI 这轮重列镜头时会漏掉它们）。 */
+      attachBasePics(next, refTbl2.baseOf);
+      /* 与首轮一致：AI 这一轮漏抄的现有镜头原样并入，别让 follow 一次就把它们从屏上抹掉。 */
+      (parsed2.keptItems || []).forEach(ki => next.push(keptRowOf(ki, refTbl2.baseOf)));
       lastOut = next;
       newAssets = noNew ? { raw: [], plan: [], skipped: [] } : null;
       if (!noNew) {
@@ -1457,7 +1524,7 @@ ${fillSkillVars(TextAI.prompt('split_follow'), varsOf(boardListOfItems(current),
     overwrote = true;
   }
   /* ---- 落盘（唯一写点 applyBoardFull）：ref 行就地改、新行按场景归并追加 ---- */
-  const r0 = applyBoardFull(reviewed, proj.scenes, mediaPrep.pics);
+  const r0 = applyBoardFull(reviewed, proj.scenes, reviewPics);
   /* ---- 合并删除：AI 标「已并入上一镜」的现有镜头 ----
      硬拦两类，照实报数、留给用户在左栏自己删：
        · 正在生成（Wb.stLive）—— 提交出去收不回来，删了任务结果就没处落；

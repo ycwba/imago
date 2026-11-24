@@ -294,4 +294,29 @@ assert.ok(text.includes('型号：探针 · shot-a · fast'), '清单正文要�
   assert.equal(merged.drops[0].ref, 's1-2');
 }
 
-console.log('✓ 导演台分镜工具：快照 / 清单 / 统一格式解析与落盘 / 命名判据 / 场景认回 / 稀疏变更规格');
+/* 已有参考图：快照要带出地址与标签；摘掉一张（basePics 里、不在 pics 里）要真的从候选删掉。 */
+{
+  const sc = [{ id: 'scX', name: '场', shots: [{ id: 'sx', name: '', candidates: [{
+    vid: 'cx', status: 'draft', origin: 'auto', prompt: '原词', dur: 5,
+    refImages: ['/asset/la_a?v=2', '/asset/la_b?v=2'],
+    refMeta: [{ id: 'la_a', label: '小雅' }, { id: 'la_b', label: '阿伟' }],
+  }] }] }];
+  const sp = tools.snapBoard(sc);
+  assert.equal(sp[0].shots[0].refPics.length, 2, '快照带出每一张已有参考图');
+  assert.equal(sp[0].shots[0].refPics[0].label, '小雅', '快照带出 refMeta 的显示名');
+  assert.equal(sp[0].shots[0].refPics[1].assetId, 'la_b', '快照带出库条目 id');
+  /* 弹窗图片表：前段是这趟随附图（图1），后段追加已有图（图2、图3）。 */
+  const picsTable = [{ kind: 'image', src: 'data:image/png;base64,AA' },
+    { kind: 'image', src: '/asset/la_a?v=2', rawSrc: '/asset/la_a?v=2', fromRef: true },
+    { kind: 'image', src: '/asset/la_b?v=2', rawSrc: '/asset/la_b?v=2', fromRef: true }];
+  /* 用户摘掉第二张已有图：basePics = [1,2]，pics 只剩 [0,2]。 */
+  const row = { upd: true, shotId: 'sx', text: '原词', name: '', dur: 5, note: '', chain: '',
+    pics: [0, 2], basePics: [1, 2], cfg: null };
+  const r = tools.applyBoardFull([row], sc, picsTable);
+  assert.equal(r.upd, 1);
+  const def = sc[0].shots[0].candidates[0];
+  assert.deepEqual(def.refImages, ['/asset/la_b?v=2'], '被摘的已有图从候选真正删掉，没摘的保留');
+  assert.deepEqual(def.refMeta, [{ id: 'la_b', label: '阿伟' }], 'refMeta 与 refImages 同步删');
+}
+
+console.log('✓ 导演台分镜工具：快照 / 清单 / 统一格式解析与落盘 / 命名判据 / 场景认回 / 稀疏变更规格 / 已有参考图带出与摘除');
