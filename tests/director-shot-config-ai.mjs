@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { changeSpecOf } from '../web/director/shot-cfg.js';
 import { applySpecToChoices, boardTextOf } from '../web/director/shot-config-ai.js';
+import { hasAny, applyPart, specTargetsOf } from '../web/director/change-spec.js';
 
 const shots = [{ id: 's1', name: '镜头一' }, { id: 's2', name: '镜头二' }, { id: 's3', name: '镜头三' }];
 const board = boardTextOf(shots, null);
@@ -29,4 +30,19 @@ const none = new Map();
 assert.equal(applySpecToChoices(changeSpecOf({ scope: 'all' }), shots, none), 0,
   'AI 一句配置都没给时不产生任何覆盖');
 
-console.log('✓ director-shot-config-ai：整批 / 逐镜例外 / 点名 / 空规格 全部通过');
+/* 公共内核（配置域与拆分镜域共用这一份）：命中判定 / 稀疏写入 / 对象合并 / 空值跳过。 */
+assert.equal(hasAny({ shotId: 's1' }), false, '身份键不算改动');
+assert.equal(hasAny({ name: '' }), false);
+assert.equal(hasAny({ prompt: '改了' }), true);
+const target = { params: { keep: 1 } };
+assert.equal(applyPart(target, { name: '', params: { seed: 7 }, model: 'm' },
+  { name: 'name', params: { slot: 'params', merge: true }, model: 'model' }), 2,
+  '空串跳过、对象合并只盖点名的键');
+assert.deepEqual(target, { params: { keep: 1, seed: 7 }, model: 'm' });
+const t2 = [{ ref: 's1-1' }, { ref: 's1-2' }];
+const hits = specTargetsOf({ scope: 'listed', spec: {}, overrides: [{ ref: 's1-2', prompt: '改' }] }, t2, x => x.ref, 'ref');
+assert.equal(hits.length, 1, '公共内核按 ref 身份命中（拆分镜域）');
+assert.equal(hits[0].shot.ref, 's1-2');
+assert.equal(hits[0].parts.length, 1);
+
+console.log('✓ director-shot-config-ai：整批 / 逐镜例外 / 点名 / 空规格 / 公共内核 全部通过');

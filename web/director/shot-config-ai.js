@@ -2,13 +2,20 @@
    弹窗与侧栏助手都只递「这一批镜头」和一份 choices Map，认键 / 夹取 / 写入仍走 shot-cfg。 */
 import { parseJsonLoose } from './util.js';
 import * as ShotCfg from './shot-cfg.js';
+import { specTargetsOf, applyPart } from './change-spec.js';
 
 /* 给 AI 看的镜头清单：id 是唯一锚点，摘要用同一份 summaryOf（不另写配置名清单）。 */
 export function boardTextOf(shots, catalog, draftOf) {
   return (shots || []).map(sh => {
     const d = draftOf ? draftOf(sh) : null;
     const sum = d ? ShotCfg.summaryOf(d, catalog) : '';
-    return '- ' + String(sh.name || '未命名镜头') + '（id: ' + String(sh.id) + '）：' + (sum || '程序默认');
+    /* 两条型号硬约束的依据：接上一镜（只能换可接首帧的型号）与已挂几张参考图（新型号上限要够）。 */
+    const flags = [];
+    if (d && d.linkPrev === 'tail') flags.push('接上一镜');
+    const nRef = d && Array.isArray(d.refImages) ? d.refImages.filter(Boolean).length : 0;
+    if (nRef) flags.push('参考图 ' + nRef + ' 张');
+    return '- ' + String(sh.name || '未命名镜头') + '（id: ' + String(sh.id) + '）：' + (sum || '程序默认')
+      + (flags.length ? ' · ' + flags.join(' · ') : '');
   }).join('\n');
 }
 
@@ -22,43 +29,27 @@ export async function askConfigSpec(text, o) {
     ? TplVars.fill(tpl, vals) : String(tpl == null ? '' : tpl);
   const sys = (opt.sysCommon ? opt.sysCommon + '\n' : '')
     + fillSys(T.prompt('shot_config'), opt.vars || {});
+  /* 镜头清单两边都放：vars 里那份进系统提示词，这里再进一次正文 —— 调用方只递 vars.board
+     时也不会让正文的「这一批镜头」空着。 */
+  const board = String(opt.board || ((opt.vars && opt.vars.board) || ''));
   const raw = await T.chat(opt.reg, sys,
-    '这一批镜头：\n' + (opt.board || '') + '\n\n用户要求：' + String(text || ''),
+    '这一批镜头：\n' + board + '\n\n用户要求：' + String(text || ''),
     Object.assign({ noTools: true }, opt.chatOpts || {}));
   const j = parseJsonLoose(raw);
   if (!j || typeof j !== 'object' || Array.isArray(j)) throw new Error('AI 没有给出可用的配置');
   return ShotCfg.changeSpecOf(j);
 }
 
-/* 把归一后的规格摊进 choices（逐镜稀疏覆盖，不写顶部 uni）。
-   scope=all 的顶层字段给这一批所有镜头，overrides 里点名的那一镜覆盖它；
-   空值表示清掉顶部 / 这一镜的那一项。 */
+/* 把归一后的规格摊进 choices（逐镜稀疏覆盖）——命中 / 空值 / 合并全走 change-spec 公共内核，
+   这里只剩「这一域的字段表」：配置域认 model / duration / params，其余镜头结构一个字都不碰。 */
+const CHOICE_FIELDS = { model: 'model', duration: 'dur', params: { slot: 'params', merge: true } };
 export function applySpecToChoices(spec, shots, choices) {
-  const s = spec || {}, all = s.scope === 'all';
-  const ids = new Set((s.shotIds || []).map(String));
-  const named = new Map((s.overrides || []).filter(x => x && x.shotId).map(x => [String(x.shotId), x]));
-  const putSpec = (c, part, key, slot) => {
-    const v = part ? part[key] : undefined;
-    if (v === undefined || v === null || v === '') return;
-    c[slot] = v;
-  };
-  const merge = (c, part) => {
-    Object.keys((part && part.params) || {}).forEach(k => { c.params[k] = part.params[k]; });
-  };
-  const top = (s.spec) || {};
-  const hasTop = !!(top.model || top.duration || Object.keys(top.params || {}).length);
-  if (!hasTop && !named.size) return 0;
-  let n = 0;
-  (shots || []).forEach(sh => {
-    const id = String(sh.id), ov = named.get(id);
-    const hit = all || ids.has(id);
-    if (!hit && !ov) return;
-    const c = choices.get(sh) || { params: {} };
-    if (!c.params) c.params = {};
-    if (hit && (all || hasTop)) { putSpec(c, top, 'model', 'model'); putSpec(c, top, 'duration', 'dur'); merge(c, top); }
-    if (ov) { putSpec(c, ov, 'model', 'model'); putSpec(c, ov, 'duration', 'dur'); merge(c, ov); }
-    choices.set(sh, c);
-    n++;
+  const targets = specTargetsOf(spec, shots, sh => sh.id);
+  targets.forEach(({ shot, parts }) => {
+    const c = choices.get(shot) || { params: {} };
+    if (!c.params || typeof c.params !== 'object') c.params = {};
+    parts.forEach(part => applyPart(c, part, CHOICE_FIELDS));
+    choices.set(shot, c);
   });
-  return n;
+  return targets.length;
 }

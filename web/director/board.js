@@ -3,6 +3,7 @@
 import { ctxClip, BOARD_CTX_PROMPT } from './util.js';
 import { defaultTakeOf, setShotPrompt, takeStatusZh } from './takes.js';
 import { applyToTake } from './shot-cfg.js';
+import { specTargetsOf, applyPart } from './change-spec.js';
 
 /* ---------- 新短片的「没动过」判据（拆分镜自动命名的三件套） ----------
    全是**默认值**比对，不近似、不猜：动过一格就不算没动过。
@@ -84,6 +85,9 @@ function snapBoard(scenes) {
          只对 AI 那一次有效，解析时就翻成镜头 id（见 boardFullItemsOf）。 */
       ref: 's' + (si + 1) + '-' + (hi + 1),
       prompt: String((def && def.prompt) || '').trim(),
+      /* 画面说明：稀疏改动行与审查弹窗的「未改」行都拿它填底稿；缺了它落盘会用空串
+         把镜头原有的 note 抹掉（改提示词却丢了画面说明）。 */
+      note: String(sh.note || ''),
       dur: Number(def && def.dur) > 0 ? Number(def.dur) : 0,
       /* 接上一镜：AI 改稿时要看得见「这镜的首帧来自上一镜结尾」，否则它会把这条接续当成
          普通镜头改提示词，或者把已经接好的两镜拆开。 */
@@ -151,8 +155,93 @@ function boardListText(snap) {
    越界由落盘后的 `clampShotDurations` 按这一镜自己的型号夹回去并报数。
    **首尾帧与参考图互斥**：`chain:"tail"` 的行不挂图，图号进 `picChain` 报数；
    ref 行已有参考素材时不再改成接续（链上已有素材的镜头改接续会丢素材），落盘那一步拒并计数。 */
+/* 稀疏规格 → 旧「完整方案」形状（只展开改动行 + 新增行，没点名的镜头不展开）。
+   认规格的判据：顶层带 `overrides` / `adds` / `spec` 任一键；否则原样返回（旧 {scenes:[...]} 输入）。
+   改动行先按公共内核叠回快照（没写的字段用原值填全 → 审查弹窗显示完整），
+   再翻成 shots 行的字段名（dur → duration，text → prompt）。 */
+function expandSparse(j, snap, keptItems) {
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return j;
+  const sparse = ('overrides' in j) || ('adds' in j) || ('spec' in j);
+  if (!sparse) return j;
+  const byRef = new Map();
+  (snap || []).forEach(s => (s.shots || []).forEach(t => byRef.set(String(t.ref || '').toLowerCase(), { S: s, t })));
+  const seen = new Set();
+  const shots = [];
+  /* 字段表：规格键 → 行槽位（与 shot-config 的 CHOICE_FIELDS 同构，多的是镜头结构字段）。
+     params 走 merge（对象合并），其余整体赋值。 */
+  const FIELDS = {
+    prompt: 'prompt', duration: 'duration', name: 'name', note: 'note', chain: 'chain', pics: 'pics',
+    model: 'model', merge: 'merge', params: { slot: 'params', merge: true },
+  };
+  const targetOf = t => ({ prompt: t.prompt, duration: t.dur, name: t.name, note: t.note || '', chain: t.chain,
+    pics: [], model: t.model, params: Object.assign({}, t.opts, t.adv), sh: t.sh });
+  const toShot = (row, S) => ({
+    ref: row.ref || '', prompt: row.prompt || '', duration: row.duration == null ? null : row.duration,
+    name: row.name || '', note: row.note || '', chain: row.chain || '', pics: row.pics || [],
+    model: row.model || '', params: row.params || {},
+    /* 稀疏行缺的字段用快照原值填全；落盘身份与场景照快照走（scene 只是展示）。
+       新增镜（S 为空）的场景名来自它自己的 scene 字段 —— 丢了就全挤进「场景 1」。 */
+    _scene: S ? S.name : String(row.scene || '').trim(),
+  });
+  const addChange = (refRaw, part) => {
+    const hit = byRef.get(String(refRaw || '').trim().toLowerCase());
+    if (!hit) return;
+    seen.add(String(hit.t.ref).toLowerCase());
+    const row = targetOf(hit.t);
+    applyPart(row, part, FIELDS);
+    shots.push(toShot(Object.assign({ ref: hit.t.ref }, row), hit.S));
+  };
+  /* 逐镜改动：带 ref 的 override（身份键 ref），走公共内核的命中判定。 */
+  const spec = { scope: j.scope || 'listed', shotIds: j.shotIds || [], spec: j.spec || {}, overrides: j.overrides || [] };
+  const targets = specTargetsOf(spec, [...byRef.keys()].map(k => byRef.get(k).t), t => t.ref, 'ref');
+  targets.forEach(({ shot, parts }) => {
+    if (parts.some(p => isMergeTrue(p.merge))) return;      // merge 行只记 drops，不展开成改镜
+    const row = targetOf(shot);
+    parts.forEach(p => applyPart(row, p, FIELDS));
+    seen.add(String(shot.ref).toLowerCase());
+    const S = byRef.get(String(shot.ref).toLowerCase()).S;
+    shots.push(toShot(Object.assign({ ref: shot.ref }, row), S));
+  });
+  /* merge 行（删镜）：展开成只带 ref + merge 的行，原解析里已有 drops 逻辑。 */
+  (j.overrides || []).forEach(o => {
+    if (o && isMergeTrue(o.merge) && byRef.has(String(o.ref || '').toLowerCase())) {
+      const hit = byRef.get(String(o.ref || '').toLowerCase());
+      seen.add(String(hit.t.ref).toLowerCase());
+      shots.push({ ref: hit.t.ref, merge: true, prompt: '', name: '', duration: null, note: '', chain: '', pics: [], model: '', params: {}, _scene: hit.S.name });
+    }
+  });
+  /* 没被任何 ref 提到的镜头 = 原样保留，带回审查弹窗展示（不进 items，落盘跳过）。 */
+  (snap || []).forEach(S => (S.shots || []).forEach(t => {
+    if (!seen.has(String(t.ref).toLowerCase())) {
+      keptItems.push({ ref: t.ref, shotId: t.sh.id, scene: S.name, orig: t });
+    }
+  }));
+  /* adds → 新镜行（沿用原「无 ref = 新增」的解析）。 */
+  (j.adds || []).forEach(a => {
+    if (!a || typeof a !== 'object' || !String(a.prompt || '').trim()) return;
+    shots.push(toShot(a, null));
+  });
+  /* 展开结果塞回旧形状：场景名用行上 _scene（展示用，落盘仍按 shotId 就地改）。 */
+  const scenes = [];
+  shots.forEach(s => {
+    const nm = s._scene || '场景 1';
+    let sc = scenes.find(x => x.name === nm);
+    if (!sc) { sc = { name: nm, shots: [] }; scenes.push(sc); }
+    sc.shots.push(s);
+  });
+  return { title: j.title || '', scenes };
+}
+const isMergeTrue = v => v === true || /^(true|1|prev|上一镜|已并入上一镜)$/i.test(String(v == null ? '' : v).trim());
+
 function boardFullItemsOf(j, snap, pics) {
   const canDur = durWritable();
+  /* 稀疏变更规格（与「按这句改配置」同形）先展开成旧「完整方案」的行形状，下面只留一份解析：
+       spec（整批共同改动）+ overrides（逐镜）经公共内核叠到快照行上 → 只输出改过的那些镜头；
+       adds → 新镜行；没被点名的镜头不进展开结果，作为 keptItems 单独带回给审查弹窗展示。
+       旧调用方递的仍是 {title,scenes:[...]}，expandSparse 认不出来就原样返回，行为不变。 */
+  const keptItems = [];
+  const jj = expandSparse(j, snap, keptItems);
+  j = jj;
   const rawSec = v => {
     if (!canDur) return null;
     const x = Number(v == null || v === '' ? null : v);
@@ -166,6 +255,10 @@ function boardFullItemsOf(j, snap, pics) {
     return /^s\d+-\d+$/.test(k) ? (byRef.get(k) || null) : null;
   };
   const items = []; let skipped = 0, unknownRefs = 0, updN = 0, addN = 0;
+  /* 「已并入上一镜」：带 ref 且 `merge` 为真的行 = 这一镜的内容已经写进前一镜，落盘时删掉它。
+     只认 ref 认得上的现有镜头（新镜头被并掉就是 AI 不输出它，用不着这一格）。 */
+  const drops = [];
+  const isMerge = isMergeTrue;
   const picChain = new Set();
   const seenRef = new Set();
   ((j && j.scenes) || []).forEach((sc, sci) => {
@@ -191,6 +284,10 @@ function boardFullItemsOf(j, snap, pics) {
       const chainDrops = chain === 'tail' && !(t && t.refs);
       const picIdxs = chainDrops ? [] : pr.idxs.slice();
       if (chainDrops && pr.idxs.length) pr.idxs.forEach(i => picChain.add(i));
+      if (t && isMerge(s.merge)) {
+        if (!drops.some(d => d.shotId === t.sh.id)) drops.push({ shotId: t.sh.id, ref: String(t.ref), scene: hit.S.name });
+        return;
+      }
       if (t) {
         /* 改现有镜头：prompt 空着 = 保持原文（用户可能只想改名 / 时长）；其余字段照行落。 */
         if (!seenRef.has(t.ref)) { seenRef.add(t.ref); updN++; }
@@ -221,8 +318,11 @@ function boardFullItemsOf(j, snap, pics) {
     });
   });
   const totalExisting = (snap || []).reduce((n, s) => n + (s.shots || []).length, 0);
-  return { items, skipped, unknownRefs, updN, addN, kept: Math.max(0, totalExisting - updN),
-    picChain: [...picChain], title: String((j && j.title) || '').trim() };
+  /* 同一镜既被改又被标并入：以「改」为准（不删）。 */
+  const updIds = new Set(items.filter(it => it.upd).map(it => it.shotId));
+  const dropList = drops.filter(d => !updIds.has(d.shotId));
+  return { items, skipped, unknownRefs, updN, addN, kept: Math.max(0, totalExisting - updN - dropList.length),
+    keptItems, drops: dropList, picChain: [...picChain], title: String((j && j.title) || '').trim() };
 }
 /* 统一格式落盘（这条链唯一的写点）。
    · ref 行按 id **就地改**那一条：prompt 只在真的变了才写（没变的别拿空串盖掉）；
@@ -253,6 +353,9 @@ function applyBoardFull(items, scenes, pics) {
   let atRef = null;
   (items || []).forEach(it => {
     if (!it) return;
+    /* 审查弹窗里「未改」的展示行：用户没动就跳过（原样保留在 scenes 里），
+       若在弹窗里被改动，forms.js 会翻成 upd:true → 走下面的就地更新。 */
+    if (it.kept) { r.kept++; return; }
     if (it.upd && it.shotId) {
       const h = findShot(it.shotId);
       if (!h) { r.skipped++; return; }
@@ -322,8 +425,21 @@ function applyBoardFull(items, scenes, pics) {
     scenePics.added += x.added; if (x.why && !scenePics.why) scenePics.why = x.why;
   });
   const picRes = { n: 0, shots: 0, dup: 0, why: '', unknown: 0 };
+  /* 风格类搜索图（label 以「搜索图·风格·」开头）**最后挂**：参考图槽位有上限，
+     认人认物的图（随附图、@素材的图）先占位，风格图只吃剩下的空位 —— 交给调用方在
+     「按 @名字 挂素材图」之后再挂（见 apply.js 的 styleJobs）。 */
+  const isStyle = i => /^搜索图·风格·/.test(String(((pics || [])[i] || {}).label || ''));
+  const styleJobs = [];
+  const isScenePic = i => /^搜索图·场景·/.test(String(((pics || [])[i] || {}).label || ''));
+  picJobs.forEach(j => {
+    const st = j.idxs.filter(isStyle);
+    if (st.length) styleJobs.push({ sh: j.sh, idxs: st });
+    /* 名额先给认人认物的图，场景类搜索图排在它们后面（槽位满了先让位的是场景参考）。 */
+    const rest = j.idxs.filter(i => !isStyle(i));
+    j.idxs = rest.filter(i => !isScenePic(i)).concat(rest.filter(isScenePic));
+  });
   if (typeof bindShotPics === 'function' && picJobs.length && pics) {
-    picJobs.forEach(j => {
+    picJobs.filter(j => j.idxs.length).forEach(j => {
       const x = bindShotPics(defaultTakeOf(j.sh), j.idxs, pics);
       if (x.n) { picRes.n += x.n; picRes.shots++; }
       picRes.dup += x.dup || 0; picRes.unknown += x.unknown || 0;
@@ -341,7 +457,7 @@ function applyBoardFull(items, scenes, pics) {
   r.kept = Math.max(0, total0 - r.upd);
   return { upd: r.upd, add: r.add, newScenes: r.newScenes, kept: r.kept, unknownRefs: r.unknownRefs,
     skipped: r.skipped, chained: r.chained, unchained: r.unchained, chainRefused: r.chainRefused,
-    pics: scenePics, at, touched,
+    pics: scenePics, at, touched, styleJobs,
     picN: picRes.n, picShots: picRes.shots, picDup: picRes.dup, picWhy: picRes.why, picUnknown: picRes.unknown,
     clamped: clampShotDurations(touched.map(sh => ({ ...sh, candidates: [defaultTakeOf(sh)].filter(Boolean) }))) };
 }

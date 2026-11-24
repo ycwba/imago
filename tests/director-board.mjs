@@ -33,7 +33,7 @@ const tools = createBoardTools({
 
 const scenes = [{
   id: 'sc1', name: '场景一', shots: [
-    { id: 's1', name: '镜头 1', line: '', lineWho: '',
+    { id: 's1', name: '镜头 1', line: '', lineWho: '', note: '原来的画面说明',
       candidates: [{ vid: 'c1', status: 'draft', origin: 'auto', prompt: '旧提示词', dur: 5,
         model: 'shot-a', tier: 'fast', opts: { looks: 'anime' },
         adv: { bools: { bool_generate_audio: '0' }, topBools: {}, shape: {} } }] },
@@ -48,6 +48,7 @@ assert.equal(snap[0].shots[0].dur, 5);
 assert.equal(snap[0].shots[0].ref, 's1-1', '快照行带 ref 锚点（s场-镜）');
 assert.equal(snap[0].shots[1].ref, 's1-2');
 assert.ok(!('line' in snap[0].shots[0]), '快照不再喂台词（拆分镜不产出 line/speaker）');
+assert.equal(snap[0].shots[0].note, '原来的画面说明', '快照带 note：稀疏改动行与未改行都靠它当底稿，落盘不会用空串抹掉原说明');
 assert.equal(snap[0].shots[0].model, 'shot-a', '快照带这一镜现在用的型号');
 assert.deepEqual(snap[0].shots[0].opts, { looks: 'anime' }, '快照带声明型配置');
 assert.equal(snap[0].shots[0].adv.bools.bool_generate_audio, '0', '快照带三处高级声明');
@@ -254,4 +255,43 @@ assert.ok(text.includes('型号：探针 · shot-a · fast'), '清单正文要�
   assert.equal(matchSceneOf('', list), null, '空名不算任何一场');
 }
 
-console.log('✓ 导演台分镜工具：快照 / 清单 / 统一格式解析与落盘 / 命名判据 / 场景认回');
+/* ---------- 稀疏变更规格（与「按这句改配置」同形）：只输出改动 + kept 展示全部 ---------- */
+{
+  const pics = [{ src: 'data:image/png;base64,x' }];
+  /* 只改 s1-1 的提示词 + 时长，另加一镜；s1-2 没提到 → kept。
+     （scope:'listed' + 顶层改动为空：只有 overrides 点名的镜头算改；
+       scope:'all' 的顶层 spec 会作用于全部镜头，那是「全片统一」的语义，另测。） */
+  const spec = {
+    title: '稀疏短片', scope: 'listed',
+    overrides: [{ ref: 's1-1', prompt: '稀疏改后的提示词', duration: 6, params: { seed: 7 } }],
+    adds: [{ scene: '场景一', prompt: '稀疏新增的一镜', duration: 4 }],
+  };
+  const parsed = tools.boardFullItemsOf(spec, snap, pics);
+  assert.equal(parsed.title, '稀疏短片');
+  assert.equal(parsed.updN, 1, '只有带 ref 的 override 算改镜');
+  assert.equal(parsed.addN, 1, 'adds 算新镜');
+  assert.equal(parsed.kept, 1, '没点名的 s1-2 作为 kept 报数');
+  assert.equal(parsed.items.length, 2, 'items 只有改 + 增，kept 不混进落盘行');
+  const up = parsed.items.find(it => it.upd);
+  assert.equal(up.shotId, 's1');
+  assert.equal(up.text, '稀疏改后的提示词');
+  assert.equal(up.dur, 6, 'override.duration 经公共内核叠到这一镜');
+  assert.equal(up.note, '原来的画面说明', '稀疏行没写 note → 用快照原值填底稿，落盘不会清空原说明');
+  const added = parsed.items.find(it => !it.upd);
+  assert.equal(added.scene, '场景一', '新增镜的场景名照 adds.scene 走，不能全挤进「场景 1」');
+  assert.ok(!parsed.items.some(it => it.kept), 'kept 不进 items（由 apply.js 单独并入审查弹窗）');
+  assert.equal(parsed.keptItems.length, 1, 'keptItems 带回未改镜头供审查展示');
+  assert.equal(parsed.keptItems[0].ref, 's1-2');
+  assert.equal(parsed.keptItems[0].orig.prompt, '第二镜', 'kept 带原快照值');
+  /* 旧完整方案输入照旧走原分支（上面已验证），两路互不干扰。 */
+  const old = tools.boardFullItemsOf({ scenes: [{ name: '场景一', shots: [{ ref: 's1-1', prompt: '旧路' }] }] }, snap, pics);
+  assert.equal(old.items.length, 1);
+  assert.equal(old.items[0].text, '旧路');
+  /* merge 行（删镜）：展开成 drops，不膨胀成改镜。 */
+  const merged = tools.boardFullItemsOf({ scope: 'listed', overrides: [{ ref: 's1-2', merge: true }] }, snap, pics);
+  assert.equal(merged.items.length, 0);
+  assert.equal(merged.drops.length, 1);
+  assert.equal(merged.drops[0].ref, 's1-2');
+}
+
+console.log('✓ 导演台分镜工具：快照 / 清单 / 统一格式解析与落盘 / 命名判据 / 场景认回 / 稀疏变更规格');
