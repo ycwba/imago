@@ -867,7 +867,10 @@ window.Chars = (function () {
     /* 熔断中就不问了：再问一次的结果和上一次一样，只是又让用户等满一个超时。 */
     if (!aiOk()) return plain;
     try {
-      const one = await TextAI.chat(REG, fillTpl(tpl, vals), '请写出这张图的提示词。', {});
+      /* 无界面宿主的后台润色：走流式收口攒全文（传输层与全站一致），失败照旧熔断回落。 */
+      const one = await (window.AiStream
+        ? AiStream.text(REG, fillTpl(tpl, vals), '请写出这张图的提示词。', {})
+        : TextAI.chat(REG, fillTpl(tpl, vals), '请写出这张图的提示词。', {}));
       aiMarkOk();
       const t = String(one || '').trim().replace(/^["'「]|["'」]$/g, '');
       return t.length >= 8 ? t : plain;
@@ -1612,9 +1615,10 @@ window.Chars = (function () {
       cast: cast,
     });
     const chatOpts = Object.assign({}, o);
-    const txt = o.onDelta
-      ? await TextAI.chatStream(REG, sys, '请给上面每一位角色定声音，只输出 JSON。', chatOpts, o.onDelta)
-      : await TextAI.chat(REG, sys, '请给上面每一位角色定声音，只输出 JSON。', chatOpts);
+    const one = () => '请给上面每一位角色定声音，只输出 JSON。';
+    const txt = typeof TextAI.chatStream === 'function'
+      ? await TextAI.chatStream(REG, sys, one(), chatOpts, o.onDelta)
+      : await TextAI.chat(REG, sys, one(), chatOpts);
     const j = TextAI.parseJson(txt);
     const rows = (j && (j.roles || j.characters)) || [];
     if (!Array.isArray(rows) || !rows.length) throw new Error('文字 AI 没给出可用的音色方案（换个说法再试一次）');
@@ -1658,9 +1662,10 @@ window.Chars = (function () {
        没给就还是普通一次性调用 —— 判据不在这里拍，看调用方要不要过程。 */
     try {
       const chatOpts = Object.assign({}, o);
-      txt = o.onDelta
-        ? await TextAI.chatStream(REG, sys, '请只给上面这一个人定声音，只输出 JSON。', chatOpts, o.onDelta)
-        : await TextAI.chat(REG, sys, '请只给上面这一个人定声音，只输出 JSON。', chatOpts);
+      const one = () => '请只给上面这一个人定声音，只输出 JSON。';
+      txt = typeof TextAI.chatStream === 'function'
+        ? await TextAI.chatStream(REG, sys, one(), chatOpts, o.onDelta)
+        : await TextAI.chat(REG, sys, one(), chatOpts);
     }
     catch (e) { return { ok: false, why: '定音色没成：' + errText(e) }; }
     const j = TextAI.parseJson(txt);
@@ -2441,6 +2446,10 @@ window.Chars = (function () {
     const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const BOUND = '[\\s\\u3000@，。；、,.!?！？：:（）()【\\[\\]「」『』"\']';
     const re = new RegExp('@' + escRe(oldName) + '(?=·|' + BOUND + '|$)', 'g');
+    /* 还没出图的新素材写的是占位符 `@待建:旧名`（前缀与 board-assets 的 PREFIX 同一个，可由调用方递）：
+       不一起换，出图那一刻按新名找占位就找不到，图补挂不上、占位一直留着。 */
+    const pfx = String((o && o.pendingPrefix) || '待建');
+    const rePending = new RegExp('@' + escRe(pfx) + '[:：]' + escRe(oldName) + '(?=·|' + BOUND + '|$)', 'g');
     /* label 是 `名字` 或 `名字·资产名`（有的老数据带 @ 前缀）—— 只换名字段，@ 与后缀原样留。 */
     const relabel = (label) => {
       const raw = String(label == null ? '' : label);
@@ -2469,19 +2478,27 @@ window.Chars = (function () {
       let touched = relabelAll(sh.refMeta);
       const fix = (txt) => {
         const t = String(txt == null ? '' : txt);
-        if (t.indexOf('@' + oldName) < 0) return t;
-        return t.replace(re, () => '@' + newName);
+        if (t.indexOf(oldName) < 0) return t;
+        return t.replace(re, () => '@' + newName).replace(rePending, () => '@' + pfx + ':' + newName);
       };
       const np = fix(sh.prompt);
       if (np !== String(sh.prompt == null ? '' : sh.prompt)) { sh.prompt = np; touched = true; }
       (Array.isArray(sh.candidates) ? sh.candidates : []).forEach(cd => {
         if (!cd) return;
         if (relabelAll(cd.refMeta)) touched = true;
+        /* 型号上限收下来时暂存的那几张（refParked）：放回来时标签要已经是新名，才对得上提示词。 */
+        if (relabelAll((Array.isArray(cd.refParked) ? cd.refParked : []).map(p => p && p.meta).filter(Boolean))) touched = true;
         const cp = fix(cd.prompt);
         if (cp !== String(cd.prompt == null ? '' : cd.prompt)) { cd.prompt = cp; touched = true; }
       });
       if (touched) n++;
     })));
+    /* 润色全部文案的连续性设定（存在短片上）：「人物 @旧名：…」那一行一起换，下次润色才按新名写。 */
+    ((projects) || []).forEach(p => {
+      if (!p || typeof p.polishBible !== 'string' || p.polishBible.indexOf(oldName) < 0) return;
+      const nb = p.polishBible.replace(re, () => '@' + newName);
+      if (nb !== p.polishBible) { p.polishBible = nb; n++; }
+    });
     return n;
   }
 

@@ -86,8 +86,12 @@
           + '要求：中文提示词给 8–16 个汉字，英文提示词给 3–6 个单词；用名词短语，'
           + '概括画面主体与场景，不要写「一段视频」「生成图片」这类废话，不要标点。\n'
           + '只输出标题本身：不要引号、不要书名号、不要解释、不要多个方案。';
+        /* 后台起标题没有界面宿主：走流式收口攒全文（传输层与全站一致），12s 超时语义不变。 */
+        const ask = window.AiStream
+          ? AiStream.text(REG, sys, k, { noTools: true })
+          : TextAI.chat(REG, sys, k, { noTools: true });
         const out = await Promise.race([
-          TextAI.chat(REG, sys, k, { noTools: true }),
+          ask,
           new Promise((_, rej) => setTimeout(() => rej(new Error('起标题超时')), 12000)),
         ]);
         return cleanTitle(out);

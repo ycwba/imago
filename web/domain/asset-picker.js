@@ -706,9 +706,9 @@ window.AssetPicker = {
             来源: e.providerName || '', 备注: (e._favRec && e._favRec.note) || '',
             日期: tsOf(e) ? new Date(tsOf(e)).toISOString().slice(0, 10) : null,
           }));
-          const txt = await TextAI.chat(reg,
+          const txt = await window.AiStream.text(reg,
             '你是素材检索助手，只返回 JSON，不要解释或代码块标记。把需求翻译成：{"keywords":["关键词"],"after":"YYYY-MM-DD 或 null","order":"asc|desc","limit":30,"summary":"一句话"}',
-            JSON.stringify({ 需求: q, 素材: names }));
+            JSON.stringify({ 需求: q, 素材: names }), { noTools: true });
           const j = TextAI.parseJson(txt);
           if (!j) throw new Error('AI 没有给出可用的条件');
           aiCond = j;

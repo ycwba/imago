@@ -1151,7 +1151,8 @@ export default {
       window.aiBtnState(btn, true);
       try {
         const reg = await window.Api.registry();
-        const out = await window.TextAI.chat(reg, sys, JSON.stringify({ 需求: v.q, 可用素材样例: idx, 我的收藏: favs }));
+        /* 走全站流式收口：按钮转圈型没有就地面板宿主，传输层仍逐片收、攒全文返回，行为不变。 */
+        const out = await window.AiStream.text(reg, sys, JSON.stringify({ 需求: v.q, 可用素材样例: idx, 我的收藏: favs }), { noTools: true });
         const j = window.TextAI.parseJson(out);
         if (!j) throw new Error('AI 没有给出可用的条件');
         FAI = { desc: v.q, cond: j, seen };

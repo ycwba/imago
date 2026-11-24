@@ -319,13 +319,13 @@ const SettingsView = {
           const tip = v === true ? '已声明支持' + zh + '输入（点一下改为不支持）'
             : v === false ? '已声明不支持' + zh + '输入（点一下改回自动）'
               : '自动判断' + zh + '输入（点一下声明支持）';
-          return '<button class="med-tag' + cls + '" type="button" data-cfg-med="' + field + '"'
+          return '<button class="ui-chipbtn med-tag' + cls + '" type="button" data-cfg-med="' + field + '"'
             + ' data-cfg-kind="' + es + '" data-cfg-id="' + id + '" title="' + window.esc(tip) + '">' + zh + '</button>';
         };
         return '<label class="cfg-model cfg-model-text"><input type="checkbox" data-cfg-model="' + id + '" data-cfg-kind="' + es + '"'
           + (m.on ? ' checked' : '') + '><span><code>' + id + '</code>'
           + (m.name && m.name !== m.id ? ' <i>' + window.esc(m.name) + '</i>' : '') + '</span>'
-          + '<span class="med-tags"><span class="med-tag fixed" title="文字输入始终支持">字</span>'
+          + '<span class="med-tags"><span class="ui-chipbtn med-tag fixed" title="文字输入始终支持">字</span>'
           + mediaTagOf('vision', '图') + mediaTagOf('audio', '音') + mediaTagOf('video', '视') + '</span></label>';
       }).join('');
       return '<section class="capcfg" data-capcfg="' + es + '">'
@@ -968,7 +968,7 @@ const SettingsView = {
             const tip = mode === 'on' ? '这个型号支持' + zh + '输入（点一下改为不支持）'
               : mode === 'off' ? '这个型号不支持' + zh + '输入（点一下改回自动）'
                 : '自动判断' + zh + '输入（点一下改为支持）';
-            return '<button class="med-tag' + cls + '" type="button" data-tmedit="' + kind + '"'
+            return '<button class="ui-chipbtn med-tag' + cls + '" type="button" data-tmedit="' + kind + '"'
               + ' data-tkid="' + es + '" title="' + window.esc(tip) + '">' + zh + '</button>';
           };
           /* 选中态用 .picked 而不是 .pick：资产卡那颗多选勾选框才是 .pick，
@@ -983,7 +983,7 @@ const SettingsView = {
             + '<span>' + ((x.name && x.name !== x.id) ? '<b>' + window.esc(x.name) + '</b> ' : '') + '<code>' + id2 + '</code></span>'
             + '<span class="mlist-src">' + (on ? '正在用' : src) + '</span>' + del + '</span>'
             + '<span class="med-tags" title="模型能收的输入（点一下切换）">'
-            + '<span class="med-tag fixed" title="文字输入始终支持">字</span>'
+            + '<span class="ui-chipbtn med-tag fixed" title="文字输入始终支持">字</span>'
             + mediaTag('image', '图') + mediaTag('audio', '音') + mediaTag('video', '视')
             + '</span></div>';
         }
@@ -1213,7 +1213,9 @@ const SettingsView = {
           if (TextAI.ownsModel && !TextAI.ownsModel(p, model, fetchedOf(p))) {
             throw new Error('「' + model + '」不属于「' + (p.name || '这一家') + '」的型号列表，重新选一个或点「取一次型号清单」');
           }
-          const out = await TextAI.chat(await Api.registry(), '你是助手，回答要极简。', '只回复：ok', { model, noTools: true }, p);
+          /* 测试也走流式收口攒全文（传输层与全站一致）；第 5 参供应商改走 o.prov，别让型号测试发错家。 */
+          const out = await window.AiStream.text(await Api.registry(), '你是助手，回答要极简。', '只回复：ok',
+            { model, noTools: true, prov: p });
           panelMsg('✓ 测试成功（' + (p.name || '') + ' · ' + model + '）：' + out.slice(0, 60), 'msg ok');
         } catch (e) { panelMsg('✗ 测试失败：' + errText(e), 'msg err'); }
         finally { b.disabled = false; b.textContent = label0; }

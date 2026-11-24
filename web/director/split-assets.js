@@ -142,18 +142,18 @@ const SplitAssets = {
      返回 {picked, unknown} —— `unknown` 是「AI 编出来的、清单里没有的名字」几个，
      照实交回调用方报数（规矩二/三：名字必须来自清单、挑不出就不喂，静默丢掉等于骗人）。
      问失败**往上抛**：怎么办是 `stage` 的政策，这一层只负责契约。 */
-  async pick(reg, text, entries) {
+  async pick(reg, text, entries, opt) {
     const list = entries || [];
     if (!list.length || !String(text || '').trim()) return { picked: [], unknown: 0 };
-    const sys = '你是选角指导。下面是本机素材库里的条目清单，从里面挑出这段文字用得到的那几条，只返回 JSON。\n'
-      + '格式：{"assets":["素材名","素材名"]}\n'
-      + '要求：\n'
-      + '1. 名字必须**逐字**来自清单（不带 @、不改字、不要发明）。\n'
-      + '2. 只挑文字里真出现的主体 / 场景 / 道具，一般不超过 ' + PICK_SOFT_MAX + ' 条；'
-      + '标了「还没有预览图」的那几条别优先挑。\n'
-      + '3. 挑不出相关的就返回 {"assets":[]}，不要凑数。';
-    const j = parseJsonLoose(await TextAI.chat(reg, sys,
-      '素材清单:\n' + SplitAssets.catalog(list) + '\n\n这段文字:\n' + String(text).trim()));
+    /* 指令正文在 Skill（asset_pick.json，设置页可改）；{max} 由这里填。 */
+    const sys = TextAI.prompt('asset_pick', undefined, { max: String(PICK_SOFT_MAX) });
+    const o = opt || {};
+    /* 递了 streamChat（导演台的 AiStream.text）就走流式、面板画在 o.host，逐字吐原文。 */
+    const ask = () => o.streamChat
+      ? o.streamChat(reg, sys, '素材清单:\n' + SplitAssets.catalog(list) + '\n\n这段文字:\n' + String(text).trim(),
+        { host: o.host, noTools: true, title: '正在按素材范围挑这一次要用的素材…' })
+      : TextAI.chat(reg, sys, '素材清单:\n' + SplitAssets.catalog(list) + '\n\n这段文字:\n' + String(text).trim());
+    const j = parseJsonLoose(await ask());
     const raw = (j && (j.assets || j.picked || j.names)) || [];
     const byKey = libIdx(list);
     const picked = []; const seen = new Set(); let unknown = 0;
@@ -173,7 +173,7 @@ const SplitAssets = {
      问失败按「不导入」继续并吭声（`warn`）—— 界面不能把「没问成」演成「AI 选了不导入」。
      `ref` 是 Skill 声明的「项目引用规则」（{ assetGroups, refStyle }）：
      assetGroups 决定下拉怎么排、refStyle 决定喂给 AI 的引用写法那句话。 */
-  async stage(reg, text, scopeVal, ref) {
+  async stage(reg, text, scopeVal, ref, opt) {
     const r = ref || {};
     const v = SplitAssets.scopes(r.assetGroups).some(o => o.v === scopeVal) ? scopeVal : NO_NEW;
     const out = { scopeVal: v, picked: [], full: '', unknown: 0, sub: '', rule: RULE_WITHOUT, warn: '' };
@@ -188,7 +188,7 @@ const SplitAssets = {
       return out;
     }
     let res;
-    try { res = await SplitAssets.pick(reg, text, cat.entries); }
+    try { res = await SplitAssets.pick(reg, text, cat.entries, opt); }
     catch (e) {
       out.warn = '问该用哪些素材没成（' + errText(e) + '），这一次按不导入继续';
       out.sub = '素材：没问成（' + SplitAssets.scopeText(v) + ' 的清单没能挑）';
@@ -201,6 +201,19 @@ const SplitAssets = {
     if (res.unknown) bits.push(res.unknown + ' 个名字不在清单里，已丢掉');
     out.sub = bits.join(' · ');
     return out;
+  },
+  /* 用户在「挑素材」那一步增删之后，按他最终认下的那一份重拼（AI 只是先挑一遍）。
+     `added` / `removed` 只用来报数。 */
+  restage(st, chosen, added, removed) {
+    const list = (chosen || []).filter(Boolean);
+    st.picked = list;
+    st.full = SplitAssets.fullText(list);
+    st.rule = st.full ? RULE_WITH + st.full : RULE_WITHOUT;
+    const bits = ['素材：' + SplitAssets.scopeText(st.scopeVal) + ' · 用 ' + list.length + ' 条'];
+    if (added) bits.push('你加了 ' + added + ' 条');
+    if (removed) bits.push('去掉了 AI 选的 ' + removed + ' 条');
+    st.sub = bits.join(' · ');
+    return st;
   },
   /* 落盘：新镜头的 prompt 里写了 `@名字`（或 `@名字·资产名`）就把那一张挂进参考图。
      **不改写提示词本身** —— `@名字` 就是 `refMeta.label`、也就是芯片上显示的那一串，
@@ -218,12 +231,15 @@ const SplitAssets = {
      **占位符**（`@待建:名字`）：那是「这一条素材刚建档、还没出图」的意思 ——
      现在没有图可挂，所以**跳过它**（不去库里找那个名字），并把「还有几个待建的没出图」
      报出来。出图之后占位符会换成真名（`BoardAssets.resolve`），那时才挂得上。 */
-  bind(shots, picked) {
+  bind(shots, picked, pool) {
     const r = { n: 0, shots: 0, dup: 0, why: '', pending: 0 };
     const prio = (picked || []).filter(Boolean);
+    /* `pool`：这一趟「素材范围」允许碰的那一批（不传 = 全库，老调用方照旧）。
+       选「不新建 / 不导入」时 pool 是空的 —— 提示词里碰巧写了库里有的名字，也不去库里拿图。 */
+    const base = Array.isArray(pool) ? pool.filter(x => x && String(x.name || '').trim()) : SplitAssets.named();
     const rest = prio.length
-      ? SplitAssets.named().filter(x => !prio.some(p => nameKey(p.name) === nameKey(x.name)))
-      : SplitAssets.named();
+      ? base.filter(x => !prio.some(p => nameKey(p.name) === nameKey(x.name)))
+      : base;
     const list = prio.concat(rest);
     if (!list.length) return r;
     (shots || []).forEach(sh => {

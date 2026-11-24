@@ -77,7 +77,7 @@ window.AiFind = {
       window.aiBtnState(btn, true);
       try {
         const reg = oo.reg || await Api.registry();
-        const txt = await TextAI.chat(reg, oo.sys, JSON.stringify(oo.payload(q, roster)));
+        const txt = await window.AiStream.text(reg, oo.sys, JSON.stringify(oo.payload(q, roster)), { noTools: true });
         const j = TextAI.parseJson(txt) || {};
         const ids = AiFind.idsOf(j[oo.field], oo.known);
         st = AiFind.state(ids, j.summary);

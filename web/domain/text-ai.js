@@ -1982,8 +1982,18 @@ preset 是最后一档 —— 那一排嗓子是全平台共用的，谁挑都�
       + '{"need":true,"questions":[{"q":"问题","options":["候选1","候选2","候选3"]}]}\n'
       + '   不问就写 {"need":false,"questions":[]}。';
     let raw = '';
-    /* 反问这一步只出 JSON 问题，不该联网；noTools 让它退出工具循环。 */
-    try { raw = await this.chat(REG, sysAsk, user, Object.assign({}, opts, { noTools: true })); }
+    /* 反问这一步只出 JSON 问题，不该联网；noTools 让它退出工具循环。
+       与全站一致走流式：调用方递 onDelta（或 host 由 AiStream 包好的 push）就逐字上屏，
+       没有也仍走 chatStream 攒全文（传输层统一）；只有桩里没给 chatStream 才回退 chat。 */
+    const pass = Object.assign({}, opts, { noTools: true });
+    try {
+      if (typeof this.chatStream === 'function') {
+        raw = await this.chatStream(REG, sysAsk, user, pass,
+          typeof o.onDelta === 'function' ? o.onDelta : undefined);
+      } else {
+        raw = await this.chat(REG, sysAsk, user, pass);
+      }
+    }
     catch (e) { return { need: false, questions: [], error: e.message }; }
     const j = this.parseJson(raw) || {};
     const questions = this.parseQuestions(raw);

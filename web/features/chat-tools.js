@@ -45,8 +45,8 @@
     if (!imgs.length) return { err: '这张图读不出像素（可能损坏、不是图片，或链接已经取不到字节）。' };
     const q = String(ask || '说清画面里真实可见的内容：主体、场景、光线、色调、构图，以及能用于生图的描述要点。');
     try {
-      const txt = await TextAI.chat(r, '你是看图助手。只说这张图里真实可见的内容，不要编造、不要替它补没画出来的东西。用中文，短句。',
-        q, { images: imgs, model, noTools: true }, prov);
+      const txt = await window.AiStream.text(r, '你是看图助手。只说这张图里真实可见的内容，不要编造、不要替它补没画出来的东西。用中文，短句。',
+        q, { images: imgs, model, noTools: true, prov });
       return { text: txt, model };
     } catch (e) { return { err: '看图这一步失败了：' + cap(errText(e), 220) }; }
   }

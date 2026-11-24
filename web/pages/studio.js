@@ -1893,7 +1893,10 @@ const StudioView = {
         let lastRefLang = '';
         const call = async (sys, user, ctl) => ctl
           ? AiStream.bi(REG, sys, user, { media, ctl })
-          : TextAI.splitBi(await TextAI.chat(REG, sys, user, { media }));
+          /* 没有结果面板 ctl 时也要流式：摊平 chunk 攒全文再切双稿，行为与原来整包一致。 */
+          : TextAI.splitBi(await (typeof TextAI.chatStream === 'function'
+            ? TextAI.chatStream(REG, sys, user, { media })
+            : TextAI.chat(REG, sys, user, { media })));
         const prep = async () => { const p = await TextAI.prepareMedia(REG, mediaList()); media = p.media; return p; };
         const taskWord = TYPE === 'audio' ? '朗读稿' : TYPE === 'image' ? '生图提示词' : '视频提示词';
         /* Skill 正文里的 {duration} / {mode} / {model} / {ar} / {assets}：

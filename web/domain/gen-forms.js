@@ -1512,24 +1512,53 @@ window.AiStream = {
     const opt = o || {};
     if (!window.TextAI) throw new Error('文字 AI 模块没加载');
     const host = opt.host || null;
-    /* 没有容器、也没人要 onChunk：退回普通 chat（行为与以前一致，不摆一个看不见的面板） */
-    if (!host && typeof opt.onChunk !== 'function') {
-      return await window.TextAI.chat(REG, sys, user, { images: opt.images, media: opt.media });
-    }
+    const canStream = typeof window.TextAI.chatStream === 'function';
+    /* 透传给传输层的选项：这一份是「所有调用点共用的收口」，各自的控制键一律从 opt 原样带过去，
+       别在这里挑挑拣拣（少带一个 noTools 就会多跑一轮工具循环，白花钱）。 */
+    const pass = {
+      images: opt.images, media: opt.media, model: opt.model,
+      noTools: opt.noTools, extraMessages: opt.extraMessages, stream: opt.stream,
+    };
+    /* 没有面板宿主也没人要 onChunk：仍然走流式（传输层全站统一），只是把逐片攒进 all、
+       不往屏幕上摆东西 —— 后台起标题、看工具结果那几类调用不该弹一块面板打断用户。
+       唯一的例外是测试桩：桩里只给了 chat、没有 chatStream，这时按老样子整包回，保证判据照跑。 */
     const ctl = new AbortController();
+    if (opt.signal) {
+      if (opt.signal.aborted) ctl.abort();
+      else opt.signal.addEventListener('abort', () => ctl.abort(), { once: true });
+    }
     const live = this.panel(host, {
-      title: opt.title, onStop: () => ctl.abort(), onChunk: opt.onChunk,
+      title: opt.title, onStop: () => ctl.abort(),
+      /* 无宿主时 panel 的 push 是 noop（它只在有 host 时才画面板），但 onChunk 的调用方
+         仍要逐片收到原文 —— 这里自己兜一层，别让「无宿主 + onChunk」静默丢字。 */
+      onChunk: host ? opt.onChunk : undefined,
     });
+    const feed = (piece, kind) => {
+      if (!host && typeof opt.onChunk === 'function') opt.onChunk(piece, kind === 'reasoning' ? '' : piece);
+      live.push(piece, kind);
+    };
+    if (!canStream) {
+      try {
+        const full = await window.TextAI.chat(REG, sys, user, Object.assign({}, pass, { signal: ctl.signal }), opt.prov);
+        if (full) feed(full, 'content');
+        live.done();
+        return full;
+      } catch (e) {
+        if (e && e.name === 'AbortError') { try { live.note('已停止'); } catch (e2) {} throw e; }
+        live.fail(errText(e));
+        throw e;
+      }
+    }
     try {
       const txt = await window.TextAI.chatStream(REG, sys, user,
-        { images: opt.images, media: opt.media, signal: ctl.signal }, (piece, kind) => live.push(piece, kind), opt.prov);
+        Object.assign({}, pass, { signal: ctl.signal }), feed, opt.prov);
       live.done();
       /* 面板在最后会把「正在接收…」收掉；返回值优先用 chatStream 的正规返回，
          它为空（某家只吐片段不给收尾包）时用我们攒的那一份兜底。 */
       return (txt == null || txt === '') ? live.text() : txt;
     } catch (e) {
       /* 按「停止」：面板留着（已写出的字是用户唯一拿到的结果），底部换「已停止」—— 停止是主动收尾不是失败；
-         AbortError 名字由 Net.fetch / chatStream 那层保留。中断 / 报错同样面板留着，只把底部换成原因。 */
+         AbortError 名字由 Net.fetch / chatStream 那层保留。 */
       if (e && e.name === 'AbortError') { try { live.note('已停止'); } catch (e2) { /* 面板已不在：不影响收尾 */ } throw e; }
       live.fail(errText(e));
       throw e;

@@ -273,14 +273,27 @@ async function askRound(o) {
     note: '正在读这一次的正文，判断要不要先问你几个问题…' };
   splitUI = mine;
   renderSplitPanel();
+  /* 反问这一小轮也逐字显示：面板宿主交给 InlinePolish.live（与拆主轮同一套），
+     phase 改 'stream' 让 renderSplitPanel 不再往同一格里盖转圈占位。 */
+  const askHost = splitHost(run);
+  const live = window.InlinePolish && InlinePolish.live
+    ? InlinePolish.live(askHost, { title: '正在判断要不要先问你几个问题…' }) : null;
+  if (live) mine.phase = 'stream';
   let r = { need: false, questions: [] };
-  try { r = await TextAI.askPolish(REGOf(), o.sys, o.user, { focus: o.focus, media: o.media }); }
-  catch (e) { /* 问不成不拦这一趟：照旧直接拆，与润色「跳过问答直接润色」同一个立场 */ }
+  try {
+    r = await TextAI.askPolish(REGOf(), o.sys, o.user, {
+      focus: o.focus, media: o.media,
+      onDelta: live ? ((p, k) => live.push(p, k)) : undefined,
+    });
+  } catch (e) { if (live) live.fail(errText(e)); /* 问不成不拦这一趟：照旧直接拆 */ }
   /* 这一趟被取消 / 被新一轮顶掉：这一格已经不是我们的了，一个字都不往上写 */
   if (!splitAlive(run) || splitUI !== mine) {
     if (splitUI === mine) splitUI = null;
     return '';
   }
+  /* 反问面板收尾后再画问答：清掉这一格，让 phase 回到能画 ask 的状态。 */
+  if (live && askHost) askHost.innerHTML = '';
+  mine.phase = 'loading';
   const qs = (r && r.need && Array.isArray(r.questions)) ? r.questions : [];
   if (!qs.length) {
     splitUI = null;
@@ -508,7 +521,7 @@ function normPicDataUrl(dataUrl, type) {
 const WEB_KIND_ZH = { char: '角色', scene: '场景', prop: '物品', style: '风格' };
 const WEB_USE_ZH = { ref: '参考', save: '存进素材库', confirm: '待确认' };
 /* 让文字 AI 从剧本里列「需要参考 / 需要存档 / 需要确认」的东西（最多 8 项）。 */
-async function webPicTargets(v, signal) {
+async function webPicTargets(v, signal, host) {
   /* 只拿这一趟范围里的名字去重（「不新建 / 不导入」两档不读素材库）。 */
   const named = (SplitAssets && SplitAssets.resolve) ? (SplitAssets.resolve(v.assetSrc).entries || []) : [];
   const have = named.map(x => String((x && x.name) || '')).filter(Boolean).slice(0, 80);
@@ -517,7 +530,10 @@ async function webPicTargets(v, signal) {
   const user = '剧本：\n' + String(v.script || '').slice(0, 12000)
     + (v.note ? '\n\n用户备注：' + v.note : '')
     + (have.length ? '\n\n素材库里已有（不要列）：' + have.join('、') : '');
-  const txt = await TextAI.chat(REGOf(), sys, user, { signal, noTools: true });
+  /* 列清单这一步可能想十几秒：过程面板里逐字吐出 AI 原文（含 JSON），与拆主轮一致。 */
+  const txt = window.AiStream
+    ? await AiStream.text(REGOf(), sys, user, { host, signal, noTools: true, title: '正在读剧本，找需要参考的东西…' })
+    : await TextAI.chat(REGOf(), sys, user, { signal, noTools: true });
   const j = parseJsonLoose(txt);
   const list = (j && Array.isArray(j.items)) ? j.items : [];
   const seen = new Set();
@@ -622,10 +638,9 @@ async function webPicRound(v) {
   const dlg = PromptReview.openProcess({ size: 'workflow', title: '联网找参考',
     onAbort: () => { dead = true; ab.abort(); } });
   const body = dlg.querySelector('#prBody');
-  const say = t => { if (!dead) InlinePolish.loading(body, t); };
-  say('正在读剧本，找需要参考、需要存进素材库或需要你确认的东西…');
+  /* 清单这轮逐字吐在过程面板里（webPicTargets 内走 AiStream.text）—— 不再用固定转圈文案。 */
   let items = [];
-  try { items = await webPicTargets(v, ab.signal); }
+  try { items = await webPicTargets(v, ab.signal, body); }
   catch (e) {
     if (dead) return null;
     PromptReview.closeProcess(dlg);
@@ -1228,19 +1243,21 @@ async function aiBoardRun(v) {
        这一步在拆分的过程弹窗开出来**之前**做（自己开一张过程卡、挑完关掉），
        否则挑素材那张弹窗会把过程弹窗顶掉。范围是空的（不新建 / 不导入）就不问也不摆。 */
     const scopeN = SplitAssets.resolve(v.assetSrc).entries.length;
-    let pdlg = null;
+    let pdlg = null, stageHost = null;
     if (scopeN && !splitDlg) {
       pdlg = PromptReview.openProcess({ size: 'workflow', title: '挑这一次要用的素材',
         onAbort: () => { run.dead = true; } });
-      InlinePolish.loading(pdlg.querySelector('#prBody'), '正在按素材范围挑这一次要用的素材…');
+      stageHost = pdlg.querySelector('#prBody');
     } else {
-      const mine = { phase: 'loading', busy: true, note: '正在按素材范围挑这一次要用的素材…' };
+      const mine = { phase: 'stream', busy: true, note: '正在按素材范围挑这一次要用的素材…' };
       splitUI = mine;
-      renderSplitPanel();
+      stageHost = splitHost(run);
     }
-    const st = await SplitAssets.stage(REGOf(), v.script, v.assetSrc, v.refRule);
+    const st = await SplitAssets.stage(REGOf(), v.script, v.assetSrc, v.refRule, {
+      host: stageHost, streamChat: window.AiStream ? ((...a) => AiStream.text(...a)) : null,
+    });
     if (pdlg) PromptReview.closeProcess(pdlg);
-    else if (splitUI && splitUI.phase === 'loading') splitUI = null;
+    else if (splitUI && splitUI.phase === 'stream') { splitUI = null; if (stageHost) stageHost.innerHTML = ''; }
     if (!splitAlive(run)) { staged = st; return staged; }
     if (st.warn) Toast.warn(st.warn);
     if (scopeN && pdlg) {
@@ -1277,9 +1294,8 @@ async function aiBoardRun(v) {
   /* 第 4 段：问「这份方案里有哪些主体要新建素材」。ask() 首趟与
      「重新规划（新素材）」那颗共用 —— 后者只调它，不重跑拆分那一段。 */
   const stageAssetsOf = async (out) => {
-    const mine = { phase: 'loading', busy: true, note: '正在看这份方案里有哪些要新建的素材…' };
+    const mine = { phase: 'stream', busy: true, note: '正在看这份方案里有哪些要新建的素材…' };
     splitUI = mine;
-    renderSplitPanel();
     try {
       setStatus('<span class="meta">正在看这份方案里有哪些要新建的素材…</span>');
       const av = varsOf(boardListOfItems(out));
@@ -1288,6 +1304,8 @@ async function aiBoardRun(v) {
         sys: fillSkillVars(TextAI.prompt('board_assets'), av),
         text: boardListOfItems(out),
         TextAI: window.TextAI, parseJsonLoose,
+        streamChat: window.AiStream ? ((...a) => AiStream.text(...a)) : null,
+        host: splitHost(run),
       });
       newAssets.plan = confirmRowsOf(newAssets, v.webAssets || []);
     } catch (e) {

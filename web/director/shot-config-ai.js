@@ -32,9 +32,15 @@ export async function askConfigSpec(text, o) {
   /* 镜头清单两边都放：vars 里那份进系统提示词，这里再进一次正文 —— 调用方只递 vars.board
      时也不会让正文的「这一批镜头」空着。 */
   const board = String(opt.board || ((opt.vars && opt.vars.board) || ''));
-  const raw = await T.chat(opt.reg, sys,
-    '这一批镜头：\n' + board + '\n\n用户要求：' + String(text || ''),
-    Object.assign({ noTools: true }, opt.chatOpts || {}));
+  const pass = Object.assign({ noTools: true }, opt.chatOpts || {});
+  /* 与全站一致走流式：递了 onDelta 就逐字回调（调用方写进那一行提示），没有也仍走 chatStream
+     攒全文；只有桩里没给 chatStream 才回退 chat。解析与规格归一完全不变。 */
+  const raw = typeof T.chatStream === 'function'
+    ? await T.chatStream(opt.reg, sys,
+        '这一批镜头：\n' + board + '\n\n用户要求：' + String(text || ''), pass,
+        typeof opt.onDelta === 'function' ? opt.onDelta : undefined)
+    : await T.chat(opt.reg, sys,
+        '这一批镜头：\n' + board + '\n\n用户要求：' + String(text || ''), pass);
   const j = parseJsonLoose(raw);
   if (!j || typeof j !== 'object' || Array.isArray(j)) throw new Error('AI 没有给出可用的配置');
   return ShotCfg.changeSpecOf(j);

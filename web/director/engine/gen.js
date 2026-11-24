@@ -10,7 +10,7 @@ import { askConfigSpec, applySpecToChoices, boardTextOf } from '../shot-config-a
 import { candidateBase, voiceBase, shotCtxOf, candidateIndex } from '../naming.js';
 import {
   cloneTakeOf, defaultTakeOf, originOf, setTakePrompt, shotHasVideo, shotPromptOf,
-  takeBatchOf, takePromptOf, takeStatusZh,
+  takeBatchOf, takeHasVideo, takePromptOf, takeStatusZh,
 } from '../takes.js';
 
 export function createGen(E) {
@@ -434,21 +434,23 @@ async function drawShot(sh, count, promptText) {
     }
   }
 }
-/* 「生成」那颗按钮这一刻会做什么，文案与 #genOne 的分支同一判据（shotHasVideo）：
-   已经有视频时点它是「开一条新镜头再来一版」，不再说「生成这一镜」。 */
-const genBtnLabel = sh => shotHasVideo(sh)
-  ? '生成新候选镜头（' + (sh.draw || 1) + ' 条）'
-  : curDraftCand() ? '生成这条' : '生成这一镜（' + (sh.draw || 1) + ' 条）';
-/* 在当前场景这一镜之后原地开一条新镜头（「选中了有视频的镜头再点生成」用它）：
-   整套配置照「复制镜头」那套深拷贝跟着走（提示词 / 画幅 / 模型 / 素材 / 画面切片，
-   日后新加的字段也不会漏），候选与选用清空 —— 它是一条全新的提交，
-   出来的片子就是这一镜的又一条候选。 */
+/* 「生成」那颗按钮这一刻会做什么，文案与 #genOne 的分支、shotBlockReason 同一判据：
+   当前候选已经出过视频就置灰（按钮文案也直说），不再点一下偷偷开一条新镜头。
+   同一镜里另选了空候选时照旧可以「生成这条」。 */
+const genBtnLabel = sh => {
+  if (takeHasVideo(cfg(sh))) return '这条候选已有视频';
+  return curDraftCand() ? '生成这条' : '生成这一镜（' + (sh && sh.draw || 1) + ' 条）';
+};
+/* 在当前场景这一镜之后原地开一条新镜头（保留给「再来一版」这类显式调用）：
+   配置照源候选克隆，选用清空；**必须留一条草稿候选** —— 空 candidates 会让全站
+   `cfg(sh)` 拿到 null，右栏立刻抛 `reading 'model'` / `reading 'firstFrame'`。 */
 function spawnCandidateShot(sh) {
   const sc = curScene();
   const ns = JSON.parse(JSON.stringify(sh));
   ns.id = uid();
   ns.name = sh.name + ' · 新候选';
-  ns.candidates = [];
+  const src = defaultTakeOf(sh) || mkCandidateBase(sh, 'tmp_draft_' + uid());
+  ns.candidates = [cloneTakeOf(ns, src, uid)];
   ns.selId = null;
   const at = sc.shots.indexOf(sh);
   sc.shots.splice(at < 0 ? sc.shots.length : at + 1, 0, ns);
@@ -1345,6 +1347,8 @@ async function genAllScopeDialog(plan) {
               models: ShotCfg.modelsText(cat),
               what: text,
             },
+            /* 这一格本来就只有一行提示：逐字把 AI 原文写进去（与全站流式一致），完事再换成结果句。 */
+            onDelta: (piece) => { aiNote.textContent = '正在按这句话改配置… ' + String(piece).slice(-120); },
           });
           const n = applySpecToChoices(spec, plan.todo, choices);
           replan();
@@ -1745,7 +1749,7 @@ async function polishAskRound(chosen) {
     },
   });
   const body = dlg.querySelector('#prBody');
-  InlinePolish.loading(body, '加载中…');
+  const askLive = InlinePolish.live(body, { title: '正在判断要不要先问几个问题…' });
   const sys = '你是专业视频提示词指导。用户即将对一批镜头的画面提示词做整体润色（每条各润一遍）。'
     + '请先判断要不要先问几个问题 —— 只问影响**整批**的问题（画风与视觉基调、光线与时段、'
     + '镜头语言取向、要不要统一的氛围词）；单条镜头自己的细节不用问。';
@@ -1753,11 +1757,15 @@ async function polishAskRound(chosen) {
     + chosen.slice(0, 60).map(t => '- ' + t.label + '：' + String(t.text || '').replace(/\s+/g, ' ').slice(0, 200)).join('\n')
     + (chosen.length > 60 ? '\n（另有 ' + (chosen.length - 60) + ' 条未列）' : '');
   let r = { need: false, questions: [] };
-  try { r = await TextAI.askPolish(regOf(), sys, user, { focus: POLISH_ASK_FOCUS }); }
-  catch (e) { /* 问不成不拦这一趟：照旧直接润 */ }
+  try {
+    r = await TextAI.askPolish(regOf(), sys, user, {
+      focus: POLISH_ASK_FOCUS, onDelta: (p, k) => askLive.push(p, k),
+    });
+  } catch (e) { /* 问不成不拦这一趟：照旧直接润 */ }
   if (ask.dead) return null;
   const qs = (r && r.need && Array.isArray(r.questions)) ? r.questions : [];
   if (!qs.length) { window.PromptReview.closeProcess(dlg); return ''; }
+  InlinePolish.clear(body);
   InlinePolish.ask(body, {
     title: '整体取向',
     questions: qs,
@@ -1831,7 +1839,7 @@ function bibleTextOf(j) {
   });
   return L.join('\n');
 }
-async function polishBibleAsk(note, answers, signal) {
+async function polishBibleAsk(note, answers, signal, host) {
   const board = polishBoardText();
   const cast = polishCastText(board);
   /* 指令正文在 Skill（polish_bible.json，设置页可改）；格式与判据都写在那一份里。 */
@@ -1840,7 +1848,10 @@ async function polishBibleAsk(note, answers, signal) {
     + (cast ? '\n\n素材库里这些人物 / 素材的已定描述：\n' + cast : '')
     + (note ? '\n\n用户备注（整批取向）：' + note : '')
     + (answers ? '\n\n' + TextAI.answersNote(answers) : '');
-  const txt = await TextAI.chat(regOf(), sys, user, { signal });
+  /* 通读全片要十几秒：过程面板里逐字吐出原文，别让「正在通读…」一直转圈看不出死活。 */
+  const txt = window.AiStream
+    ? await AiStream.text(regOf(), sys, user, { host, signal, noTools: true, title: '正在通读全片，统一人物 / 场景 / 风格…' })
+    : await TextAI.chat(regOf(), sys, user, { signal });
   const j = parseJsonLoose(txt);
   const t = bibleTextOf(j);
   if (!t) throw new Error('AI 没有给出可用的连续性设定');
@@ -1854,9 +1865,9 @@ async function polishBibleRound(runProj, note, answers) {
     if (fresh) {
       const ab = new AbortController();
       const dlg = window.PromptReview.openProcess({ size: 'workflow', title: '连续性设定', onAbort: () => ab.abort() });
-      InlinePolish.loading(dlg.querySelector('#prBody'), '正在通读全片，统一人物 / 场景 / 风格的描述…');
+      const bibleHost = dlg.querySelector('#prBody');
       let why = '';
-      try { text = await polishBibleAsk(note, answers, ab.signal); }
+      try { text = await polishBibleAsk(note, answers, ab.signal, bibleHost); }
       catch (e) { if (ab.signal.aborted) { window.PromptReview.closeProcess(dlg); return null; } why = errText(e); }
       window.PromptReview.closeProcess(dlg);
       if (why) { Toast.warn('没生成出连续性设定（' + why + '），可以直接润色或重试'); text = text || ''; }
