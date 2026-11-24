@@ -618,14 +618,14 @@ window.CfgStrip = (function () {
       }
       return head + '<select class="bcfg-sel" data-native data-cfg="' + esc(f.key)
         + '" data-u="' + esc(id) + '">'
-        + (sparse ? '<option value=""' + (val === '' ? ' selected' : '') + '>（不统一）</option>' : '')
+        + (sparse ? '<option value=""' + (val === '' ? ' selected' : '') + '>不统一</option>' : '')
         + (f.list || []).map(v => '<option value="' + esc(v) + '"'
           + (String(v) === val ? ' selected' : '') + '>' + esc(v) + '</option>').join('')
         + '</select></span>';
     }).join('');
     const adv = (A.advDecls && A.advDecls(row)) || { count: 0 };
     const advBtn = adv.count
-      ? '<button type="button" class="bcfg-adv" data-adv="' + esc(id) + '">高级 (' + adv.count + ')</button>' : '';
+      ? '<button type="button" class="ui-chipbtn bcfg-adv" data-adv="' + esc(id) + '">高级 (' + adv.count + ')</button>' : '';
     const advBox = adv.count
       ? '<div class="bcfg-advbox" data-advbox="' + esc(id) + '" hidden>'
         + ((A.advHTML && A.advHTML(row)) || '') + '</div>' : '';
@@ -1191,18 +1191,46 @@ window.CfgStrip = (function () {
       if (!t) return '';
       return (window.nameKey ? window.nameKey(t) : t.toLowerCase());
     };
+    /* 「素材确认」（2026-11 起与联网找参考合并成一张清单）：每条带 AI 的建议（存 / 不存 + 理由），
+       可逐条改：存不存、名字、类别、描述、音色、分组、图从哪来（搜索图 / 写入后出图 / 先不出图）。
+       分组默认是项目组（`o.assetGroupDefault`），可从已有分组里挑或直接写一个新组名；
+       顶上一行能把全部条目一键设成同一组。确认时整份交给调用方，`save` 为假的那几条调用方不建。 */
+    const groupList = Array.isArray(o.assetGroups) ? o.assetGroups.filter(Boolean) : [];
+    const defGroup = String(o.assetGroupDefault || '');
+    /* 默认值补在画之前（幂等）：「按这句再改」「重新规划」换进来的新条目也走这一处。 */
+    const fillAssetDefaults = () => assets.forEach(a => {
+      if (a.save === undefined) a.save = a.aiSave !== false;
+      if (a.group === undefined) a.group = defGroup;
+      if (!a.picSrc) a.picSrc = a.pic ? 'search' : 'draw';
+    });
     function assetRowsHTML() {
       if (!canAssets) return '';
-      if (!assets.length) return '<div class="pr-assets"><div class="gh"><b>待建素材</b>'
-        + '<span class="gn">0 条</span></div><div class="pr-note">没有要新建的素材</div></div>';
-      return '<div class="pr-assets"><div class="gh"><b>待建素材</b>'
-        + '<span class="gn">' + assets.length + ' 条</span></div>'
-        + assets.map((a, i) => `<div class="pr-arow" data-a="${i}">
+      fillAssetDefaults();
+      if (!assets.length) return '<div class="pr-assets"><div class="gh"><b>素材确认</b>'
+        + '<span class="gn">0 条</span></div><div class="pr-note">这一趟没有要存进素材库的东西</div></div>';
+      const nSave = assets.filter(a => a.save && String(a.name || '').trim()).length;
+      const dl = '<datalist id="paGroupList">' + [...new Set([defGroup].concat(groupList).filter(Boolean))]
+        .map(g => '<option value="' + esc(g) + '"></option>').join('') + '</datalist>';
+      return '<div class="pr-assets"><div class="gh"><b>素材确认</b>'
+        + '<span class="gn">存 ' + nSave + ' / ' + assets.length + ' 条</span>'
+        + '<span class="pa-bulk"><input class="pa-bulkg" list="paGroupList" value="' + esc(defGroup) + '" placeholder="分组名" aria-label="全部设为这个分组">'
+        + '<button type="button" class="ghost mini" data-abulk="1">全部设为这个组</button></span></div>'
+        + '<div class="pr-note">AI 的建议已经勾好：勾上的写入时存进素材库（之后拆分镜、生图都能 @ 它），不勾的只在这一趟里用。每条都能改。</div>'
+        + dl
+        + assets.map((a, i) => `<div class="pr-arow${a.save ? '' : ' off'}" data-a="${i}">
+            <label class="pa-save" title="存进素材库"><input type="checkbox" data-asave="${i}"${a.save ? ' checked' : ''}></label>
+            ${a.pic ? `<img class="pa-pic" alt="" src="${esc(a.pic)}">` : ''}
             <input class="pa-name" data-a="${i}" value="${esc(a.name || '')}" placeholder="名字" aria-label="这一条素材的名字">
-            <span class="pa-kind">${esc(kindZh(a.kind))}</span>
+            <select class="pa-kindsel" data-akind="${i}" aria-label="类别">${[['actor', '角色'], ['scene', '场景'], ['prop', '物品']]
+              .map(([k, t]) => `<option value="${k}"${(a.kind || 'actor') === k ? ' selected' : ''}>${t}</option>`).join('')}</select>
             <input class="pa-look" data-a="${i}" value="${esc(a.look || '')}" placeholder="外貌 / 场景 / 物品描述" aria-label="外貌描述">
-            ${a.kind === 'actor' ? `<input class="pa-voice" data-a="${i}" value="${esc(a.voice || '')}" placeholder="音色描述（30~80 字）" aria-label="音色描述">` : ''}
-            <button type="button" class="x iconbtn" data-adel="${i}" title="不建这一条">${icon('close', 11)}</button>
+            ${(a.kind || 'actor') === 'actor' ? `<input class="pa-voice" data-a="${i}" value="${esc(a.voice || '')}" placeholder="音色描述（30~80 字）" aria-label="音色描述">` : ''}
+            <input class="pa-group" data-agroup="${i}" list="paGroupList" value="${esc(a.group || '')}" placeholder="分组（空 = 未分组）" aria-label="存进哪个分组">
+            <select class="pa-picsrc" data-apic="${i}" aria-label="图从哪来">${(a.pic ? [['search', '用搜索图']] : [])
+              .concat([['draw', '写入后出图'], ['none', '先不出图']])
+              .map(([k, t]) => `<option value="${k}"${a.picSrc === k ? ' selected' : ''}>${t}</option>`).join('')}</select>
+            <span class="pa-ai${a.aiSave === false ? ' no' : ''}" title="${esc(a.why || '')}">${a.aiSave === false ? 'AI 建议不存' : 'AI 建议存'}${a.why ? ' · ' + esc(a.why) : ''}</span>
+            <button type="button" class="x iconbtn" data-adel="${i}" title="从清单里去掉">${icon('close', 11)}</button>
           </div>`).join('')
         + '</div>';
     }
@@ -1212,15 +1240,34 @@ window.CfgStrip = (function () {
       /* 改过的打一个 `edited` 标记 —— 「重新规划」那一轮据此把改过的那几条原样留着
          （与镜头清单的 mergeFresh 同一立场）。 */
       const mark = a => { if (a) a.edited = true; };
+      const at = el => assets[+(el.dataset.a || el.dataset.asave || el.dataset.akind || el.dataset.agroup || el.dataset.apic)];
       body.querySelectorAll('.pa-name').forEach(el => {
-        el.oninput = () => { const a = assets[+el.dataset.a]; if (a) { a.name = el.value; mark(a); } };
+        el.oninput = () => { const a = at(el); if (a) { a.name = el.value; mark(a); } };
       });
       body.querySelectorAll('.pa-look').forEach(el => {
-        el.oninput = () => { const a = assets[+el.dataset.a]; if (a) { a.look = el.value; mark(a); } };
+        el.oninput = () => { const a = at(el); if (a) { a.look = el.value; mark(a); } };
       });
       body.querySelectorAll('.pa-voice').forEach(el => {
-        el.oninput = () => { const a = assets[+el.dataset.a]; if (a) { a.voice = el.value; mark(a); } };
+        el.oninput = () => { const a = at(el); if (a) { a.voice = el.value; mark(a); } };
       });
+      body.querySelectorAll('.pa-group').forEach(el => {
+        el.oninput = () => { const a = at(el); if (a) { a.group = el.value.trim(); mark(a); } };
+      });
+      body.querySelectorAll('[data-asave]').forEach(el => {
+        el.onchange = () => { const a = at(el); if (a) { a.save = el.checked; mark(a); paint(); } };
+      });
+      body.querySelectorAll('[data-akind]').forEach(el => {
+        el.onchange = () => { const a = at(el); if (a) { a.kind = el.value; mark(a); paint(); } };
+      });
+      body.querySelectorAll('[data-apic]').forEach(el => {
+        el.onchange = () => { const a = at(el); if (a) { a.picSrc = el.value; mark(a); } };
+      });
+      const bulk = body.querySelector('[data-abulk]');
+      if (bulk) bulk.onclick = () => {
+        const g = String((body.querySelector('.pa-bulkg') || {}).value || '').trim();
+        assets.forEach(a => { a.group = g; mark(a); });
+        paint();
+      };
       body.querySelectorAll('[data-adel]').forEach(b => {
         b.onclick = () => { assets.splice(+b.dataset.adel, 1); paint(); };
       });
@@ -1245,7 +1292,16 @@ window.CfgStrip = (function () {
           /* AI 点的随附图（下标数组，可能已被人在弹窗里摘过几张）：落盘要按它挂参考图。 */
           pics: (r.pics || []).slice(),
         };
-        out.push(Object.assign({}, r.raw, row));
+        /* 「未改」的展示行：用户在弹窗里动过就翻成改镜（就地更新），原样则保留 kept 让落盘跳过。 */
+        const merged = Object.assign({}, r.raw, row);
+        if (r.raw.kept && r.edited) {
+          merged.kept = false;
+          merged.upd = true;
+          merged.shotId = r.raw.shotId;
+        } else if (r.raw.kept) {
+          merged.kept = true;
+        }
+        out.push(merged);
       });
       if (typeof o.validate === 'function') {
         const why = o.validate(out);
@@ -1413,7 +1469,7 @@ window.CfgStrip = (function () {
             body.innerHTML = items.length ? items.map((it, i) => `<div class="pr-row" data-i="${i}">
                 <span class="tt">${esc(it.label)}${it.sub ? `<span class="psub">${esc(it.sub)}</span>` : ''}</span>
                 <textarea data-i="${i}">${esc(it.text || '')}</textarea>
-                ${it.ref ? `<div class="pr-ref"><button type="button" class="ui-linkbtn" data-refbtn="${i}">对照稿</button><div class="pr-refbody" hidden></div></div>` : ''}
+                ${(it.ref || (it.before != null && String(it.before) !== String(it.text || ''))) ? `<div class="pr-ref">${it.ref ? `<button type="button" class="ui-linkbtn" data-refbtn="${i}" data-refkind="ref">对照稿</button>` : ''}${(it.before != null && String(it.before) !== String(it.text || '')) ? `<button type="button" class="ui-linkbtn" data-refbtn="${i}" data-refkind="before">原文</button>` : ''}<div class="pr-refbody" hidden></div></div>` : ''}
                 <button type="button" class="x iconbtn" data-del="${i}" title="删掉这一条">${window.icon('close', 11)}</button>
               </div>`).join('') : `<div class="pr-loading">${esc(o.empty || '没有可用的画面')}</div>`;
           });
@@ -1421,10 +1477,17 @@ window.CfgStrip = (function () {
           body.querySelectorAll('textarea').forEach(ta => ta.oninput = () => { items[+ta.dataset.i].text = ta.value; });
           body.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { items.splice(+b.dataset.del, 1); paint(); });
           /* 条目自带的对照稿（润色全部文案那一路）：默认收起，点一颗展开看那一条的中文版。 */
+          /* 「原文」（`it.before`）同一块展开区：点哪颗显示哪一份，再点同一颗收起。 */
           body.querySelectorAll('[data-refbtn]').forEach(b => {
             const fb = b.parentElement.querySelector('.pr-refbody');
-            fb.textContent = String((items[+b.dataset.refbtn] || {}).ref || '');
-            b.onclick = () => { fb.hidden = !fb.hidden; };
+            b.onclick = () => {
+              const kind = b.dataset.refkind || 'ref';
+              if (!fb.hidden && fb.dataset.kind === kind) { fb.hidden = true; return; }
+              const it = items[+b.dataset.refbtn] || {};
+              fb.textContent = String((kind === 'before' ? it.before : it.ref) || '');
+              fb.dataset.kind = kind;
+              fb.hidden = false;
+            };
           });
         };
         paint();
@@ -1441,14 +1504,18 @@ window.CfgStrip = (function () {
           install: freshItems => { items = (freshItems || []).map(x => ({ ...x, label: x.label, text: x.text })); paint(); },
         });
         if (o.retry) {
-          retry.innerHTML = icon('refresh', 13) + ' 重新规划';
+          /* `retryLabel` / `retryBusy`：调用方可以换掉「重新规划」的说法（润色全部文案那一路是「重试失败的 N 条」）；
+             retry 收到**此刻的条目快照**（含用户手改），返回新的整份条目 —— 不认参数的老调用方照旧。 */
+          const rLabel = () => (typeof o.retryLabel === 'function' ? o.retryLabel() : o.retryLabel) || '重新规划';
+          retry.innerHTML = icon('refresh', 13) + ' ' + esc(rLabel());
           retry.onclick = async () => {
             if (follow.busy()) return;             // 「按这句再改」在跑：让它跑完
-            retry.disabled = true; retry.textContent = '规划中…';
-            keepBodyScroll(body, () => { body.innerHTML = '<div class="pr-loading"><span class="spin-dot"></span>正在重新规划…</div>'; });
-            try { items = (await o.retry()).map(x => ({ ...x, label: x.label, text: x.text })); }
-            catch (e) { items = []; body.insertAdjacentHTML('afterbegin', `<div class="hint t-err" style="margin-bottom: var(--sp-8)">重新规划失败：${esc(e.message)}</div>`); }
-            retry.disabled = false; retry.innerHTML = icon('refresh', 13) + ' 重新规划';
+            const snap = items.map(x => ({ ...x }));
+            retry.disabled = true; retry.textContent = o.retryBusy || '规划中…';
+            keepBodyScroll(body, () => { body.innerHTML = '<div class="pr-loading"><span class="spin-dot"></span>' + esc(o.retryBusy || '正在重新规划…') + '</div>'; });
+            try { items = (await o.retry(snap)).map(x => ({ ...x, label: x.label, text: x.text })); }
+            catch (e) { items = o.retryKeep ? snap : []; body.insertAdjacentHTML('afterbegin', `<div class="hint t-err" style="margin-bottom: var(--sp-8)">${esc(o.retryKeep ? '重试失败' : '重新规划失败')}：${esc(e.message)}</div>`); }
+            retry.disabled = false; retry.innerHTML = icon('refresh', 13) + ' ' + esc(rLabel());
             paint();
           };
         } else retry.style.display = 'none';
@@ -1994,7 +2061,7 @@ window.CfgStrip = (function () {
           const pf = picOf[parts[key].ctl.id] || {};
           const files = picsFilesOf(e.dataTransfer, pf);
           if (!files.length) return;
-          e.preventDefault();
+          e.preventDefault(); e.stopPropagation();   // 表单自己收下这张图，别冒泡给外壳助手
           addPicsFiles(key, files).catch(err => {
             Toast.err('拖入失败：' + errText(err));
           });

@@ -4097,7 +4097,7 @@ const StudioView = {
       }));
       boxEl.addEventListener('dragleave', e => { if (!boxEl.contains(e.relatedTarget)) slotRowOver(false); });
       boxEl.addEventListener('drop', async e => {
-        e.preventDefault(); slotRowOver(false);
+        e.preventDefault(); e.stopPropagation(); slotRowOver(false);   // 别让外壳助手再收一遍这份拖放
         if (e.dataTransfer) await dropRefAuto(e.dataTransfer);
       });
       async function dropRefMedia(p) {

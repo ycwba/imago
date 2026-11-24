@@ -526,7 +526,7 @@ export default {
 
     /* ---------- 网格档的显式分行 ----------
        紧凑档（网格）里展开的内容要插在**它那一行的下面**，所以这一档必须**先分好组**：
-       一行几格是**算出来的**（格子宽 --sz-card-sm、缝 --sp-10），
+       一行几格是**算出来的**（格子宽 --card-w、缝 --card-gap），
        算出来的与 CSS 里那几列必须一致 —— 所以列数写进 CSS 变量，两边共用一个数。 */
     const cols = ref(1);
     function measureCols() {
@@ -534,7 +534,13 @@ export default {
       if (!box) return;
       if (view.value !== 'compact') { cols.value = 1; box.style.setProperty('--fav-cols', '1'); return; }
       const w = box.clientWidth || 1;
-      const c = Math.max(1, Math.floor((w + 10) / (200 + 10)));
+      /* 格宽与缝读 CSS 令牌（--card-w / --card-gap，vercel.css 6k）：与其他几页同一张卡 */
+      const cs = getComputedStyle(box);
+      const cw = parseFloat(cs.getPropertyValue('--card-w')) || 248;
+      const gp = parseFloat(getComputedStyle(box).rowGap) || 16;
+      const c = window.matchMedia && window.matchMedia('(max-width: 760px)').matches
+        ? (window.innerWidth <= 340 ? 1 : 2)                                   /* 手机：一 / 两列铺满（与 vercel.css 6l 同口径） */
+        : Math.max(1, Math.floor((w + gp) / (cw + gp)));
       cols.value = c;
       box.style.setProperty('--fav-cols', String(c));
     }
@@ -643,7 +649,7 @@ export default {
     function onDragLeave(e) { if (!isActive()) return; if (e.target === document.documentElement) document.body.classList.remove('drop'); }
     function onDrop(e) {
       if (!isActive() || !window.isExternalFileDrag(e)) return;
-      e.preventDefault();
+      e.preventDefault(); e.stopPropagation();   // 别再冒泡给外壳的助手（球/面板那一层）重复收一遍
       document.body.classList.remove('drop');
       addFiles(e.dataTransfer.files);
     }

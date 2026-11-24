@@ -4,6 +4,7 @@
    引擎状态一律经 createGen(E) 递进来的访问器读写；短片的身份（proj / WS / REG）每次现读，
    不在这一份里缓存 —— 切换短片、清缓存、导入工程都会换掉它们。 */
 import { hasTailFrame, sumQuotes, runWithDeps } from '../chain.js';
+import { parseJsonLoose } from '../util.js';
 import * as ShotCfg from '../shot-cfg.js';
 import { askConfigSpec, applySpecToChoices, boardTextOf } from '../shot-config-ai.js';
 import { candidateBase, voiceBase, shotCtxOf, candidateIndex } from '../naming.js';
@@ -236,8 +237,12 @@ function pollOne(t) {
     if (mine && (c.status !== dStatus || c.progress !== dProgress || c.url !== dUrl || sh.selId !== dSel)) scenesDirty = true;
     if (mine) {
       if (scenesDirty) { scenesDirty = false; renderScenesLive(); }
-      updateMidLive();                                   // 中栏就地更新（不重建 → 候选缩略图不刷新）
-      if (p2done) setForceMid(true);                       // 结构需要变（占位→播放器）时，下一次走完整重画
+      /* 刚出结果（成功 / 终态失败）：占位→播放器是结构变化，必须**当场**完整重画中栏。
+         以前只 setForceMid(true) 留着，但轮询器的 onChange 只刷横幅 / 项目 UI，从不调
+         renderSoft —— 这枚标志没人消费，中栏就一直停在旧空态，要等用户点别处或刷新才好。
+         非完成态仍走就地更新，别每 3 秒重建一次播放器。 */
+      if (p2done) { setForceMid(true); renderSoft(['mid']); }
+      else updateMidLive();
     }
   });
 }
@@ -697,8 +702,9 @@ async function genAllQuote(plan, opts) {
       /* 报价键与提交配置同源：opts / adv / 标准字段 / 时长都从这一份 draft 取。 */
       const key = ShotCfg.quoteKeyOfTake(u, catOf(), rm);
       let g = groups.get(key);
-      if (!g) { g = { sh, u, n: 0, key }; groups.set(key, g); }
+      if (!g) { g = { sh, u, n: 0, key, per: new Map() }; groups.set(key, g); }
       g.n += 1;
+      g.per.set(sh, (g.per.get(sh) || 0) + 1);
     });
   });
   const rows = [];
@@ -717,14 +723,28 @@ async function genAllQuote(plan, opts) {
     } catch (e) { r = { ok: false, reason: errText(e, '询价失败') }; }
     sweepGaQuoteCache();
     gaQuoteCache.set(ck, { at: Date.now(), r });
-    rows.push(Object.assign({ n: g.n }, r));
+    rows.push(Object.assign({ n: g.n, per: g.per }, r));
   }
+  /* 逐镜报价：一组询价按条数均摊回各镜（同键同规格，单价一样）。 */
+  const perShot = new Map();
+  rows.forEach(row => g2shot(row));
+  function g2shot(row) {
+    (row.per || new Map()).forEach((k, sh) => {
+      const e = perShot.get(sh) || { n: 0, unpriced: 0, items: [] };
+      e.n += k;
+      if (row.ok) e.items.push({ ok: true, amount: row.amount * k / row.n, currency: row.currency });
+      else { e.unpriced += k; e.why = e.why || row.reason; }
+      perShot.set(sh, e);
+    });
+  }
+  perShot.forEach(e => { e.sum = sumQuotes(e.items); });
   const sum = sumQuotes(rows.map(r => ({ ok: r.ok, amount: r.amount, currency: r.currency })));
   return {
     sum,
     unpriced: rows.filter(r => !r.ok).reduce((n, r) => n + r.n, 0),
     firstWhy: (rows.find(r => !r.ok) || {}).reason || '',
     groups: groups.size,
+    perShot,
   };
 }
 let gaEstTimer = null;
@@ -782,8 +802,12 @@ function restorePromptViews(root, views) {
 /* 批量写回只走 shot-cfg 的唯一写入口：标准字段 / opts / adv / 时长一份不漏，
    换型号后多出来的标准键也由它剪掉。 */
 function applyBatchConfig(target, draft) {
-  return ShotCfg.copyCfgTo(target, draft, catOf());
+  const r = ShotCfg.copyCfgTo(target, draft, catOf());
+  /* 换了型号之后参考图按新上限收一次：多出来的先暂存（风格 / 场景参考先让位），不在提交时被静默截掉。 */
+  try { if (Panel && Panel.fitRefsToModel) batchFitN += Panel.fitRefsToModel(target).parked || 0; } catch (e) { /* 收不了就按提交时的截断走 */ }
+  return r;
 }
+let batchFitN = 0;
 async function genAllScopeDialog(plan) {
   const runProj = projOf(), choices = new Map(), views = new Map();
   const checked = new Map(), freshChecked = new Map();
@@ -1004,7 +1028,7 @@ async function genAllScopeDialog(plan) {
       + '<div class="bcfg" data-u="' + esc(u) + '" data-sh="' + esc(sh.id) + '">'
       + CfgStrip.html({ u: u }, shotAdapter(sh), { u: u, model: false })
       + '</div>'
-      + '<button type="button" class="bcfg-clear" data-role="cfg-clear" data-sh="' + esc(sh.id) + '">清除单独设置</button>'
+      + '<button type="button" class="ui-chipbtn bcfg-clear" data-role="cfg-clear" data-sh="' + esc(sh.id) + '">清除单独设置</button>'
       + '</div></details>';
   };
   /* 这一镜最后会用哪一型 / 哪一档 / 几秒：镜头行上直接写出来，不展开也能看见。 */
@@ -1042,10 +1066,9 @@ async function genAllScopeDialog(plan) {
     const chips = root.querySelector('.batch-msel-chips'), list = root.querySelector('.batch-msel-list');
     if (!chips || !list) return;
     const all = poolItems(), picked = new Set(uni.models);
-    chips.innerHTML = (all.filter(e => picked.has(e.key)).map(e =>
+    chips.innerHTML = all.filter(e => picked.has(e.key)).map(e =>
       '<span class="chip on">' + esc(e.provider + ' · ' + e.name)
-      + '<button type="button" class="x" data-mdel="' + esc(e.key) + '" aria-label="移除">×</button></span>').join(''))
-      || '<span class="batch-msel-empty">未选型号 = 各镜沿用候选型号</span>';
+      + '<button type="button" class="x" data-mdel="' + esc(e.key) + '" aria-label="移除">×</button></span>').join('');
     const groups = new Map();
     all.forEach(e => { const g = groups.get(e.provider) || []; g.push(e); groups.set(e.provider, g); });
     list.innerHTML = [...groups].map(([name, items]) =>
@@ -1166,7 +1189,7 @@ async function genAllScopeDialog(plan) {
           + checkbox('shot', '', n === total && n > 0, name + ' · 全部候选') + '<b>' + esc(name)
           + '</b><span class="meta">' + [effOf(sh), total + ' 条候选',
             selectedPlan.wait.includes(sh) ? '等待上一镜' : ''].filter(Boolean).join(' · ')
-          + '</span></label>' + configHTML(sh) + '<div class="pl-takes">' + takeRows
+          + '</span><span class="pl-shot-price" data-price-sh="' + esc(sh.id) + '"></span></label>' + configHTML(sh) + '<div class="pl-takes">' + takeRows
           + (showFresh ? '<div class="pl-take"><label class="pl-take-check">'
             + checkbox('fresh', '', freshChecked.get(sh), name + ' · 补建候选') + '<span>补建 ' + freshN + ' 条</span></label>'
             + takePromptHTML(defaultTakeOf(sh)?.prompt, sh.id + ':fresh', views)
@@ -1182,9 +1205,10 @@ async function genAllScopeDialog(plan) {
         const a = shotAdapter(sh), row = { u: box.dataset.u }, opt = { u: box.dataset.u, model: false };
         const hooks = {
           touch() {}, changed() {}, note(text, bad) { if (bad) Toast.warn(text); },
-          repaint() { CfgStrip.paint(box, row, a, hooks, opt); },
+          repaint() { CfgStrip.paint(box, row, a, hooks, opt); genAllDd(box); },
         };
         CfgStrip.bind(box, row, a, hooks);
+        genAllDd(box);
       });
       list.querySelectorAll('.pl-shot-cfg').forEach(el => { if (openCfgs.has(el.dataset.sh)) el.open = true; });
       list.querySelectorAll('.bcfg-advbox').forEach(el => {
@@ -1217,26 +1241,45 @@ async function genAllScopeDialog(plan) {
     const configBad = selectedUnits.some(({ sh, c }) => Panel.shotConfigReason(sh, selectedPlan.drafts.get(c)));
     const configChanged = selectedUnits.some(({ c }) => ShotCfg.cfgStampOf(c, cat) !== ShotCfg.cfgStampOf(selectedPlan.drafts.get(c), cat));
     if (save) save.disabled = !count || configBad || !configChanged;
-    root.querySelector('.pl-scope-sum').textContent = '已选 ' + count + ' 条候选';
+    const shotsSel = selectedPlan.todo.filter(sh => (selectedPlan.counts.get(sh) || 0) > 0);
+    (root.closest('dialog') || root).querySelector('.pl-scope-sum').textContent = [
+      '已选 ' + shotsSel.length + ' / ' + plan.todo.length + ' 镜',
+      count + ' 条候选',
+      selectedPlan.ok.length ? selectedPlan.ok.length + ' 镜可生成' : '',
+      selectedPlan.wait.length ? selectedPlan.wait.length + ' 镜等上一镜' : '',
+      selectedPlan.bad.length ? selectedPlan.bad.length + ' 镜未就绪' : '',
+    ].filter(Boolean).join(' · ');
+    const shotPrices = root.querySelectorAll('.pl-shot-price');
+    const paintShotPrices = (perShot, text) => shotPrices.forEach(el => {
+      const sh = selectedPlan.todo.find(x => x.id === el.dataset.priceSh);
+      const n = sh ? selectedPlan.counts.get(sh) || 0 : 0;
+      if (!n) { el.textContent = ''; return; }
+      if (perShot) el.innerHTML = genAllShotPriceHTML(perShot.get(sh)) || '';
+      else el.textContent = text || '';
+    });
     quotedPlan = null;
     if (go) go.disabled = true;
-    const seq = ++quoteSeq, price = root.querySelector('.batch-price');
+    const seq = ++quoteSeq, price = (root.closest('dialog') || root).querySelector('.batch-price');
     price.setAttribute('aria-busy', 'true');
     if (!count || selectedPlan.bad.length) {
       price.textContent = selectedPlan.bad.length ? '有候选尚未就绪' : '未选择候选';
       price.setAttribute('aria-busy', 'false');
+      paintShotPrices(null, '');
       return;
     }
     price.textContent = '报价中…';
+    paintShotPrices(null, '报价中…');
     genAllQuote(selectedPlan).then(q => {
       if (seq !== quoteSeq || !root.isConnected || !sameProject()) return;
       price.innerHTML = genAllPriceHTML(q);
       price.setAttribute('aria-busy', 'false');
+      paintShotPrices(q.perShot || new Map());
       quotedPlan = selectedPlan;
       if (go) go.disabled = false;
     }).catch(e => {
       if (seq !== quoteSeq || !root.isConnected) return;
       price.textContent = errText(e, '报价失败，请重新选择');
+      paintShotPrices(null, '');
       price.setAttribute('aria-busy', 'false');
     });
   }
@@ -1253,15 +1296,15 @@ async function genAllScopeDialog(plan) {
       el.innerHTML = '<section class="batch-uni">'
         + '<div class="batch-uni-head"><span class="batch-uni-title">统一配置</span>'
         + '<span class="batch-cfg-note"></span></div>'
-        + '<div class="pf-field batch-uni-models"><label>统一型号</label>'
+        + '<div class="batch-uni-line">'
+        + '<div class="batch-uni-models"><span class="batch-uni-lb">型号</span>'
         + '<div class="batch-msel"><div class="batch-msel-chips"></div>'
         + '<button type="button" class="ghost batch-msel-add">＋ 选型号</button></div>'
         + '<div class="batch-msel-list" hidden></div></div>'
-        + '<div class="batch-uni-row">'
-        + '<div class="pf-field" data-batch-mode hidden><label for="batchMode">统一模式</label><select id="batchMode"></select></div>'
-        + '</div>'
+        + '<div class="pf-field batch-uni-mode" data-batch-mode hidden><label for="batchMode">模式</label><select id="batchMode"></select></div>'
         + '<div class="bcfg batch-cfg" id="batchCfg" data-u="top">'
         + CfgStrip.html({ u: 'top' }, topAdapter, { u: 'top', model: false, sparse: true }) + '</div>'
+        + '</div>'
         + '</section>'
         + '<div class="pl-scope"><div class="pl-scope-chips"><div class="ui-seg" role="group" aria-label="候选状态">'
         + [['all', '全部'], ['draft', '草稿'], ['can', '可生成'], ['bad', '未就绪']].map(([f, name]) => '<button type="button" class="'
@@ -1276,9 +1319,10 @@ async function genAllScopeDialog(plan) {
       const topBox = el.querySelector('#batchCfg'), topRow = { u: 'top' }, topOpt = { u: 'top', model: false, sparse: true };
       const topHooks = {
         touch() {}, changed() {}, note(text, bad) { if (bad) Toast.warn(text); },
-        repaint() { CfgStrip.paint(topBox, topRow, topAdapter, topHooks, topOpt); },
+        repaint() { CfgStrip.paint(topBox, topRow, topAdapter, topHooks, topOpt); genAllDd(topBox); },
       };
       CfgStrip.bind(topBox, topRow, topAdapter, topHooks);
+      genAllDd(topBox);
       const aiIn = el.querySelector('.batch-ai-in'), aiBtn = el.querySelector('.batch-ai-btn');
       const aiNote = el.querySelector('.batch-ai-note');
       if (!aiReady()) {
@@ -1321,7 +1365,7 @@ async function genAllScopeDialog(plan) {
         const combos = ShotCfg.poolCombosOf(cat, uni.models);
         if (uni.combo && !combos.some(c => c.sig === uni.combo.sig)) uni.combo = null;
         paintPool(); paintUniMode();
-        CfgStrip.paint(topBox, topRow, topAdapter, topHooks, topOpt);
+        CfgStrip.paint(topBox, topRow, topAdapter, topHooks, topOpt); genAllDd(topBox);
         replan();
       };
       el.querySelector('.batch-msel-add').onclick = () => {
@@ -1394,7 +1438,97 @@ async function genAllScopeDialog(plan) {
     },
     onOpen(el) {
       const footer = el.closest('dialog').querySelector('.pr-foot');
-      go = footer.querySelector('.pri'); save = footer.querySelectorAll('button')[1]; paint();
+      go = footer.querySelector('.pri'); save = footer.querySelectorAll('button')[1];
+      /* 「按这句改配置」挪进页脚：它挨着按钮排（列表滚到哪儿都在手边）。
+         先认好两颗按钮再挪 —— 挪完页脚里多了一颗按钮，位置就变了。 */
+      const ai = el.querySelector('.batch-ai');
+      if (ai && footer) footer.insertBefore(ai, footer.firstChild);
+      /* 数量与总报价也挪进页脚，挨着「取消 / 仅保存配置 / 开始生成」。 */
+      const summary = el.querySelector('.batch-summary');
+      if (summary && footer) {
+        /* 按钮可能包在一层容器里：找到页脚里装着第一颗按钮的那个直接子节点再插。 */
+        let anchor = footer.querySelector('button');
+        while (anchor && anchor.parentNode !== footer) anchor = anchor.parentNode;
+        if (anchor) footer.insertBefore(summary, anchor); else footer.appendChild(summary);
+      }
+      /* 「统一配置」收进页脚：页脚一颗按钮 + 一行摘要，点开在页脚上方浮出编辑。
+         节点仍留在正文 root 里（root.querySelector 那几处照旧找得到），只是改成
+         相对弹窗绝对定位的浮层，不再占列表上方的空间。 */
+      const dlg = el.closest('dialog'), uniSec = el.querySelector('.batch-uni');
+      if (uniSec && footer && dlg) {
+        uniSec.classList.add('batch-uni-pop');
+        uniSec.hidden = true;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ghost batch-uni-btn';
+        btn.setAttribute('aria-expanded', 'false');
+        btn.innerHTML = '<span class="batch-uni-btn-lb">统一配置</span><span class="batch-uni-sum"></span><span class="batch-uni-caret">▾</span>';
+        const sumEl2 = btn.querySelector('.batch-uni-sum');
+        if (summary && summary.parentNode === footer) footer.insertBefore(btn, summary);
+        else {
+          let anchor = footer.querySelector('button');
+          while (anchor && anchor.parentNode !== footer) anchor = anchor.parentNode;
+          if (anchor) footer.insertBefore(btn, anchor); else footer.appendChild(btn);
+        }
+        /* 浮层贴着「统一配置」按钮展开：左边对齐按钮、底边落在按钮上沿，向上长；
+           用 fixed 按按钮的视口位置摆（与 .dd-list 同一套），不受正文滚动影响。 */
+        const place = () => {
+          const b = btn.getBoundingClientRect(), d = dlg.getBoundingClientRect();
+          const w = Math.min(560, d.width - 32);
+          const left = Math.min(Math.max(d.left + 16, b.left), d.right - 16 - w);
+          uniSec.style.left = left + 'px';
+          uniSec.style.width = w + 'px';
+          uniSec.style.top = 'auto';
+          uniSec.style.bottom = Math.max(8, window.innerHeight - b.top + 6) + 'px';
+          uniSec.style.maxHeight = Math.max(160, b.top - d.top - 16) + 'px';
+        };
+        const setOpen = on => {
+          uniSec.hidden = !on;
+          btn.setAttribute('aria-expanded', String(on));
+          btn.classList.toggle('on', on);
+          if (on) place();
+        };
+        btn.onclick = () => setOpen(uniSec.hidden);
+        const outside = ev => {
+          if (!dlg.isConnected) { document.removeEventListener('mousedown', outside, true); window.removeEventListener('resize', onResize); return; }
+          if (uniSec.hidden) return;
+          const t = ev.target;
+          if (uniSec.contains(t) || btn.contains(t) || (t.closest && t.closest('.dd-list'))) return;
+          setOpen(false);
+        };
+        const onResize = () => { if (!uniSec.hidden) place(); };
+        new ResizeObserver(onResize).observe(footer);
+        document.addEventListener('mousedown', outside, true);
+        window.addEventListener('resize', onResize);
+        uniSec.addEventListener('keydown', ev => {
+          if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); setOpen(false); btn.focus(); }
+        });
+        /* 摘要：读浮层里当前的型号芯片 / 模式 / 非空配置项，一行写完。 */
+        let sumRaf = 0;
+        const paintUniSum = () => {
+          sumRaf = 0;
+          const parts = [];
+          const chips = [...uniSec.querySelectorAll('.batch-msel-chips .chip')]
+            .map(c => { const x = c.cloneNode(true); x.querySelectorAll('.x, button').forEach(n => n.remove()); return x.textContent.trim(); })
+            .filter(Boolean);
+          if (chips.length) parts.push(chips.length > 2 ? chips.slice(0, 2).join(' / ') + ' 等 ' + chips.length + ' 型' : chips.join(' / '));
+          const modeBox = uniSec.querySelector('[data-batch-mode]'), modeSel = uniSec.querySelector('#batchMode');
+          if (modeBox && !modeBox.hidden && modeSel && modeSel.value && modeSel.selectedOptions[0]) parts.push(modeSel.selectedOptions[0].textContent.trim());
+          uniSec.querySelectorAll('#batchCfg .bcfg-row .bcfg-i').forEach(cell => {
+            const lb = cell.querySelector('i'), ctl = cell.querySelector('select, input');
+            if (!ctl || !ctl.value || (ctl.classList && ctl.classList.contains('bcfg-model'))) return;
+            const v = ctl.tagName === 'SELECT' && ctl.selectedOptions[0] ? ctl.selectedOptions[0].textContent.trim() : ctl.value;
+            parts.push((lb ? lb.textContent.trim() + ' ' : '') + v);
+          });
+          sumEl2.textContent = parts.length ? parts.join(' · ') : '未统一（各镜按自己的配置）';
+          btn.title = sumEl2.textContent;
+        };
+        const queueSum = () => { if (!sumRaf) sumRaf = requestAnimationFrame(paintUniSum); };
+        new MutationObserver(queueSum).observe(uniSec, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+        uniSec.addEventListener('change', queueSum);
+        queueSum();
+      }
+      paint();
     },
     actions: [{ label: '取消', value: null }, { label: '仅保存配置', value: 'save',
       onClick() {
@@ -1410,8 +1544,11 @@ async function genAllScopeDialog(plan) {
         if (units.some(({ sh, c }) => Panel.shotConfigReason(sh, p.drafts.get(c)))) {
           replan(); return false;
         }
+        batchFitN = 0;
         units.forEach(({ c }) => applyBatchConfig(c, p.drafts.get(c)));
-        renderAll(); scheduleSave(); Toast.show('已保存配置'); return true;
+        renderAll(); scheduleSave();
+        Toast.show('已保存配置' + (batchFitN ? '；' + batchFitN + ' 张参考图超出新型号上限，已暂存（换回收得多的型号会放回）' : ''));
+        return true;
       } }, { label: '开始生成', value: 'go', primary: true,
       onClick() {
         if (!sameProject()) { Toast.warn('当前短片已切换，请重新打开批量生成'); return false; }
@@ -1544,7 +1681,9 @@ async function polishAllScope(targets, skipped) {
             const g = byShot.get(inp.closest('.pl-shot').dataset.shot);
             inp.indeterminate = !!(g && !inp.checked && g.items.some(t => t.canPolish && picked.has(t.key)));
           });
+          const vidSel = eligible.filter(t => picked.has(t.key) && t.cand.status === 'succeeded').length;
           sumEl.textContent = '已选 ' + picked.size + ' / ' + eligible.length + ' 项'
+            + (vidSel ? ' · 其中 ' + vidSel + ' 项已有视频（改文案后与视频不一致）' : '')
             + (skipped ? ' · 无描述 ' + skipped + ' 镜' : '');
           syncGo();
         }, { absolute: true });
@@ -1611,8 +1750,8 @@ async function polishAskRound(chosen) {
     + '请先判断要不要先问几个问题 —— 只问影响**整批**的问题（画风与视觉基调、光线与时段、'
     + '镜头语言取向、要不要统一的氛围词）；单条镜头自己的细节不用问。';
   const user = '这一批要润色的镜头提示词（共 ' + chosen.length + ' 条）：\n'
-    + chosen.slice(0, 40).map(t => '- ' + t.label + '：' + String(t.text || '').slice(0, 80)).join('\n')
-    + (chosen.length > 40 ? '\n（另有 ' + (chosen.length - 40) + ' 条未列）' : '');
+    + chosen.slice(0, 60).map(t => '- ' + t.label + '：' + String(t.text || '').replace(/\s+/g, ' ').slice(0, 200)).join('\n')
+    + (chosen.length > 60 ? '\n（另有 ' + (chosen.length - 60) + ' 条未列）' : '');
   let r = { need: false, questions: [] };
   try { r = await TextAI.askPolish(regOf(), sys, user, { focus: POLISH_ASK_FOCUS }); }
   catch (e) { /* 问不成不拦这一趟：照旧直接润 */ }
@@ -1632,6 +1771,148 @@ async function polishAskRound(chosen) {
   const t = await new Promise(res => { ask.resolve = res; });
   window.PromptReview.closeProcess(dlg);
   return t === null ? null : t || '';
+}
+/* ---------- 连续性设定（润色全部文案的第一步） ----------
+   每条候选是**单独**一次文字 AI 调用、之后又是单独一次视频生成：各条看不到彼此，
+   同一个人物 / 场景各写各的英文，生成出来就对不上。所以开跑前先让 AI 通读整部短片，
+   定一份「人物外貌 / 场景环境 / 全片风格」的固定英文句子，用户可以就地改；
+   每一条润色都带着它、要求逐字照抄。设定存在短片上（proj.polishBible），下次直接复用。 */
+const BIBLE_MAX_BOARD = 14000;
+function polishBoardText() {
+  const proj = projOf();
+  const lines = [];
+  let used = 0;
+  ((proj && proj.scenes) || []).forEach((sc, si) => {
+    lines.push('【' + ((sc && sc.name) || ('场景 ' + (si + 1))) + '】');
+    ((sc && sc.shots) || []).forEach((sh, k) => {
+      const d = defaultTakeOf(sh);
+      const txt = String(shotPromptOf(sh) || '').replace(/\s+/g, ' ').trim();
+      const room = Math.max(120, Math.min(600, BIBLE_MAX_BOARD - used));
+      const line = '  ' + (k + 1) + '. ' + (sh.name || '未命名镜头') + (d && d.linkPrev === 'tail' ? '（接上一镜）' : '')
+        + '：' + (txt ? txt.slice(0, room) : '（无描述）');
+      used += line.length;
+      lines.push(line);
+    });
+  });
+  return lines.join('\n');
+}
+/* 提示词里 @ 到的素材（只取库里真有的那几条，带外貌描述）：设定里的人物句照它写。 */
+function polishCastText(boardText) {
+  const C = window.Chars;
+  if (!C || !C.Lib || typeof C.Lib.list !== 'function') return '';
+  let lib = [];
+  try { lib = C.Lib.list() || []; } catch (e) { return ''; }
+  const out = [];
+  lib.forEach(e => {
+    const nm = String((e && e.name) || '').trim();
+    if (!nm || boardText.indexOf('@' + nm) < 0) return;
+    let desc = '';
+    try { desc = C.descOf ? String(C.descOf(e) || '') : String(e.desc || ''); } catch (x) { desc = ''; }
+    out.push('- @' + nm + (desc ? '：' + desc.replace(/\s+/g, ' ').slice(0, 300) : ''));
+  });
+  return out.slice(0, 40).join('\n');
+}
+function bibleTextOf(j) {
+  if (!j || typeof j !== 'object') return '';
+  const L = [];
+  const st = String(j.style || '').trim();
+  if (st) L.push('风格：' + st);
+  (Array.isArray(j.characters) ? j.characters : []).forEach(c => {
+    const n = String((c && c.name) || '').trim(), en = String((c && (c.en || c.desc)) || '').trim();
+    if (n && en) L.push('人物 ' + (n.startsWith('@') ? n : '@' + n) + '：' + en);
+  });
+  (Array.isArray(j.scenes) ? j.scenes : []).forEach(c => {
+    const n = String((c && c.name) || '').trim(), en = String((c && (c.en || c.desc)) || '').trim();
+    if (n && en) L.push('场景 ' + n + '：' + en);
+  });
+  (Array.isArray(j.props) ? j.props : []).forEach(c => {
+    const n = String((c && c.name) || '').trim(), en = String((c && (c.en || c.desc)) || '').trim();
+    if (n && en) L.push('道具 ' + n + '：' + en);
+  });
+  return L.join('\n');
+}
+async function polishBibleAsk(note, answers, signal) {
+  const board = polishBoardText();
+  const cast = polishCastText(board);
+  /* 指令正文在 Skill（polish_bible.json，设置页可改）；格式与判据都写在那一份里。 */
+  const sys = TextAI.prompt('polish_bible');
+  const user = '全片镜头（按顺序）：\n' + board
+    + (cast ? '\n\n素材库里这些人物 / 素材的已定描述：\n' + cast : '')
+    + (note ? '\n\n用户备注（整批取向）：' + note : '')
+    + (answers ? '\n\n' + TextAI.answersNote(answers) : '');
+  const txt = await TextAI.chat(regOf(), sys, user, { signal });
+  const j = parseJsonLoose(txt);
+  const t = bibleTextOf(j);
+  if (!t) throw new Error('AI 没有给出可用的连续性设定');
+  return t;
+}
+/* 返回：设定正文（'' = 这一批不用设定）或 null（取消整批）。 */
+async function polishBibleRound(runProj, note, answers) {
+  let text = String((runProj && runProj.polishBible) || '').trim();
+  let fresh = !text;
+  for (;;) {
+    if (fresh) {
+      const ab = new AbortController();
+      const dlg = window.PromptReview.openProcess({ size: 'workflow', title: '连续性设定', onAbort: () => ab.abort() });
+      InlinePolish.loading(dlg.querySelector('#prBody'), '正在通读全片，统一人物 / 场景 / 风格的描述…');
+      let why = '';
+      try { text = await polishBibleAsk(note, answers, ab.signal); }
+      catch (e) { if (ab.signal.aborted) { window.PromptReview.closeProcess(dlg); return null; } why = errText(e); }
+      window.PromptReview.closeProcess(dlg);
+      if (why) { Toast.warn('没生成出连续性设定（' + why + '），可以直接润色或重试'); text = text || ''; }
+      fresh = false;
+    }
+    let ta = null;
+    const v = await window.UiDialog.open({
+      size: 'workflow',
+      title: '连续性设定',
+      sub: '每个镜头都是单独生成的：这份设定里的英文句子会逐字写进每一条，人物、场景、画风才对得上。可以直接改。',
+      body(el) {
+        el.innerHTML = '<div class="dlg-hint" style="margin-top:0">一行一条：「风格：…」「人物 @名字：…」「场景 名字：…」「道具 名字：…」</div>'
+          + '<textarea class="ui-inp" spellcheck="false" style="width:100%;min-height:calc(var(--sz-ctl) * 12);margin-top:var(--sp-8);'
+          + 'font-family:inherit;font-size:var(--fs-13);line-height:var(--lh-1-5);resize:vertical"></textarea>';
+        ta = el.querySelector('textarea');
+        ta.value = text;
+      },
+      actions: [
+        { label: '取消', value: null },
+        { label: '不用设定', value: 'skip' },
+        { label: '重新生成', value: 'regen' },
+        { label: '使用这份设定', value: 'go', primary: true },
+      ],
+    });
+    const cur = ta ? String(ta.value || '').trim() : text;
+    if (v === null) return null;
+    if (v === 'skip') return '';
+    if (v === 'regen') { text = cur; fresh = true; continue; }
+    if (runProj && cur !== String(runProj.polishBible || '')) { runProj.polishBible = cur; scheduleSave(); }
+    return cur;
+  }
+}
+function bibleExtraOf(text) {
+  const t = String(text || '').trim();
+  return t ? '【连续性设定】（整批镜头共用。每一镜都是单独生成的，这份设定是它们前后对得上的依据）'
+    + '这一镜里出现下面哪个人物 / 场景 / 道具，就把对应那一句英文**逐字照抄**进英文正式稿（不要改写、缩写或换近义词），'
+    + '「风格」那一句写在开头；这一镜没出现的不要硬加。原文这一镜的剧情明确改了某一项（换装、受伤、天色变了）时以原文为准，其余照设定：\n'
+    + t : '';
+}
+/* 相邻镜头：润这一条时把上一镜 / 下一镜的原文一起交代（只作衔接参考，不改它们）。
+   接上一镜尾帧的那一条，开头必须承接上一镜的落幅。 */
+function neighborExtraOf(t) {
+  const all = allShots();
+  const i = all.indexOf(t.shot);
+  if (i < 0) return '';
+  const cut = x => String(x || '').replace(/\s+/g, ' ').trim().slice(0, 600);
+  const prev = i > 0 ? all[i - 1] : null, next = i < all.length - 1 ? all[i + 1] : null;
+  const chained = !!((t.cand && t.cand.linkPrev === 'tail') || (!t.cand && defaultTakeOf(t.shot)?.linkPrev === 'tail'));
+  const bits = [];
+  if (prev) bits.push('上一镜「' + (prev.name || '未命名镜头') + '」：' + (cut(shotPromptOf(prev)) || '（无描述）'));
+  if (next) bits.push('下一镜「' + (next.name || '未命名镜头') + '」：' + (cut(shotPromptOf(next)) || '（无描述）'));
+  if (!bits.length) return '';
+  return '【相邻镜头】（只作衔接参考：不要改写它们，也不要把它们的内容写进这一镜）\n' + bits.join('\n')
+    + '\n衔接要求：这一镜开头时人物的位置、朝向、姿势、手里的东西要和上一镜结尾对得上，结尾要能自然接到下一镜；'
+    + '人物左右走向与视线方向前后保持一致。'
+    + (chained && prev ? '这一镜**接上一镜尾帧**（提交时取上一镜最后一帧当首帧）：从上一镜结尾那一刻的状态往下写，不要重复上一镜已经发生的动作。' : '');
 }
 /* 整批问答的 focus：只问影响整批的取向（每条自己的细节不问）。 */
 const POLISH_ASK_FOCUS = '整批镜头共同的画风与视觉基调、光线与时段、'
@@ -1658,6 +1939,11 @@ async function runPolishAll() {
   const batchAnswers = await polishAskRound(chosen);
   if (batchAnswers === null) { setStatus('已取消'); return; }
   if (!sameProject()) { setStatus('短片已切换，润色已取消'); return; }
+  /* 第二步：连续性设定（整批共用、可就地改）。null = 取消整批；'' = 这一批不用。 */
+  const bible = await polishBibleRound(runProj, batchNote, batchAnswers);
+  if (bible === null) { setStatus('已取消'); return; }
+  if (!sameProject()) { setStatus('短片已切换，润色已取消'); return; }
+  const bibleExtra = bibleExtraOf(bible);
   const ab = new AbortController();
   const run = { ab, runProj, results: [], failed: [] };
   polishAllRun = run;
@@ -1698,43 +1984,50 @@ async function runPolishAll() {
     s.textContent = st;
     s.classList.toggle('bad', !!bad);
   };
-  let at = 0;
+  /* 当前这一趟的中止口：首轮用 ab；审阅里「重试失败的」另起一枚（首轮那枚可能已经停过）。 */
+  let curAb = ab;
+  /* 润一条（首轮与重试共用）：成功进 run.results，失败进 run.failed（记下标，重试按它找回目标）。 */
+  const polishOne = async i => {
+    const t = chosen[i];
+    const sig = curAb.signal;
+    bufs[i] = '';
+    setRowState(i, '润色中…');
+    try {
+      const P = shotPolishOf(t.shot, t.text);
+      const ctl = {
+        push(piece, kind) { if (kind === 'reasoning' || !piece) return; bufs[i] += piece; touchRow(i); },
+        note() { /* 素材附带的说明只进单镜面板，这一栏只看正文 */ },
+        get signal() { return sig; },
+      };
+      const r = await P.callFor(t.text, { ctl, answers: batchAnswers, note: batchNote,
+        extra: [bibleExtra, neighborExtraOf(t)],
+        /* 主稿先出、对照稿还在写的那几秒说一声，行状态别停在「润色中…」让人以为卡了。 */
+        onZh: () => setRowState(i, '对照稿生成中…') });
+      if (sig.aborted) { setRowState(i, '已停止'); return; }
+      const after = String((r && r.after) || bufs[i]).trim();
+      if (!after) {
+        run.failed.push({ i, label: t.label, why: '文字 AI 没有返回内容' });
+        setRowState(i, '失败：没有返回内容', true);
+        return;
+      }
+      bufs[i] = after;
+      flushRows();
+      const ref = String((r && r.reference) || '').trim();
+      run.results.push({ key: t.key, kind: t.kind, shotId: t.shot.id, vid: t.vid,
+        label: t.label, text: after, ref: ref, seq: t.seq, before: t.text,
+        hasVideo: !!(t.cand && t.cand.status === 'succeeded') });
+      setRowState(i, '完成');
+    } catch (e) {
+      if (sig.aborted) { setRowState(i, '已停止'); return; }
+      run.failed.push({ i, label: t.label, why: errText(e) });
+      setRowState(i, '失败：' + errText(e), true);
+    }
+  };
+  let queue = chosen.map((_, i) => i);
   /* 4 路并发：逐条是独立的文字 AI 调用，代理的在途闸按平台算，再开多也只是排队。
      每条结果按自己的 seq 进结果表，与完成先后无关。 */
   const worker = async () => {
-    while (at < chosen.length && !ab.signal.aborted) {
-      const i = at++;
-      const t = chosen[i];
-      setRowState(i, '润色中…');
-      try {
-        const P = shotPolishOf(t.shot, t.text);
-        const ctl = {
-          push(piece, kind) { if (kind === 'reasoning' || !piece) return; bufs[i] += piece; touchRow(i); },
-          note() { /* 素材附带的说明只进单镜面板，这一栏只看正文 */ },
-          get signal() { return ab.signal; },
-        };
-        const r = await P.callFor(t.text, { ctl, answers: batchAnswers, note: batchNote,
-          /* 主稿先出、对照稿还在写的那几秒说一声，行状态别停在「润色中…」让人以为卡了。 */
-          onZh: () => setRowState(i, '对照稿生成中…') });
-        if (ab.signal.aborted) { setRowState(i, '已停止'); continue; }
-        const after = String((r && r.after) || bufs[i]).trim();
-        if (!after) {
-          run.failed.push({ label: t.label, why: '文字 AI 没有返回内容' });
-          setRowState(i, '失败：没有返回内容', true);
-          continue;
-        }
-        bufs[i] = after;
-        flushRows();
-        const ref = String((r && r.reference) || '').trim();
-        run.results.push({ key: t.key, kind: t.kind, shotId: t.shot.id, vid: t.vid,
-          label: t.label, text: after, ref: ref, seq: t.seq });
-        setRowState(i, '完成');
-      } catch (e) {
-        if (ab.signal.aborted) { setRowState(i, '已停止'); continue; }
-        run.failed.push({ label: t.label, why: errText(e) });
-        setRowState(i, '失败：' + errText(e), true);
-      }
-    }
+    while (queue.length && !curAb.signal.aborted) await polishOne(queue.shift());
   };
   try {
     await Promise.all(Array.from({ length: Math.min(POLISH_CONCUR, chosen.length) }, worker));
@@ -1758,6 +2051,30 @@ async function runPolishAll() {
       : '<span class="err">润色失败 ' + run.failed.length + ' 条' + esc(why) + '；请重试</span>');
     return;
   }
+  const rowOf = r => ({ key: r.key, kind: r.kind, shotId: r.shotId, vid: r.vid,
+    label: r.label, text: r.text, ref: r.ref || '', before: r.before,
+    sub: r.hasVideo ? '这条候选已有视频：写入后文案会和已生成的视频对不上' : '' });
+  const failHint = () => run.failed.map(f => f.label + '：' + f.why).join('；');
+  const retryFailed = async current => {
+    const idxs = run.failed.map(f => f.i);
+    run.failed = [];
+    const n0 = run.results.length;
+    curAb = new AbortController();
+    queue = idxs.slice();
+    polishAllRun = { ab: curAb, runProj, results: run.results, failed: run.failed };
+    refreshPolishAllBtn();
+    try { await Promise.all(Array.from({ length: Math.min(POLISH_CONCUR, idxs.length) }, worker)); }
+    finally { polishAllRun = null; refreshPolishAllBtn(); }
+    const fresh = run.results.slice(n0);
+    const hintEl = dlg.querySelector('#prHint');
+    if (hintEl) hintEl.textContent = failHint();
+    const rb = dlg.querySelector('#prRetry');
+    if (rb && !run.failed.length) setTimeout(() => { rb.style.display = 'none'; }, 0);
+    const keep = (current || []).map(x => ({ ...x }));
+    fresh.forEach(r => keep.push({ ...rowOf(r), seq: r.seq }));
+    const seqOf = x => { const t = chosen.find(c => c.key === x.key); return t ? t.seq : 1e9; };
+    return keep.sort((a, b) => seqOf(a) - seqOf(b));
+  };
   /* 审阅清单：同一张弹窗就地换标题与内容；取消一个字不动。 */
   const reviewed = await window.PromptReview.openList({
     size: 'workflow',
@@ -1765,10 +2082,14 @@ async function runPolishAll() {
     title: '润色结果',
     sub: (ab.signal.aborted ? '已停止 · ' : '') + '完成 ' + run.results.length + ' 条'
       + (run.failed.length ? ' · 失败 ' + run.failed.length + ' 条' : ''),
-    items: run.results.map(r => ({ key: r.key, kind: r.kind, shotId: r.shotId, vid: r.vid,
-      label: r.label, text: r.text, ref: r.ref || '' })),
+    items: run.results.map(rowOf),
     applyLabel: '写入文案',
-    hint: run.failed.map(f => f.label + '：' + f.why).join('；'),
+    hint: failHint(),
+    /* 失败的那几条单独重试（不整批重跑）：用户已经手改过的条目原样保留，新润好的按顺序插回去。 */
+    retry: run.failed.length ? retryFailed : null,
+    retryLabel: () => '重试失败的 ' + run.failed.length + ' 条',
+    retryBusy: '正在重试失败的条目…',
+    retryKeep: true,
   });
   if (!reviewed || !reviewed.length) { setStatus('已取消'); return; }
   if (!sameProject()) {
@@ -1777,7 +2098,7 @@ async function runPolishAll() {
   }
   const live = [];
   ((runProj && runProj.scenes) || []).forEach(sc => (sc.shots || []).forEach(sh => live.push(sh)));
-  let n = 0, gone = 0;
+  let n = 0, gone = 0, vidN = 0;
   reviewed.forEach(row => {
     const text = String(row.text || '').trim();
     if (!text) return;
@@ -1786,11 +2107,13 @@ async function runPolishAll() {
     const c = (sh.candidates || []).find(x => x && x.vid === row.vid);
     if (!c) { gone++; return; }
     setTakePrompt(sh, c, text, row.ref ? { alt: row.ref, lang: 'en', altLang: 'zh' } : null);
+    if (c.status === 'succeeded') vidN++;
     n++;
   });
   renderAll(); scheduleSave();
   setStatus('<span class="ok">已写入 ' + n + ' 条</span>'
     + (gone ? '<span class="meta"> · 已删除 ' + gone + ' 条</span>' : '')
+    + (vidN ? '<span class="meta"> · 其中 ' + vidN + ' 条已有视频，重新生成后才和文案一致</span>' : '')
     + (run.failed.length ? '<span class="meta"> · 失败 ' + run.failed.length + ' 条</span>' : ''));
 }
 function abortGenAll(why) {
@@ -1939,6 +2262,22 @@ async function runGenAll(plan) {
 }
 /* 点「生成全部分镜」：先按**眼下**的镜头重算计划、现问一次价，再让用户确认。
    取消时一个占位都不建、一个请求都不发。 */
+function fmtAmt(v) { return typeof v === 'number' ? String(Math.round(v * 100) / 100) : String(v); }
+/* 批量弹窗里的配置条：去掉 data-native，交给公共 Dropdowns 包成 .dd（与站内其它下拉同一套样式）。
+   CfgStrip 每次 paint 都会重写 innerHTML，所以每次画完都要再包一遍。 */
+function genAllDd(box) {
+  if (!box || !window.Dropdowns) return;
+  box.querySelectorAll('select[data-native]').forEach(sel => sel.removeAttribute('data-native'));
+  window.Dropdowns.build(box);
+}
+function genAllShotPriceHTML(e) {
+  if (!e) return '';
+  const s = e.sum;
+  const price = s.mixed ? s.byCurrency.map(x => esc((x.currency || '') + ' ' + fmtAmt(x.amount))).join(' / ')
+    : s.priced ? '<b>' + esc(fmtAmt(s.total)) + '</b> ' + esc(s.currencies[0] || '') : '';
+  return (price ? '<span>' + (e.unpriced ? '部分 ' : '') + price + '</span>' : '')
+    + (e.unpriced ? '<span class="dlg-warn" title="' + esc(e.why || '') + '">' + e.unpriced + ' 条按平台结算</span>' : '');
+}
 function genAllPriceHTML(q) {
   const price = q.sum.mixed
     ? q.sum.byCurrency.map(x => esc((x.currency || '') + ' ' + x.amount)).join(' / ')

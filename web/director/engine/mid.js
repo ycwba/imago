@@ -279,6 +279,10 @@ function wireMidPlayer(col, ctx) {
   const { cur, sh, keepPlay, keepBox } = ctx;
   // 自制播放控件：只有播放 / 暂停（原生控件已移除，时间跳转只在剪辑里插针）
   const pl = col.querySelector('#player'), pb = col.querySelector('#pbBtn');
+  /* 播到片尾后再次播放：末窗播完会停在末尾，直接 play() 只会重复最后一小段。
+     记下「这次是停在片尾」和重播该从哪一秒起（保留窗的第一段开头，没有窗就 0）。
+     这份状态跟着这一次接线走；换候选 / 整栏重建会重新接线，自然归零。 */
+  let heldEnd = false, replayAt = 0;
     /* 可摘接线只有这一份：`pl.__pbCtl` 现读，谁建了句柄就归谁摘（剪辑态由播放核接线，没有句柄就直接挂）；
        mm:ss 读数只有 workbench.js 的 Wb.fmtClock 一份（这一处、候选播放器那一处、插针跳转那一处以前各写一份） */
     const onPl = (ev, fn, opt) => {
@@ -327,9 +331,22 @@ function wireMidPlayer(col, ctx) {
       onPl('timeupdate', syncTime);
       onPl('loadedmetadata', syncTime);
       onPl('durationchange', syncTime);
-      pb.onclick = e => { e.stopPropagation(); if (pl.paused) playSafe(pl); else pl.pause(); sync(); };
-      pl.onclick = () => { if (pl.paused) playSafe(pl); else pl.pause(); sync(); };
-      pl.onplay = sync; pl.onpause = sync; pl.onended = sync;
+      /* 点播放：若上一次停在片尾（末窗 constraint 或原生 ended），先 seek 回保留窗起点再播 ——
+         不这么做的话 currentTime 还钉在末尾，一放就是「只重复最后一秒」然后又被拉回末尾暂停。 */
+      const togglePlay = () => {
+        if (pl.paused) {
+          if (heldEnd) {
+            heldEnd = false;
+            try { pl.currentTime = replayAt; } catch (e) { /* seek 被拒就按浏览器从头播 */ }
+          }
+          playSafe(pl);
+        } else pl.pause();
+        sync();
+      };
+      pb.onclick = e => { e.stopPropagation(); togglePlay(); };
+      pl.onclick = () => { togglePlay(); };
+      pl.onplay = sync; pl.onpause = sync;
+      pl.onended = () => { heldEnd = true; sync(); };
       // 视频元数据到手后回填真实时长（有些数据源不带 duration 字段）
       pl.onloadedmetadata = () => {
         const d = pl.duration;
@@ -378,6 +395,7 @@ function wireMidPlayer(col, ctx) {
         if (next) { try { pl.currentTime = next[0] + 0.01; } catch (e) { /* seek 被拒（元数据还没到）就保持当前位置 */ } }
         else if (t > last[1]) {
           try { pl.currentTime = last[1]; } catch (e) { /* seek 被拒（元数据还没到）就保持当前位置 */ }
+          heldEnd = true; replayAt = kept[0][0];           // 停在片尾：下次点播放从第一段开头重来
           pl.pause(); if (pb) pb.innerHTML = icon('play', 15);
         } else { try { pl.currentTime = kept[0][0]; } catch (e) { /* seek 被拒（元数据还没到）就保持当前位置 */ } }
       });

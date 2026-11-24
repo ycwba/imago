@@ -3614,7 +3614,7 @@
       /* 从资产库 / 工作台 / 素材库 / 收藏拖进来的卡片：把「引用的是哪一条」写进输入框。
          它不是文件，不能走 addFiles；模型下一轮靠 refBlock 的清单拿到它的号与地址。 */
       if (window.AssetRef && window.AssetRef.isRef(dt)) {
-        e.preventDefault();
+        e.preventDefault(); e.stopPropagation();
         const ref = window.AssetRef.read(dt);
         if (!ref) { note('拖过来的这条素材没带可用的号或地址，没能引用', 'warn'); return; }
         addRefText(ref);
@@ -3624,21 +3624,13 @@
       if (!window.isExternalFileDrag(e)) return;
       const list = dt && dt.files;
       if (!list || !list.length) return;
-      e.preventDefault();
+      e.preventDefault(); e.stopPropagation();
       await addFiles(list);
     });
-    /* 外壳这一层（侧栏、抽屉外的边距）也接住：抽屉收起时用户会往窗口上丢文件。
-       页面内部的下落发生在 iframe 自己的文档里，到不了这一层 —— 那种情况先把抽屉打开再拖。 */
-    document.addEventListener('dragover', e => { if (window.isExternalFileDrag(e)) e.preventDefault(); });
-    document.addEventListener('drop', async e => {
-      if (el.panel.contains(e.target)) return;
-      if (!window.isExternalFileDrag(e)) return;
-      const list = e.dataTransfer && e.dataTransfer.files;
-      if (!list || !list.length) return;
-      e.preventDefault();
-      openPanel();
-      await addFiles(list);
-    });
+    /* 曾经这里在 document 上挂了一层 dragover/drop 兜底（「抽屉收起时往窗口丢文件」）。
+       但站点早就不是 iframe 池而是单文档 SPA，这一层覆盖全站每一个像素 —— 用户把文件拖到
+       收藏页 / 工作台 / 表单上传区，本该由页面自己收，结果助手先把它抢走（openPanel + addFiles）。
+       现在只有球（收起时唯一落点）与面板这两处 drop 会接文件；页面内部的上传区自己处理。 */
     /* Enter 发送、Shift+Enter 换行。
        **中文选词上屏那一下必须放行**：合成中的 Enter 还会再触发一次 keydown
        （isComposing 为 true，老浏览器上 keyCode 是 229），挡不住就是「刚选完字直接发出去」——
