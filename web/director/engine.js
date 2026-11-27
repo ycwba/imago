@@ -152,8 +152,9 @@ const Shots = createShots({
   projOf: () => proj, uid,
 }, document, window);
 const {
-  allShots, curScene, curShot, ensureFilm, filmClipName, fmtDur, mkCandidateBase,
-  mkDraftCandidate, mkImportedCandidate, newShot, setSelectedCandidate, shotDur, shotDurText, shotReady,
+  allShots, curScene, curShot, ensureFilm, filmClipName, fmtDur, forgetCurCandOf, mkCandidateBase,
+  mkDraftCandidate, mkImportedCandidate, newShot, restoreCurCandOf, setSelectedCandidate,
+  shotDur, shotDurText, shotReady, trackCurCandOf,
 } = Shots;
 
 /* ---------- 持久化（IndexedDB）----------
@@ -400,6 +401,7 @@ function restoreSnap(json) {
     const shNow = scNow ? (scNow.shots || [])[proj.curShot] : null;
     if (shNow && Array.isArray(shNow.candidates) && shNow.candidates.length) {
       proj.curCand = Math.max(0, shNow.candidates.findIndex(x => x && x.vid === vp.cd));
+      trackCurCandOf(shNow);                  // 游标跟 vid 记一份（见 shots.js 的 curVidByShot）
     }
     renderAll();
     /* renderMid 末尾会 scheduleSave；撤销/重做本身就是「回到已存状态」，
@@ -866,6 +868,7 @@ const Render = createRender({
   $, NO_PROMPT_WHY: (...a) => NO_PROMPT_WHY(...a), ST_ZH,
   addLibPicToShot: (...a) => addLibPicToShot(...a), addShotToScene,
   beginEdit, candDur, compressImg, curShot, ensureFilm, filmClipName, filmEdited, fmtDur,
+  forgetCurCandOf, trackCurCandOf,
   historyCursorOf: () => historyCursor, historyGoTo, historyLog,
   mkDraftCandidate, newShot,
   paintPromptBox: (...a) => paintPromptBox(...a), playerEmptyText: (...a) => playerEmptyText(...a),
@@ -904,6 +907,7 @@ const Mid = createMid({
   $: (...a) => $(...a),
   playSafe: (...a) => playSafe(...a),
   Play: Play,
+  restoreCurCandOf: (...a) => restoreCurCandOf(...a),
   projOf: () => proj,
   allShots: (...a) => allShots(...a),
   curScene: (...a) => curScene(...a),
@@ -1164,7 +1168,7 @@ const Import = createImport({
   cfg,
   assetProvFor, assetStoreId, curShot, dlStage, filmEdited, mkImportedCandidate, provOf,
   renderAll: (...a) => renderAll(...a), renderEditor, resolvedModel, sameAssetSpace, scheduleSave, setSelectedCandidate,
-  setStatus, shotInputCaps, uid,
+  setStatus, shotInputCaps, trackCurCandOf, uid,
   regOf: () => REG, projOf: () => proj,
 }, document, window);
 const {
@@ -1303,7 +1307,8 @@ const Gen = createGen({
   videoPlanOf: (...a) => videoPlanOf(...a),
   $, canStatus, uid, mkCandidateBase, allShots, curScene, ensureChainModel, chainWaitWhy,
   resolveChainFrame, scheduleSave, dlStage, assetStoreId, sameAssetSpace, loadCredits,
-  updateMidLive, sortCandidates, provById, saveScheduleSoft, saveScheduleSlow, renderScenesLive, curDraftCand,
+  updateMidLive, sortCandidates, provById, saveScheduleSoft, saveScheduleSlow, renderScenesLive,
+  trackCurCandOf,
   applyRefSyntax, refTokenize, resolvedModel, ROLE_ZH, comboLabel, shotUsedRoles, shotCombo,
   setModelPool: (...a) => setModelPool(...a),
   shotInputCaps, shotAdvCtx, shotAdvExtras, shotKeyframes, shotInputEntries, NO_PROMPT_WHY,
@@ -1385,6 +1390,7 @@ createBridge({
   projOf: () => proj,
   filmOf: () => ensureFilm(),
   allShots: (...a) => allShots(...a),
+  trackCurCandOf: (...a) => trackCurCandOf(...a),
   /* 改名回填要扫的是**全部短片**的镜头（loadRefUse 数引用也数全片），不是当前这一部。 */
   allProjects: () => (WS && WS.projects) || [],
   scheduleSaveQuiet: () => scheduleSaveQuiet(),

@@ -17,6 +17,7 @@ export function createMid(E, document, window) {
     curScene,
     curShot,
     fmtDur,
+    restoreCurCandOf,
     shotDurText,
     shotReady,
     dragBusy,
@@ -124,6 +125,8 @@ function updateArBadge(media) {
    快捷键（Ctrl+Z / Ctrl+Y）与那一处历史都还在。 */
 /* 拖动中途被推迟的那一次中栏重建（见 renderMid 开头那一条）：只留一个待补的定时器 */
 let midDeferT = 0;
+/* 中栏上一轮画的是哪个镜头（id）：换了镜头才做一次候选游标找回（见 renderMid 里的 restoreCurCandOf）。 */
+let midShownShot = '';
 function renderMid() {
   /* 手里正有一次拖动 → 这一轮不重建整列（`dragBusy()` 一份判据，三处手势都算）。
      撞在拖动中途重建会把手指底下那个节点换掉：拖动中的就地重画找不到节点，
@@ -156,6 +159,11 @@ function renderMid() {
     ? (Play.plan.length ? { t: Play.t, paused: !Play.playing } : null)
     : (oldPl ? { src: oldPl.getAttribute('src'), t: oldPl.currentTime, paused: oldPl.paused } : null);
   const idx = allShots().indexOf(sh) + 1;
+  /* 换了镜头才做一次「找回正在看的那条」（restoreCurCandOf 按 vid 定位）：
+     proj.curCand 是全局下标，轮询在别的镜头上重排过候选后，下标会指到别人身上 ——
+     只做范围钳制的话，切回来看到的往往是已出片那条，右栏误报「已有视频」。
+     同一镜头的重画不做这一步：显式焦点（助手跳转 / 导入定位）刚写好的 curCand 不被盖掉。 */
+  if (midShownShot !== sh.id) { midShownShot = sh.id; restoreCurCandOf(sh); }
   sortCandidates(sh);                              // 有片的排前面、排队/生成中的排后面（顺序变了当前条会跟着走）
   const cands = sh.candidates;
   if (cands.length) projOf().curCand = Math.max(0, Math.min(Number(projOf().curCand) || 0, cands.length - 1));

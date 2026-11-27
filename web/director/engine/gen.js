@@ -14,11 +14,12 @@ import {
 } from '../takes.js';
 
 export function createGen(E) {
-  const {
-    cfg, durWritable,
+const {
+  cfg, durWritable,
+  trackCurCandOf,
     $, canStatus, uid, mkCandidateBase, allShots, curScene, ensureChainModel, chainWaitWhy,
     resolveChainFrame, scheduleSave, dlStage, assetStoreId, sameAssetSpace, loadCredits,
-    updateMidLive, sortCandidates, provById, saveScheduleSoft, saveScheduleSlow, renderScenesLive, curDraftCand,
+    updateMidLive, sortCandidates, provById, saveScheduleSoft, saveScheduleSlow, renderScenesLive,
     applyRefSyntax, refTokenize, resolvedModel, ROLE_ZH, comboLabel, shotUsedRoles, shotCombo, setModelPool,
     shotInputCaps, shotAdvCtx, shotAdvExtras, shotKeyframes, shotInputEntries, NO_PROMPT_WHY,
     shotBlockReason, provOf, needProv, shotQuote, renderAll, updateProjUI,
@@ -56,12 +57,20 @@ function pollTasks() {
   pollShells = next;
   return out;
 }
-/* 「这一条还要不要问」：本机占位号（tmp_）与终局不问。
-   'creating' **不在**排除名单里 —— 以前把它也排除了，于是「create 已经回了任务号、
-   状态还停在 creating」的候选永远不被问一次。 */
+/* 「这一条还要不要问」：本机占位号（tmp_ / tk_）与草稿不问，终局也不问。
+   tk_ 是 cloneTakeOf 给候选的出生号（＋候选 / 批量补建都从它出发）：
+   提交成功那一刻才会被平台任务号换掉 —— 只要 vid 还挂着本机前缀，平台上就根本没有这条任务，
+   去问只能拿到 404。以前排除名单里只有 tmp_ 前缀与终态，于是「＋候选」建出的草稿
+   被当成在跑的任务去问：provider 空的当场被标成「平台清单里没有这一家」的假失败，
+   provider 继承自源候选的问 3 轮 404 后被标成「平台上找不到这条任务」——
+   用户看到的就是「刚加的候选还没点生成就显示生成失败」。
+   'creating' 仍不在排除名单里 —— 「create 已经回了任务号、状态还停在 creating」的候选
+   （vid 已是真任务号）必须被问一次。 */
 function pollLive(t) {
   const c = t.c;
-  return !String(c.vid).startsWith('tmp_') && !['succeeded', 'failed', 'cancelled'].includes(c.status);
+  const vid = String(c.vid || '');
+  return !vid.startsWith('tmp_') && !vid.startsWith('tk_') && c.status !== 'draft'
+    && !['succeeded', 'failed', 'cancelled'].includes(c.status);
 }
 /* 一个候选出画面后推一次「已生成」：自动镜像不再等某个列表页加载 AssetLib。
    这一处只管两件事：同一个候选不投第二遍、把候选形状翻成公共字段。
@@ -145,6 +154,11 @@ function announceDoneCandidates() {
 }
 function pollOne(t) {
   const { c, sh, mine } = t;
+  /* 防御性短路：草稿与仍挂本机占位号（tmp_ / tk_）的候选在平台上根本不存在，
+     问一次就错一次（provider 空的当场被标假失败，provider 真的 404 攒 miss）。
+     pollLive 已把这一类挡在轮询之外，这里再挡一道 —— 别的调用路径进来的也走同一条安全线。 */
+  const vid0 = String(c.vid || '');
+  if (c.status === 'draft' || vid0.startsWith('tmp_') || vid0.startsWith('tk_')) return Promise.resolve();
   const prov = provById(c.provider);
   /* 认不出平台（换过端口 / 清过缓存 / 那一家被停用）：**当场把话说清**，
      而不是继续轮询一条永远问不到的 URL（`pollTask(null,…)` 每次都失败，
@@ -438,8 +452,12 @@ async function drawShot(sh, count, promptText) {
    当前候选已经出过视频就置灰（按钮文案也直说），不再点一下偷偷开一条新镜头。
    同一镜里另选了空候选时照旧可以「生成这条」。 */
 const genBtnLabel = sh => {
-  if (takeHasVideo(cfg(sh))) return '这条候选已有视频';
-  return curDraftCand() ? '生成这条' : '生成这一镜（' + (sh && sh.draw || 1) + ' 条）';
+  const c = cfg(sh);
+  if (takeHasVideo(c)) return '这条候选已有视频';
+  /* 失败 / 取消的那一条，点下去是**原地重试这一条**（见 #genOne onclick 那句注释）：
+     以前这里落到「生成这一镜（N 条）」—— 那一支只在「当前候选失败过」时才画得出来，
+     文案说的是整镜、动作却只重试一条。 */
+  return (c && ['failed', 'cancelled'].includes(c.status)) ? '重试这条' : '生成这条';
 };
 /* 在当前场景这一镜之后原地开一条新镜头（保留给「再来一版」这类显式调用）：
    配置照源候选克隆，选用清空；**必须留一条草稿候选** —— 空 candidates 会让全站
@@ -456,6 +474,7 @@ function spawnCandidateShot(sh) {
   sc.shots.splice(at < 0 ? sc.shots.length : at + 1, 0, ns);
   projOf().curShot = at < 0 ? sc.shots.length - 1 : at + 1;
   projOf().curCand = 0;
+  trackCurCandOf(ns);
   return ns;
 }
 

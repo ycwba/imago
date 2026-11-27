@@ -26,6 +26,7 @@ export function createRender(E, document, window) {
     filmClipName,
     filmEdited,
     fmtDur,
+    forgetCurCandOf,
     historyCursorOf,
     historyGoTo,
     historyLog,
@@ -50,6 +51,7 @@ export function createRender(E, document, window) {
     shotReady,
     thumbKey,
     toDataURL,
+    trackCurCandOf,
     uid,
     undo,
     updateArBadge,
@@ -286,6 +288,7 @@ function bindCandActs(col) {
         sh.candidates = (sh.candidates || []).filter(c => c !== cur);
         if (sh.selId === cur.vid) setSelectedCandidate(sh, null);
         releaseCandUrl(cur);                                          // 本地视频的 blob: URL 用完了要回收
+        forgetCurCandOf(sh, cur.vid);                                 // 「正在看」的记录跟着清，免得切回来找鬼影
         projOf().curCand = Math.max(0, Math.min(projOf().curCand, sh.candidates.length - 1));
         filmEdited();
       })();
@@ -298,6 +301,7 @@ function selectCandidate(at) {
   const cands = sh.candidates || [];
   if (at < 0 || at >= cands.length || at === projOf().curCand) return;
   projOf().curCand = at;
+  trackCurCandOf(sh);
   /* 提示词框跟着换到**当前查看的候选**当年那句（promptTextOf 读的就是它），
     但**不回写候选**：翻看是纯预览，这一镜的描述（左栏卡片 / 批量生成读的那份）
     只能由用户输入或 AI 拆分镜改 —— 以前顺手 `sh.prompt = picked.prompt`，
@@ -448,6 +452,7 @@ function addCandidateDraft() {
   const ph = cloneTakeOf(sh, src, uid);
   sh.candidates.push(ph);
   projOf().curCand = sh.candidates.length - 1;         // 新占位直接选中，马上就能写描述
+  trackCurCandOf(sh);
   renderAll(); scheduleSave();
   setTimeout(() => { const ta = $('edPrompt'); if (ta) { ta.scrollIntoView({ block: 'nearest' }); window.focusQuiet(ta); ta.select(); } }, 80);   // 描述在右栏写
 }

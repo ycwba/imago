@@ -92,6 +92,30 @@ function newShot(prompt = '') {
   sh.candidates.push(c);
   return sh;
 }
+/* 「这一镜正在看哪条候选」按 vid 记（内存 Map，不落盘）：proj.curCand 是**全局下标**，
+   轮询的重排（sortCandidates 对非当前镜头不追踪游标）与切镜头会把下标指到别人身上 ——
+   切回镜头只做范围钳制的话，下标落到另一条（往往是已出片那条）候选上，
+   右栏就误报「这条候选已有视频」、生成按钮点了没反应。写入一律拿 vid 定位，
+   找不回（候选已删）就清掉那一项，不做任何兜底猜测。 */
+const curVidByShot = new Map();              // 镜头 id → 正在看的候选 vid
+function trackCurCandOf(sh) {                // 用户/桥主动看了哪条：所有显式写 curCand 的地方都跟着写
+  if (!sh || !sh.id) return;
+  const c = (sh.candidates || [])[projOf().curCand];
+  if (c && c.vid != null) curVidByShot.set(String(sh.id), String(c.vid));
+}
+function restoreCurCandOf(sh) {              // 进入（或重画）一镜时先找回正在看的那条
+  if (!sh || !sh.id) return false;
+  const vid = curVidByShot.get(String(sh.id));
+  if (vid == null) return false;
+  const at = (sh.candidates || []).findIndex(c => c && String(c.vid) === vid);
+  if (at < 0) { curVidByShot.delete(String(sh.id)); return false; }
+  projOf().curCand = at;
+  return true;
+}
+function forgetCurCandOf(sh, vid) {          // 删除候选时清对应项，免得下一次切回来找一条鬼影
+  if (sh && sh.id && vid != null && curVidByShot.get(String(sh.id)) === String(vid)) curVidByShot.delete(String(sh.id));
+}
+
 /* 工作区/项目是异步加载的，轮询定时器可能在 proj 还是 null 时先跑起来 —— 这里统一兜住，
    否则抛 TypeError，页面顶部出现「脚本错误」横幅且右栏一直空着。 */
 const allShots = () => (projOf() ? projOf().scenes.flatMap(sc => sc.shots) : []);
@@ -148,13 +172,16 @@ const shotReady = sh => sh.selId && sh.candidates.some(c => c.vid === sh.selId &
     ensureFilm,
     filmClipName,
     fmtDur,
+    forgetCurCandOf,
     mkCandidateBase,
     mkDraftCandidate,
     mkImportedCandidate,
     newShot,
+    restoreCurCandOf,
     setSelectedCandidate,
     shotDur,
     shotDurText,
     shotReady,
+    trackCurCandOf,
   };
 }

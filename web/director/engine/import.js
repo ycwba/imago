@@ -25,6 +25,7 @@ export function createImport(E, document, window) {
     setSelectedCandidate,
     setStatus,
     shotInputCaps,
+    trackCurCandOf,
     uid,
   } = E;
 
@@ -48,6 +49,7 @@ function focusImported(hit, why) {
   projOf().curScene = Math.max(0, projOf().scenes.indexOf(hit.sc));
   projOf().curShot = Math.max(0, (hit.sc.shots || []).indexOf(hit.sh));
   projOf().curCand = hit.i;
+  trackCurCandOf(hit.sh);                 // 显式焦点记「正在看哪条」（见 shots.js 的 curVidByShot）
   renderAll();
   setStatus('<span class="ok">' + why + '：在「' + esc(hit.sh.name || '未命名镜头') + '」第 '
     + (hit.i + 1) + ' 条候选里' + (hit.sh.selId === hit.c.vid ? '（已选用）' : '') + '</span>');

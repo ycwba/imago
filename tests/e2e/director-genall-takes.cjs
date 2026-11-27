@@ -365,16 +365,24 @@ const mixedWorkspace = () => {
     };
     page = await boot(proxy, browser, 'uni', twoShots());
     await page.setSize(1200, 900);
-    /* 文字 AI 打桩：这一条只验「弹窗里一句话 → 逐镜配置覆盖」，真联网不在这条判据里。 */
+    /* 文字 AI 打桩：这一条只验「弹窗里一句话 → 逐镜配置覆盖」，真联网不在这条判据里。
+       全站 AI 调用统一走流式（askConfigSpec 优先 T.chatStream，见 shot-config-ai.js）：
+       桩要把 chatStream 一起替掉 —— 只替 chat 的话，真的 chatStream 会拿这份假供应商发起真请求。 */
     await page.eval(() => {
       window.__AI_CALLS = [];
       const T = window.TextAI;
       T.prov = () => ({ id: 'probe-text' });
       T.key = () => 'sk-probe-text';
+      const answer = () => JSON.stringify({ scope: 'all', params: { quality: 'pro' },
+        overrides: [{ shotId: 'sh2', duration: 4 }] });
       T.chat = async (reg, sys, user) => {
         window.__AI_CALLS.push({ sys, user });
-        return JSON.stringify({ scope: 'all', params: { quality: 'pro' },
-          overrides: [{ shotId: 'sh2', duration: 4 }] });
+        return answer();
+      };
+      T.chatStream = async (reg, sys, user, opts, onDelta) => {
+        window.__AI_CALLS.push({ sys, user, stream: true });
+        if (typeof onDelta === 'function') onDelta(answer());
+        return answer();
       };
     });
     await openBatch(page);

@@ -2088,8 +2088,12 @@ function renderEditor() {
   $('genOne').onclick = async () => {
     if (genOneBusy) return;                              // 提交窗口期再点直接忽略（见 genOneBusy 的注释）
     /* 按钮已由 shotBlockReason 置灰；这里再拦一次，避免旧 DOM / 脚本触发时
-       又偷偷开一条空候选的「新候选镜头」（那正是 cfg(sh) 读到 null 的来源）。 */
-    if (takeHasVideo(cfg(sh))) return;
+       又偷偷开一条空候选的「新候选镜头」（那正是 cfg(sh) 读到 null 的来源）。
+       拦下要说一句 —— 以前静默 return，旧节点上的这一下点起来「点了没反应」。 */
+    if (takeHasVideo(cfg(sh))) {
+      setStatus('当前这条候选已经出过视频（配置已按生成时的取值冻结）。要再生成一版：点候选条上的「＋」新建一条候选');
+      return;
+    }
     genOneBusy = true;
     const target = cfg(sh);
     try {

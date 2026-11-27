@@ -47,6 +47,7 @@ export function createBridge(E, document, window) {
     filmOf,
     allShots,
     allProjects,
+    trackCurCandOf,
     scheduleSaveQuiet,
     curScene,
     curShot,
@@ -139,6 +140,7 @@ export function createBridge(E, document, window) {
     if (si >= 0) projOf().curScene = si;
     if (xi >= 0) projOf().curShot = xi;
     if (ci != null) projOf().curCand = Math.max(0, Math.min(ci, (sh.candidates || []).length - 1));
+    trackCurCandOf(sh);                     // 显式焦点也要记「正在看哪条」，别被切镜头找回盖掉
   }
 
   /* ---------- 块定位：三种指法（id / at 成片秒 / index 第几块）只有这一份 ----------
