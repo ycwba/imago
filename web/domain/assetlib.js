@@ -130,7 +130,11 @@
       promptAlt: altInfo ? String(altInfo.alt || '') : '',
       promptLang: altInfo ? String(altInfo.lang || '') : '',
       promptAltLang: altInfo ? String(altInfo.altLang || '') : '',
-      ts: g('completed') || g('created') || '',
+      /* 排序键用**提交时刻**（created），不用完成时刻：各供应商返回快慢不一，慢的那家
+         一完成 ts 就跳成更晚的 completed，在「新→旧」排序里插到最前面 —— 表现正是
+         「任务卡片出现一些接着又插进去一些」。改成按提交序，卡片一出现位置就固定，
+         完成只原地填装。完成时刻仍留在行上（completed 字段，详情 / 耗时显示用）。 */
+      ts: g('created') || g('completed') || '',
       genId: g('id'), taskId: askId, gstatus, model: g('model'), mode: g('mode'),
       credits, creditsRaw: g('credits'),
       priceMicros: priceMicros != null ? Number(priceMicros) : null,
