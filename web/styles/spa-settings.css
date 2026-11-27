@@ -72,7 +72,7 @@
    页面只留排版（内边距与间距）—— 以前这一页自己写了一份卡片皮肤（radius-8 + shadow-1、无悬停），
    全站两套卡片长得不一样（用户点名：整页重新设计）。 */
 .settings-page .card { position: relative; padding: var(--sp-24) var(--sp-24) var(--sp-24); margin-bottom: var(--sp-16);
-  border-radius: var(--radius-14); }
+  border-radius: var(--radius-10); }
 .settings-page .card h2 { font-size: var(--fs-16); margin-bottom: var(--sp-4); }
 /* 卡内的分组小标题（「导出目录」「本机资产库」）：以前只有 class 没有样式，
    渲染出来跟正文一样，读起来像漏了标题。这里给它一条底线，跟组标题同族、小一号。 */
@@ -280,17 +280,12 @@
 .settings-page .text-model .mrow-line { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; flex: 1 1 100%; }
 .settings-page .text-model .mrow-line > span:first-child { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 型号的输入能力：文 / 图 / 音 / 视。自动 = 空心，支持 = 淡强调底，不支持 = 压暗划线。
-   四枚都是 chip：统一 flex 居中 —— 「文」是一枚固定 span（不是按钮），不居中时字会顶到
+   四枚都是公共小胶囊按钮（.ui-chipbtn），这里只补「方形单字 + 居中 + 不可点那一枚 + 划线」；统一 flex 居中 —— 「文」是一枚固定 span（不是按钮），不居中时字会顶到
    上边框外面（实测被裁掉半截）。 */
 .settings-page .med-tags { display: flex; align-items: center; gap: var(--sp-4); padding-left: var(--sp-4); }
-.settings-page .med-tag { height: var(--sz-chip); min-width: var(--sz-chip); padding: 0 var(--sp-4);
-  display: inline-flex; align-items: center; justify-content: center;
-  border: var(--hair) solid var(--line); border-radius: var(--radius-4); background: var(--panel);
-  color: var(--sub); font-size: var(--fs-11); font-family: inherit; line-height: 1; cursor: pointer; }
-.settings-page .med-tag.fixed { cursor: default; background: var(--panel2); color: var(--sub); }
-.settings-page .med-tag.on { border-color: var(--acc-line-32); background: var(--sel-bg); color: var(--acc); }
-.settings-page .med-tag.off { text-decoration: line-through; opacity: .55; }
-.settings-page .med-tag:not(.fixed):hover { border-color: var(--acc); color: var(--acc); }
+.settings-page .med-tag { min-width: var(--sz-chip); padding: 0 var(--sp-4); justify-content: center; line-height: 1; }
+.settings-page .med-tag.fixed, .settings-page .med-tag.fixed:hover { cursor: default; background: var(--panel2); color: var(--sub); border-color: var(--line); }
+.settings-page .med-tag.off { text-decoration: line-through; opacity: var(--a-55); }
 
 .settings-page .mpanel { display: flex; flex-direction: column; gap: var(--sp-8); margin: 0 0 var(--sp-8);
   padding: var(--sp-8) var(--sp-8); border: var(--hair) solid var(--line); border-radius: var(--radius-10);
@@ -323,7 +318,7 @@
    型号名字会被挤到行尾（看上去像名字右对齐），而且勾选框本身变成一个巨大的空框。 */
 .settings-page .cus-form .krow input[type="checkbox"], .settings-page .cus-form .krow input[type="radio"] {
   flex: 0 0 auto; width: auto; height: auto; }
-.settings-page .cus-form .hint { font-size: var(--fs-12); color: var(--sub); line-height: var(--lh-1-7); }
+.settings-page .cus-form .hint { font-size: var(--fs-12); color: var(--sub); line-height: var(--lh-1-5); }
 .settings-page .cus-form .hint code { padding: var(--sp-2) var(--sp-4); border-radius: var(--radius-4);
   border: var(--hair) solid var(--line); background: var(--panel2); font-size: var(--fs-11); }
 /* 型号清单还是空的时候不要那个带边框的空盒子：空态本来就是一句话说明。 */
@@ -340,7 +335,7 @@
   width: min(960px, calc(100vw - var(--sp-32)));
   max-height: calc(100vh - var(--sp-64));
   overflow-y: auto; box-sizing: border-box;
-  padding: var(--sp-24); border: var(--hair) solid var(--line); border-radius: var(--radius-14);
+  padding: var(--sp-24); border: var(--hair) solid var(--line); border-radius: var(--radius-10);
   background: var(--panel); box-shadow: var(--shadow-4);
 }
 .settings-page .cus-scrim { position: fixed; inset: 0; z-index: 55;
@@ -462,7 +457,7 @@
 .settings-page .pb-tip.err { color: var(--err); }
 .settings-page .pb-tip code { background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-4);
   padding: var(--sp-2) var(--sp-8); font-size: var(--fs-11); }
-.settings-page textarea { width: 100%; min-height: 110px; background: var(--input); border: var(--hair) solid var(--line); border-radius: var(--radius-4); color: var(--txt); font-size: var(--fs-13); line-height: var(--lh-1-5); padding: var(--sp-8) var(--sp-12); font-family: inherit; resize: vertical; }
+.settings-page textarea { width: 100%; min-height: 110px; background: var(--input); border: var(--hair) solid var(--line); border-radius: var(--radius-6); color: var(--txt); font-size: var(--fs-13); line-height: var(--lh-1-5); padding: var(--sp-8) var(--sp-12); font-family: inherit; resize: vertical; }
 .settings-page textarea:focus { border-color: var(--acc); }
 /* ---------- 左：目录轨（索引） ----------
    它不是「另一套页面」，是这一页那 15 栏的一张索引：点哪一行，右边滚到那一栏；
@@ -487,7 +482,7 @@
 .settings-page .set-rail-top input[type=search]:focus { border-color: var(--acc); box-shadow: var(--focus-shadow); }
 .settings-page .set-rail-top .ghost { flex: 0 0 auto; }
 /* 筛选时的那句解释（命中几行、按回车跳到第一处）—— 只在筛选期间占位，平时不留空带。 */
-.settings-page .set-rail-note { flex: 0 0 auto; font-size: var(--fs-11); color: var(--sub); line-height: var(--lh-1-5);
+.settings-page .set-rail-note { flex: 0 0 auto; font-size: var(--fs-12); color: var(--sub); line-height: var(--lh-1-5);
   padding: 0 var(--sp-8) var(--sp-8); }
 .settings-page .set-rail-note.err { color: var(--err); }
 .settings-page .set-rail-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
@@ -586,13 +581,13 @@
 
 /* 语音识别 / 联网搜索：结果列表与只读正文 */
 .settings-page .search-hits { margin-top: var(--sp-8); display: flex; flex-direction: column; gap: var(--sp-8); }
-.settings-page .search-hit { border: var(--hair) solid var(--line); border-radius: var(--radius-6); background: var(--panel); padding: var(--sp-8) var(--sp-12); }
+.settings-page .search-hit { border: var(--hair) solid var(--line); border-radius: var(--radius-10); background: var(--panel); padding: var(--sp-8) var(--sp-12); }
 .settings-page .search-hit a { font-size: var(--fs-13); font-weight: 600; color: var(--acc); text-decoration: none; overflow-wrap: anywhere; }
 .settings-page .search-hit a:hover { text-decoration: underline; }
 .settings-page .search-dom { margin-left: var(--sp-8); font-size: var(--fs-11); color: var(--sub); }
 .settings-page .search-snip { margin-top: var(--sp-2); font-size: var(--fs-12); line-height: var(--lh-1-5); color: var(--txt); overflow-wrap: anywhere; }
 .settings-page .search-read { margin-top: var(--sp-8); max-height: 280px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
-  background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-6); padding: var(--sp-8) var(--sp-12);
+  background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-10); padding: var(--sp-8) var(--sp-12);
   font-size: var(--fs-12); line-height: var(--lh-1-5); color: var(--sub); font-family: inherit; }
 
 /* 提示词归档的最近清单与缓存那一节的两行说明（原来是两段行内 style） */
@@ -672,7 +667,7 @@
 .settings-page .sk-vfrom { font-size: var(--fs-13); }
 .settings-page .sk-vdesc { font-size: var(--fs-13); color: var(--sub); }
 .settings-page .sk-vempty { font-size: var(--fs-13); color: var(--sub); background: var(--panel);
-  border: var(--hair) dashed var(--line); border-radius: var(--radius-6); padding: var(--sp-12) var(--sp-16); line-height: var(--lh-1-5); }
+  border: var(--hair) dashed var(--line); border-radius: var(--radius-10); padding: var(--sp-12) var(--sp-16); line-height: var(--lh-1-5); }
 .settings-page .sk-warn { display: flex; gap: var(--sp-8); align-items: flex-start; margin-top: var(--sp-8);
   font-size: var(--fs-12); line-height: var(--lh-1-5); color: var(--warn);
   background: var(--warn-tint);
@@ -711,7 +706,7 @@
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
 .settings-page .sk-sz { color: var(--sub); font-size: var(--fs-11); flex: 0 0 auto; }
 .settings-page .sk-prev { min-width: 0; min-height: 0; display: flex; flex-direction: column;
-  border: var(--hair) solid var(--line); border-radius: var(--radius-6); overflow: hidden; background: var(--panel); }
+  border: var(--hair) solid var(--line); border-radius: var(--radius-10); overflow: hidden; background: var(--panel); }
 .settings-page .sk-prev-bar { flex: 0 0 auto; display: flex; align-items: center; gap: var(--sp-8);
   padding: var(--sp-8) var(--sp-8); border-bottom: var(--hair) solid var(--line); font-size: var(--fs-12); }
 .settings-page .sk-fname { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--txt); }
@@ -724,7 +719,7 @@
 /* ---------- 「全部 Skill」（原来的全量清单退到这里） ---------- */
 .settings-page .sk-filters { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap;
   padding: var(--sp-8) var(--sp-12); margin-bottom: var(--sp-12);
-  border: var(--hair) solid var(--line); border-radius: var(--radius-6); background: var(--panel); }
+  border: var(--hair) solid var(--line); border-radius: var(--radius-10); background: var(--panel); }
 .settings-page .sk-filters .sk-search { flex: 0 1 260px; }
 .settings-page .sk-alllist { display: flex; flex-direction: column; gap: var(--sp-8); }
 .settings-page .sk-allrow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--sp-12);
@@ -792,7 +787,7 @@
      只给**没选中**的行：同特异性下写在 .on 之后，不加这一枚就会把选中胶囊的淡底盖掉。 */
   .settings-page .set-rail-i:not(.on):hover { background: var(--panel2); border-color: var(--acc-line-32); color: var(--acc); }
   .settings-page .set-rail-foot { display: none; }
-  .settings-page .set-rail-note { font-size: var(--fs-11); padding: 0 var(--sp-8) var(--sp-8); }
+  .settings-page .set-rail-note { font-size: var(--fs-12); padding: 0 var(--sp-8) var(--sp-8); }
   .settings-page .set-doc-scroll { padding-right: 0; }
   .settings-page .set-status { margin-top: var(--sp-8); }
 }

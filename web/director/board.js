@@ -180,7 +180,7 @@ function expandSparse(j, snap, keptItems) {
     prompt: 'prompt', duration: 'duration', name: 'name', note: 'note', chain: 'chain', pics: 'pics',
     model: 'model', merge: 'merge', params: { slot: 'params', merge: true },
   };
-  const targetOf = t => ({ prompt: t.prompt, duration: t.dur, name: t.name, note: t.note || '', chain: t.chain,
+  const shotTargetOf = t => ({ prompt: t.prompt, duration: t.dur, name: t.name, note: t.note || '', chain: t.chain,
     pics: [], model: t.model, params: Object.assign({}, t.opts, t.adv), sh: t.sh });
   const toShot = (row, S) => ({
     ref: row.ref || '', prompt: row.prompt || '', duration: row.duration == null ? null : row.duration,
@@ -194,7 +194,7 @@ function expandSparse(j, snap, keptItems) {
     const hit = byRef.get(String(refRaw || '').trim().toLowerCase());
     if (!hit) return;
     seen.add(String(hit.t.ref).toLowerCase());
-    const row = targetOf(hit.t);
+    const row = shotTargetOf(hit.t);
     applyPart(row, part, FIELDS);
     shots.push(toShot(Object.assign({ ref: hit.t.ref }, row), hit.S));
   };
@@ -203,7 +203,7 @@ function expandSparse(j, snap, keptItems) {
   const targets = specTargetsOf(spec, [...byRef.keys()].map(k => byRef.get(k).t), t => t.ref, 'ref');
   targets.forEach(({ shot, parts }) => {
     if (parts.some(p => isMergeTrue(p.merge))) return;      // merge 行只记 drops，不展开成改镜
-    const row = targetOf(shot);
+    const row = shotTargetOf(shot);
     parts.forEach(p => applyPart(row, p, FIELDS));
     seen.add(String(shot.ref).toLowerCase());
     const S = byRef.get(String(shot.ref).toLowerCase()).S;

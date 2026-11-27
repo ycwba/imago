@@ -40,7 +40,14 @@ const SA = createSplitAssets({
   libPicChoices: () => [],
   addLibPicToShot: (sh, x) => { pickOk.push(x.name); return { ok: true }; },
   nameKey,
-  TextAI: { chat: async () => '{"assets":["小雅"]}' },
+  TextAI: {
+    prompt: (kind, askNote, vars) => {
+      assert.equal(kind, 'asset_pick', '挑素材必须读 asset_pick Skill');
+      assert.equal(vars.max, '12', 'Skill 的软上限必须由调用方填入');
+      return 'asset_pick 系统指令';
+    },
+    chat: async () => '{"assets":["小雅"]}',
+  },
 });
 
 assert.equal(SA.resolve('none').kind, 'none');

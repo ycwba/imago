@@ -336,11 +336,11 @@ const mixedWorkspace = () => {
     await page.waitFor(() => document.querySelector('#edDraw') && document.querySelector('[data-tb="turbo"]'), 8000);
     await choose(page, '#edDraw', '2');
     await page.eval(() => {
-      const turbo = document.querySelector('[data-tb="turbo"]');
+      const turbo = document.querySelector('#edTopBools [data-tb="turbo"]');
       if (turbo.classList.contains('on')) turbo.click();
     });
-    await choose(page, '[data-bool="watermark"]', '0');
-    await choose(page, '[data-sf="seed"]', '37');
+    await choose(page, '#edBoolRows [data-bool="watermark"]', '0');
+    await choose(page, '#edShapeFields [data-sf="seed"]', '37');
     await openBatch(page);
     await page.waitFor(() => !document.querySelector('.pr-foot .pri').disabled, 8000);
     const quoted = await page.eval(() => window.__GEN.quotes);

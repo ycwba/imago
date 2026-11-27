@@ -319,6 +319,7 @@ window.Chars = (function () {
     if (x && (x.kind === 'scene' || x.kind === 'actor' || x.kind === 'prop')) return x.kind;
     return episodeKindOf(x) === 'scene' ? 'scene' : 'actor';
   }
+  function libKindZh(x) { return LIB_KINDS[libKindOf(x)] || '素材'; }
   function voiceOnlyOf(x) { return !!x && (x.kind === 'narrator' || x.voiceOnly === true); }
   /* 「这一条是道具吗」——库条目与剧侧道具用同一个判据，不在两处各写一遍。
      走 libKindOf 就够了：它先认对象上存的 kind，认不到才按形状猜，而形状猜也只会猜出角色 / 场景。 */
@@ -408,6 +409,7 @@ window.Chars = (function () {
   const LIB_API = [
     /* ---- 读（不花钱、不写盘）---- */
     ['list()', '库里全部条目（角色 / 场景 / 道具混在一个数组里，用 libKindOf 分类型）'],
+    ['libKindZh(x)', '素材类型的中文名（角色 / 场景 / 道具）'],
     ['get(id)', '按 id 取一条；找不到 null'],
     ['hayOf(c)', '把一条拼成可搜索的一串文本（配合 SEARCH_FIELDS）'],
     ['SEARCH_FIELDS', '搜索覆盖哪几个字段（一份表，页面不要自己再列一遍）'],
@@ -1615,10 +1617,10 @@ window.Chars = (function () {
       cast: cast,
     });
     const chatOpts = Object.assign({}, o);
-    const one = () => '请给上面每一位角色定声音，只输出 JSON。';
+    const voicePrompt = () => '请给上面每一位角色定声音，只输出 JSON。';
     const txt = typeof TextAI.chatStream === 'function'
-      ? await TextAI.chatStream(REG, sys, one(), chatOpts, o.onDelta)
-      : await TextAI.chat(REG, sys, one(), chatOpts);
+      ? await TextAI.chatStream(REG, sys, voicePrompt(), chatOpts, o.onDelta)
+      : await TextAI.chat(REG, sys, voicePrompt(), chatOpts);
     const j = TextAI.parseJson(txt);
     const rows = (j && (j.roles || j.characters)) || [];
     if (!Array.isArray(rows) || !rows.length) throw new Error('文字 AI 没给出可用的音色方案（换个说法再试一次）');
@@ -1662,10 +1664,10 @@ window.Chars = (function () {
        没给就还是普通一次性调用 —— 判据不在这里拍，看调用方要不要过程。 */
     try {
       const chatOpts = Object.assign({}, o);
-      const one = () => '请只给上面这一个人定声音，只输出 JSON。';
+      const voicePrompt = () => '请只给上面这一个人定声音，只输出 JSON。';
       txt = typeof TextAI.chatStream === 'function'
-        ? await TextAI.chatStream(REG, sys, one(), chatOpts, o.onDelta)
-        : await TextAI.chat(REG, sys, one(), chatOpts);
+        ? await TextAI.chatStream(REG, sys, voicePrompt(), chatOpts, o.onDelta)
+        : await TextAI.chat(REG, sys, voicePrompt(), chatOpts);
     }
     catch (e) { return { ok: false, why: '定音色没成：' + errText(e) }; }
     const j = TextAI.parseJson(txt);
@@ -2511,7 +2513,7 @@ window.Chars = (function () {
     uid, esc,
     /* ---- 素材库的「类型 / 预览图 / 描述」三件套：字段名只在这几个函数里换（库 face/look ↔ 剧侧 img/desc），
        页面自己判 kind === 'scene' 就会和数据层走岔。 ---- */
-    LIB_KINDS, libKindOf, voiceOnlyOf, isPropItem, isSceneItem, picOf, refPicOf, setPic, descOf,
+    LIB_KINDS, libKindOf, libKindZh, voiceOnlyOf, isPropItem, isSceneItem, picOf, refPicOf, setPic, descOf,
     newChar, newScene, newProp,
     Lib,
     /* ---- 出图与配音两条流水线。拆剧本 / 拍摄 / 成片那一族 2026-10 随拍短剧页一并删除 ---- */

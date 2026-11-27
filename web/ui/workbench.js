@@ -3485,7 +3485,7 @@
          detail            详情渲染（默认 Wb.detail.render）
          onShow(item)      每次换内容后的回调 */
     lightbox: {
-      cfg: null, list: [], idx: 0, _cur: null,
+      cfg: null, list: [], idx: 0, _cur: null, _lb: null,
       init(cfg) {
         this.cfg = cfg || {};
         this._mount();                    // 补结构本身就是幂等的：已有就只补缺的节点
@@ -3568,10 +3568,17 @@
         const p = file && (W.lightbox._owners || new Map()).get(file);
         if (p) W.lightbox._applyPair(p);
       },
+      /* 灯箱节点：在文档里就用文档里那一枚；被模态宿主带走但节点还完整时捡回来。
+         不另建第二副，灯箱上的监听与底条都省得重绑。 */
+      _node() {
+        const lb = document.getElementById('lightbox');
+        if (lb) return lb;
+        return this._lb && !this._lb.isConnected ? this._lb : null;
+      },
       /* 创建灯箱 DOM；页面里已经有 #lightbox（老标记：只有 #lbImg/#lbVideo/#lbAudio）时补齐结构并清掉老节点，
          这样「标记换成共用结构」这件事是自愈的，不会因为某个页面忘了改而少了 #lbStage。 */
       _mount() {
-        let lb = document.getElementById('lightbox');
+        let lb = this._node();
         if (!lb) {
           lb = document.createElement('div');
           lb.id = 'lightbox';
@@ -3580,20 +3587,22 @@
             + '<button type="button" class="lb-btn" id="lbNext">›</button>'
             + '<div id="lbBar"><span id="lbCount"></span><span id="lbInfo"></span></div>';
           document.body.appendChild(lb);
+          this._lb = lb;
           return;
         }
-        if (!document.getElementById('lbStage')) {
+        if (!lb.querySelector('#lbStage')) {
           const stage = document.createElement('div');
           stage.id = 'lbStage';
-          const next = document.getElementById('lbNext');
+          const next = lb.querySelector('#lbNext');
           lb.insertBefore(stage, next || null);
         }
-        if (!document.getElementById('lbBar')) {
+        if (!lb.querySelector('#lbBar')) {
           const bar = document.createElement('div');
           bar.id = 'lbBar';
           bar.innerHTML = '<span id="lbCount"></span><span id="lbInfo"></span>';
           lb.appendChild(bar);
         }
+        this._lb = lb;
       },
       isOpen() { const lb = document.getElementById('lightbox'); return !!lb && lb.style.display === 'flex'; },
       /* 模态对话框（showModal 的 <dialog>）在浏览器的 top layer 里，body 下的普通元素永远画在它
@@ -3602,13 +3611,27 @@
          关掉再搬回 body：搬的是同一个节点，<img>/<video> 不重新加载。取**最后一个**模态
          （后开的表单在上）。 */
       _adoptModal() {
-        const lb = document.getElementById('lightbox');
+        const lb = this._node();
         if (!lb) return;
         const modals = Array.from(document.querySelectorAll('dialog[open]'))
           .filter(d => { try { return d.matches(':modal'); } catch (e) { return true; } });
         const host = modals.length ? modals[modals.length - 1] : null;
-        if (host && lb.parentNode !== host) host.appendChild(lb);
-        else if (!host && lb.parentNode !== document.body) document.body.appendChild(lb);
+        if (host && lb.parentNode !== host) {
+          host.appendChild(lb);
+          /* 模态一关就搬回 body：调用方多是 `dlg.close()` 紧跟 `dlg.remove()`，
+             不搬的话灯箱跟着宿主一起被摘掉，下一次打开就拿不到 #lbStage。 */
+          if (!host.__lbHold) {
+            host.__lbHold = true;
+            const held = lb;
+            host.addEventListener('close', () => {
+              host.__lbHold = false;
+              /* close 事件是排队发的：宿主可能已经被摘掉，这时 getElementById 找不到它，
+                 用挂上去的那一枚把节点接回 body。 */
+              const l = document.getElementById('lightbox') || held;
+              if (l && (l.parentNode === host || !l.isConnected)) document.body.appendChild(l);
+            }, { once: true });
+          }
+        } else if (!host && lb.parentNode !== document.body) document.body.appendChild(lb);
       },
       /* 打开：优先在当前视图里定位（找不到就单张显示被点的那条，别打开别的）。
          第二个参数可以显式给一组翻页范围（例如「详情里的参考图」这种临时列表）。 */
@@ -3636,9 +3659,13 @@
         const it = this.list[this.idx];
         this._cur = it;
         const W = window.Wb;
-        const stage = document.getElementById('lbStage');
-        const lb = document.getElementById('lightbox');
+        /* 灯箱节点可能跟着开预览的那张模态一起被摘掉：每次画之前补齐结构。
+           拿不到节点就安静收手 —— 一次预览不该变成未处理 Promise。 */
+        this._mount();
         this._adoptModal();
+        let stage = document.getElementById('lbStage');
+        let lb = document.getElementById('lightbox');
+        if (!stage || !lb) return;
         stage.innerHTML = '<div class="lb-hint">加载中…</div>';
         lb.style.display = 'flex';
         W.lbDetail.show(it);
@@ -3649,6 +3676,16 @@
            自己带的地址：灯箱不该因为「规则对不上」就宣判「没有可预览的内容」。 */
         if (!src && it) src = it.src || it.url || it.dl || '';
         if (this._cur !== it) return;                       // 期间又换了一条：丢弃这次结果
+        /* 等地址这一小段里宿主模态可能已经关掉（节点随 dlg.remove() 一起没了）：
+           重新挂一副再把内容画进去，别画在脱离文档的壳里。 */
+        if (!stage.isConnected) {
+          this._mount();
+          this._adoptModal();
+          stage = document.getElementById('lbStage');
+          lb = document.getElementById('lightbox');
+          if (!stage || !lb) return;
+          lb.style.display = 'flex';
+        }
         it.__lbUrl = src || '';                             // lbBar 的下载按钮用它（同步取）
         /* kind 同理：cfg 说不出（返回空 / 没声明）就先问条目自己的 kind，最后才当图片 */
         const kind = (c.kindOf ? c.kindOf(it) : null) || (it && it.kind) || 'image';
@@ -3698,9 +3735,9 @@
         if (c.onShow) { try { c.onShow(it); } catch (e) {} }
       },
       close() {
-        const lb = document.getElementById('lightbox');
+        const lb = this._node();
         if (lb) lb.style.display = 'none';
-        const stage = document.getElementById('lbStage');
+        const stage = lb ? lb.querySelector('#lbStage') : null;
         if (stage) stage.innerHTML = '';
         this._adoptModal();                       // 关掉搬回 body：别跟着某张已关的对话框一起消失
         window.Wb.lbDetail.close();

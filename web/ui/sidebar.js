@@ -32,6 +32,9 @@
     '<div class="sb-brand"><span class="sb-logo" title="收起 / 展开侧边栏">AI</span>'
     + '<span class="sb-brand-txt"><span class="sb-name">AI 创作工作台</span>'
     + '<span class="sb-sub">本地优先 · 数据留在本机</span></span></div>'
+    /* 子页模式（Vercel 式）：进设置这类自带目录的页面时，主导航让位给那一页的目录，
+       顶上留一行「返回」回到进来之前那一页。平时藏着。 */
+    + '<a class="sb-back" href="#" hidden><span class="ic">' + svgIc('chevronLeft', 16) + '</span><span class="lb">返回</span><span class="sb-back-t"></span></a>'
     + '<nav>' + items.map(i =>
       /* `.lb` 是全名（满形态显示它、悬停名牌念它），`.sh` 是两字短标签（窄形态显示它）。
          两者都从路由表那一行来（label / short）—— 侧栏不许另抄一份。 */
@@ -41,7 +44,9 @@
     + '<div class="sb-bottom" id="sbBalance"></div>'
     + '<div class="sb-bottom"><a href="' + hrefOf('settings.html') + '" data-page="settings.html" class="sb-set" aria-label="' + window.esc(setPg.label) + '"><span class="ic">' + svgIc('gear') + '</span><span class="lb">' + window.esc(setPg.label) + '</span></a>'
     /* 左下角那颗主题按钮：三档（浅色 / 深色 / 跟随系统）轮着来，点一下换一档。 */
-    + '<button type="button" class="sb-set" id="sbTheme"><span class="ic">' + svgIc('auto') + '</span><span class="lb">跟随系统</span></button></div>';
+    + '<button type="button" class="sb-set" id="sbTheme"><span class="ic">' + svgIc('auto') + '</span><span class="lb">跟随系统</span></button></div>'
+    /* 右边缘的拖动条：拖着改宽度，双击回默认宽，拖到很窄松手 = 收起 */
+    + '<div class="sb-resize" role="separator" aria-orientation="vertical" aria-label="拖动调整左栏宽度（双击恢复默认）" title="拖动调整宽度 · 拖窄变图标栏 · 拖到最左收起 · 双击恢复默认"></div>';
 
   /* 点导航：不跳转整页，只让 web/app.js 切内容页（侧栏保持不动）；
      窄窗口里侧栏是浮层，选完就自动收回，否则内容一直被盖着一块。 */
@@ -113,9 +118,48 @@
     };
   });
   /* web/app.js 切页后回填高亮（侧栏不重建，只改 class） */
+  /* 自带目录的页面：进来时侧栏切到「子页模式」，把那一页的目录摆进侧栏的位置（CSS 把它 fixed 到侧栏里），
+     顶上一行「返回」回到进来之前那一页。名单只有这一处。 */
+  const SUB_PAGES = { 'settings.html': 'settings', 'chars.html': 'chars' };
+  let lastMain = 'director.html';
+  let curFile = '';
+  const backA = sb.querySelector('.sb-back');
+  if (backA) backA.onclick = e => {
+    e.preventDefault();
+    if (typeof window.appShow === 'function') window.appShow(lastMain, true);
+  };
+  const subTop = () => {
+    /* 目录从「返回」那一行下沿开始：量出来写进变量，不写死像素 */
+    try {
+      const r = backA && !backA.hidden ? backA.getBoundingClientRect() : null;
+      if (r && r.bottom > 0) document.documentElement.style.setProperty('--sb-sub-top', Math.round(r.bottom + 4) + 'px');
+    } catch (e) { /* 目录尚未挂载时保持默认位置 */ }
+  };
+  window.addEventListener('resize', subTop);
   window.__sbSetActive = file => {
     sb.querySelectorAll('a[data-page]').forEach(a => a.classList.toggle('active', a.dataset.page === file));
     if (setLink) setLink.classList.toggle('active', file === 'settings.html');
+    curFile = file || curFile;
+    /* 左栏收起时不进子页模式：目录回到页面里原来的位置，否则收起后就找不到它了 */
+    const sub = (wantOpen() && !isMob() && SUB_PAGES[file]) || '';
+    const rc = document.documentElement.classList;
+    rc.toggle('sb-sub', !!sub);
+    Object.values(SUB_PAGES).forEach(k => rc.toggle('sb-sub-' + k, k === sub));
+    if (file && !SUB_PAGES[file]) lastMain = file;
+    if (backA) {
+      backA.hidden = !sub;
+      /* 图标在这里补：侧栏求值时 arrowLeft 那一枚图标还没注册（别的几枚早就在），画出来是空的 */
+      const ic = backA.querySelector('.ic');
+      if (ic && !ic.firstChild && window.icon) ic.innerHTML = window.icon('arrowLeft', 16) || '';
+      const pg = (window.WB_ROUTES && window.WB_ROUTES.byFile && window.WB_ROUTES.byFile[lastMain]) || {};
+      const t = backA.querySelector('.sb-back-t');
+      if (t) t.textContent = pg.label ? '· ' + pg.label : '';
+    }
+    /* 收起 / 展开两颗按钮的图标同理：求值时图标表可能还没就绪，空的就补画 */
+    document.querySelectorAll('.sb-expand').forEach(b => {
+      if (!b.querySelector('svg') && window.icon) b.innerHTML = window.icon('panelLeft', 16) || '';
+    });
+    if (sub) requestAnimationFrame(subTop);
   };
   sbTip.on(sb.querySelector('#sbTheme'), '主题（浅色 / 深色 / 跟随系统）');
   const setLink = sb.querySelector('a.sb-set[data-page="settings.html"]');
@@ -142,8 +186,25 @@
   const NARROW_W = 1100;
   const OPEN_W = 232;   /* 满形态 */
   const SLIM_W = 56;    /* 窄形态 */
-  const narrow = () => window.innerWidth <= NARROW_W;
-  const wantOpen = () => window.LS.get('sb_open') === '1';
+  /* 不再有「窄形态 / 浮层」：左栏只有两种状态 —— 展开（宽度可拖）或完全收起（宽 0）。
+     NARROW_W / SLIM_W 留着只是为了不动下面引用它们的注释。 */
+  void NARROW_W;
+  /* 手机（≤760px）：左栏是抽屉 —— 默认收起，点标题栏的按钮从左边滑出、盖在内容上，
+     点遮罩 / 选了页面就收回；不占内容宽度，也不写进桌面那份偏好（sb_open / sb_fold / sb_w）。 */
+  const MOBILE_Q = window.matchMedia ? window.matchMedia('(max-width: 760px)') : null;
+  const isMob = () => !!(MOBILE_Q && MOBILE_Q.matches);
+  const narrow = () => isMob();
+  /* 本机存储不可用（隐私模式等）时也要能收展 / 拖宽：内存里记一份，优先读它 */
+  /* 左栏三种状态：open 展开（宽度可拖）· slim 图标窄栏（以前的收起态，56px）· closed 完全收起（0）。
+     sb_open 仍是「展开与否」（设置页那个开关读写它）；收着时是哪一种记在 sb_fold。 */
+  const mem = { mode: null, w: null, liveW: null, mobOpen: false };
+  const mode = () => isMob() ? (mem.mobOpen ? 'open' : 'closed') : mem.mode || (window.LS.get('sb_open') !== '0' ? 'open'
+    : (window.LS.get('sb_fold') === 'closed' ? 'closed' : 'slim'));
+  const wantOpen = () => mode() === 'open';
+  const W_MIN = 200, W_MAX = 400, W_SLIM_AT = 150, W_CLOSE = 32;
+  const clampW = v => Math.max(W_MIN, Math.min(W_MAX, Math.round(Number(v) || OPEN_W)));
+  const sbWidth = () => clampW(mem.w || window.LS.get('sb_w') || OPEN_W);
+  const saveW = w => { mem.w = clampW(w); window.LS.set('sb_w', String(mem.w)); };
   /* 收起态点开的那只气泡（余额 + 本机产物）：全站只有这一份，开 / 关都走下面那一族函数。
      它在 apply() 之前先声明：apply() 在余额区那一段之前就会跑一次。 */
   let balBubble = null;
@@ -152,11 +213,17 @@
      气泡是贴着压缩块摆的，压缩块没了（展开）它就该收掉 —— 不然会停在一条已经变宽的侧栏旁边。 */
   let sbOpenLast = null;
   function apply() {
-    const o = wantOpen();
+    const m = mode();
+    const o = m === 'open';
     const n = narrow();
     const r = document.documentElement.classList;
     r.toggle('sb-narrow', n);
     r.toggle('sb-open', o);
+    r.toggle('sb-mobile', n);
+    r.toggle('sb-slim', m === 'slim');
+    r.toggle('sb-closed', m === 'closed');
+    sb.setAttribute('aria-hidden', m === 'closed' ? 'true' : 'false');
+    if (window.__sbSetActive && curFile) window.__sbSetActive(curFile);
     const prev = sbOpenLast;
     sbOpenLast = o;
     if (prev !== o && prev !== null) {
@@ -164,7 +231,9 @@
       setTimeout(() => fitBalCards(sb.querySelector('#sbBalance')), 0);
     }
     sbTip.hide();          // 展开 ↔ 收起的瞬间把浮标收掉：留着会停在刚变过宽度的位置上
-    document.documentElement.style.setProperty('--sbw', (o && !n) ? OPEN_W + 'px' : SLIM_W + 'px');
+    const w = mem.liveW || sbWidth();
+    document.documentElement.style.setProperty('--sbw-full', w + 'px');
+    document.documentElement.style.setProperty('--sbw', n ? '0px' : o ? w + 'px' : (m === 'slim' ? SLIM_W + 'px' : '0px'));
     /* 收起 ↔ 展开改的是左边那一条带的宽度，而悬浮球只有 z=56、侧栏 90 —— 球停在被让出/占掉的那一条里
        就点不到了（等于把助手弄丢）。发一个通知，ai-chat.js 监听后按新的 --sbw 重新摆一次。
        放在 apply() 末尾：点 logo、启动、窗口 resize 三条路径都走这里，不用在每处各发一遍。 */
@@ -180,16 +249,92 @@
     el.onclick = fn;
     el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(e); } };
   };
-  const setWant = v => { window.LS.set('sb_open', v ? '1' : '0'); apply(); };
+  const setMode = m => {
+    if (isMob()) { mem.mobOpen = m === 'open'; apply(); return; }
+    mem.mode = m;
+    window.LS.set('sb_open', m === 'open' ? '1' : '0');
+    if (m !== 'open') window.LS.set('sb_fold', m);
+    apply();
+  };
+  const setWant = v => setMode(v ? 'open' : (window.LS.get('sb_fold') === 'slim' ? 'slim' : 'closed'));
   const close = () => setWant(false);
   // 折叠 / 展开：左上角那块 AI 头像方块（点它切换）
   const toggle = () => setWant(!wantOpen());
+  /* 展开按钮：左栏收起后出现在标题栏最左边（挂 body + fixed，不进各页面的模板） */
+  const expandBtn = document.createElement('button');
+  expandBtn.type = 'button';
+  expandBtn.className = 'sb-expand';
+  expandBtn.setAttribute('aria-label', '展开左栏');
+  expandBtn.title = '展开左栏';
+  expandBtn.innerHTML = svgIc('panelLeft', 16);
+  expandBtn.onclick = () => setWant(true);
+  /* 手机抽屉的遮罩：点它收回 */
+  const scrim = document.createElement('div');
+  scrim.className = 'sb-scrim';
+  scrim.setAttribute('aria-hidden', 'true');
+  scrim.addEventListener('click', () => setMode('closed'));
+  const mountExpand = () => {
+    if (!document.body) return;
+    if (!expandBtn.isConnected) document.body.appendChild(expandBtn);
+    if (!scrim.isConnected) document.body.appendChild(scrim);
+  };
+  if (document.body) mountExpand(); else document.addEventListener('DOMContentLoaded', mountExpand);
+  /* 拖动改宽度 */
+  const grip = sb.querySelector('.sb-resize');
+  if (grip) {
+    let dragging = false;
+    const rc = document.documentElement.classList;
+    /* 拖动中实时预览：宽于 W_SLIM_AT 是展开（跟手改宽），窄于它变图标窄栏，拖到最左 W_CLOSE 内松手 = 完全收起 */
+    const setLive = x => {
+      const m = x < W_SLIM_AT ? 'slim' : 'open';
+      mem.liveW = clampW(x);
+      if (mem.mode !== m) { mem.mode = m; apply(); }
+      else {
+        document.documentElement.style.setProperty('--sbw-full', mem.liveW + 'px');
+        if (m === 'open') document.documentElement.style.setProperty('--sbw', mem.liveW + 'px');
+      }
+      rc.toggle('sb-will-close', x < W_CLOSE);
+    };
+    grip.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      dragging = true;
+      mem.mode = mode();
+      try { grip.setPointerCapture(e.pointerId); } catch (err) { /* 指针已失效时忽略 */ }
+      rc.add('sb-resizing');
+      sbTip.hide();
+    });
+    grip.addEventListener('pointermove', e => { if (dragging) setLive(e.clientX); });
+    const end = e => {
+      if (!dragging) return;
+      dragging = false;
+      rc.remove('sb-resizing', 'sb-will-close');
+      try { grip.releasePointerCapture(e.pointerId); } catch (err) { /* 捕获已释放时无需再处理 */ }
+      const x = e.clientX;
+      mem.liveW = null;
+      if (x < W_CLOSE) { setMode('closed'); return; }
+      if (x < W_SLIM_AT) { setMode('slim'); return; }
+      saveW(x);
+      setMode('open');
+      requestAnimationFrame(subTop);
+    };
+    grip.addEventListener('pointerup', end);
+    grip.addEventListener('pointercancel', end);
+    grip.addEventListener('dblclick', () => { saveW(OPEN_W); setMode('open'); });
+  }
+  /* Ctrl/⌘ + \ 收起 / 展开（输入框里不抢） */
+  document.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.key !== '\\' || e.altKey || e.shiftKey) return;
+    e.preventDefault();
+    toggle();
+  });
+  /* 折叠态取消后，品牌块不再是开关：点它回导演台（与 Vercel 左上角回首页同一种直觉） */
   const logo = sb.querySelector('.sb-logo');
-  asButton(logo, e => { e.stopPropagation(); toggle(); });
-  if (logo) logo.title = '收起 / 展开侧边栏';
+  if (logo) logo.removeAttribute('title');
   const brand = sb.querySelector('.sb-brand');
-  asButton(brand, toggle);
-  if (brand) brand.title = '收起 / 展开侧边栏';
+  /* 左上角品牌行（AI 方块 + 名称）= 展开 ↔ 图标窄栏 切换；完全收起时它不可见，靠标题栏的展开按钮回来 */
+  asButton(brand, () => setMode(isMob() ? 'closed' : (mode() === 'open' ? 'slim' : 'open')));
+  if (brand) { brand.removeAttribute('title'); brand.setAttribute('aria-label', '切换左栏：展开 / 窄栏'); }
   /* 左下角那颗主题按钮：三档（浅色 / 深色 / 跟随系统）轮着来，点一下换一档。
      与设置页「外观与界面 → 日间 / 夜间」同一个键（dir_theme），那边改完这边跟着走。
      解析主题只有 web/shell-boot.js 的 __themeApply 那一处（跟随系统要在那里解成 light / dark）；
@@ -222,9 +367,15 @@
   };
   /* 设置页改完「侧栏默认展开」要当场重排一次，不能等下次进页面：
      栏宽、收起态、悬浮球避让全在 apply() 里算，所以把这个钩子递出去（和 __themeApply 同一类）。 */
-  window.__sbApplyOpen = apply;
+  window.__sbApplyOpen = () => { mem.mode = null; apply(); };
   window.__sbThemePaint();
   window.addEventListener('resize', apply);
+  /* 跨过手机断点时：抽屉先收起，再按新的宽度重排 */
+  if (MOBILE_Q) {
+    const onBp = () => { mem.mobOpen = false; apply(); if (curFile && window.__sbSetActive) window.__sbSetActive(curFile); };
+    if (MOBILE_Q.addEventListener) MOBILE_Q.addEventListener('change', onBp); else if (MOBILE_Q.addListener) MOBILE_Q.addListener(onBp);
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && isMob() && mem.mobOpen) setMode('closed'); });
   apply();
   /* 窄窗口里展开 = 浮层盖在内容上。点内容区要能把它收回去，但内容页的点击不冒泡到外壳，
      所以由外壳在文档上挂监听（见 web/app.js 的 CLOSE_OVERLAY）。

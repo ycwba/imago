@@ -660,17 +660,115 @@ window.esc = function esc(s) {
       pre.appendChild(btn);
     }
   }
+  /* ---------- 流式增量渲染 ----------
+     一次流里要重画几十次。整篇重解析在几百字时就开始掉帧，所以把文本按「稳定边界」切开：
+     边界之前的内容是定型的（模型不会再回头改它），只在第一次到达时追加一次；边界之后的
+     尾巴每次整段重画。稳定边界取最后一个空行之后，且必须在围栏代码块之外 ——
+     段落 / 列表 / 表格 / 引用全在空行处结束，只有围栏块允许内部有空行。 */
+  const streaming = new WeakMap();
+  const STREAM_ANCHOR = 'md-stream';
+  function stableCut(text) {
+    let cut = 0, fence = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i);
+      if (c === 96 && text.charCodeAt(i + 1) === 96 && text.charCodeAt(i + 2) === 96) { fence = !fence; i += 2; continue; }
+      if (fence || c !== 10) continue;
+      let j = i + 1;
+      while (j < text.length && (text.charCodeAt(j) === 32 || text.charCodeAt(j) === 9)) j++;
+      if (text.charCodeAt(j) === 10) { cut = j + 1; i = j; }
+      else if (text.charCodeAt(j) === 13 && text.charCodeAt(j + 1) === 10) { cut = j + 2; i = j + 1; }
+    }
+    return cut;
+  }
+  function clearTail(anchor) {
+    let n = anchor.nextSibling;
+    while (n) { const next = n.nextSibling; n.remove(); n = next; }
+  }
+  /* 锚点是注释节点：没有 insertAdjacentHTML，先把 HTML 解析成片段再插在它前后。
+     整篇走 DOMParser，表格那种依赖上下文的标签才不会被拆散。 */
+  function mdFrag(h) {
+    const frag = document.createDocumentFragment();
+    if (!h) return frag;
+    const doc = new DOMParser().parseFromString(h, 'text/html');
+    while (doc.body.firstChild) frag.appendChild(doc.body.firstChild);
+    return frag;
+  }
+  function streamMd(el, text) {
+    if (!el) return;
+    const t = String(text == null ? '' : text);
+    let s = streaming.get(el);
+    /* 不是接着往后写（换了内容、被裁短、节点被外部清过）→ 丢掉进度从头来 */
+    if (!s || !t.startsWith(s.text) || t.length < s.rendered || !el.firstChild) {
+      el.textContent = '';
+      s = { text: '', rendered: 0, anchor: null };
+      streaming.set(el, s);
+    }
+    s.text = t;
+    if (!t) { el.textContent = ''; s.anchor = null; s.rendered = 0; return; }
+    let anchor = s.anchor;
+    if (!anchor || anchor.parentNode !== el) {
+      el.textContent = '';
+      anchor = document.createComment(STREAM_ANCHOR);
+      el.appendChild(anchor);
+      s.anchor = anchor;
+      s.rendered = 0;
+    }
+    const cut = stableCut(t);
+    if (cut > s.rendered) {
+      /* 锚点之前的节点是定型的，追加进去就不再碰；不包容器 —— `.md > *:first-child`
+         与 `:last-child` 的全靠直接子节点，包一层这两条就失效。 */
+      el.insertBefore(mdFrag(html(t.slice(s.rendered, cut))), anchor);
+      s.rendered = cut;
+    }
+    clearTail(anchor);
+    anchor.after(mdFrag(html(t.slice(cut))));
+    wire(el);
+  }
   window.Md = {
     html: html,
     /* 流式时用这个：一次流里要重画几十次，代码块按钮每次重挂一遍
        （wire 里有幂等判断，不会堆出第二个「复制」）。 */
     mount(el, text) {
       if (!el) return;
+      streaming.delete(el);
       el.innerHTML = html(text);
       wire(el);
     },
+    stream: streamMd,
   };
 })();
+
+/* StreamPaint —— 流式重画的节拍器
+   把「每个 SSE 片段都碰 DOM + 读布局」压成「每帧最多一次，相邻两次至少隔 minMs」。
+   首次立即（leading edge），之后的调用合并到下一个窗口；fn 必须幂等（从累积状态整块重画）。 */
+window.StreamPaint = {
+  coalesce(fn, minMs) {
+    let raf = 0, timer = 0, last = 0, pending = false;
+    const paintNow = () => { raf = 0; pending = false; last = Date.now(); fn(); };
+    const arm = () => {
+      pending = true;
+      if (raf || timer) return;
+      const wait = (minMs || 0) - (Date.now() - last);
+      if (wait <= 0) { raf = requestAnimationFrame(paintNow); return; }
+      timer = setTimeout(() => { timer = 0; raf = requestAnimationFrame(paintNow); }, wait);
+    };
+    return {
+      run: arm,
+      /* 同步执行：停止 / 失败 / pagehide 那几处等不到下一帧，必须当场画完最后一屏 */
+      flush() {
+        if (!pending) return;
+        if (raf) { try { cancelAnimationFrame(raf); } catch (e) { /* 已经画过了：句柄失效，取消不到也无害 */ } raf = 0; }
+        if (timer) { clearTimeout(timer); timer = 0; }
+        paintNow();
+      },
+      cancel() {
+        pending = false;
+        if (raf) { try { cancelAnimationFrame(raf); } catch (e) { /* 已经画过了：句柄失效，取消不到也无害 */ } raf = 0; }
+        if (timer) { clearTimeout(timer); timer = 0; }
+      },
+    };
+  },
+};
 
 window.ICONS = {
   film: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4"/>',
@@ -718,6 +816,7 @@ window.ICONS = {
   layers: '<path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/>',
   docTab: '<path d="M14 3H5v18h14V8zM14 3v5h5M8 12h8M8 16h6"/>',
   panelRight: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
+  panelLeft: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
   checkBox: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m7 12 3 3 7-7"/>',
   stop: '<rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" stroke="none"/>',
   wand: '<path d="m3 17 14-14 4 4L7 21zM12 8l4 4M5 3v4M3 5h4M19 17v4M17 19h4"/>',

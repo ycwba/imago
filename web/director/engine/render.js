@@ -347,12 +347,13 @@ function updateMidLive() {
   col.querySelectorAll('.cand-thumb[data-vid]').forEach(t => {
     const c = cands.find(x => String(x.vid) === t.dataset.vid);
     if (!c) return;
+    const media = t.querySelector('video, img');
     const want = 'cand-thumb' + (curC === c ? ' cur' : '') + (c.vid === sh.selId ? ' sel' : '')
-      + (c.locked ? ' lock' : '') + (c.status === 'succeeded' && c.url ? ' has' : '');
+      + (c.locked ? ' lock' : '') + (c.status === 'succeeded' && c.url ? ' has' : '')
+      + (media && t.classList.contains('ready') ? ' ready' : '');
     if (t.className !== want) t.className = want;
     const title = candTitle(sh, c);
     if (t.title !== title) t.title = title;
-    const media = t.querySelector('video, img');
     if (c.url && !media) {                                  // 刚出片：占位换成媒体（只动这一块）
       const tmp = document.createElement('div');
       tmp.innerHTML = candMediaHTML(c);
@@ -421,9 +422,11 @@ function bindCandidateStrip(col) {
       };
     }
     const media = t.querySelector('video, img');
-    /* 接线走公共层，地址用候选自己那条（bind 会自己归一化出缓存键）：
-       别用 media.getAttribute('src') —— 占位 <video> 只有 data-src，取到的是 null。 */
-    if (media) Wb.thumbs.bind(t, media, media.getAttribute('data-src') || media.getAttribute('src') || '');
+    const c = ((curShot() || {}).candidates || []).find(x => String(x.vid) === t.dataset.vid);
+    /* 接线走公共层，地址用候选自己那条：复用 <img> 时 src 已经是缓存小图，
+       不能再拿它当原媒体身份，否则长地址 / dataURL 会另起一份抽帧任务。 */
+    if (media) Wb.thumbs.bind(t, media, c && c.url || media.getAttribute('data-src') || media.getAttribute('src') || '',
+      'ready', c ? thumbKey(c) : '');
   });
   /* 候选条绑定已在上方处理 */
   const exp = col.querySelector('#candExpand');

@@ -149,11 +149,11 @@ const SplitAssets = {
     const sys = TextAI.prompt('asset_pick', undefined, { max: String(PICK_SOFT_MAX) });
     const o = opt || {};
     /* 递了 streamChat（导演台的 AiStream.text）就走流式、面板画在 o.host，逐字吐原文。 */
-    const ask = () => o.streamChat
+    const askPick = () => o.streamChat
       ? o.streamChat(reg, sys, '素材清单:\n' + SplitAssets.catalog(list) + '\n\n这段文字:\n' + String(text).trim(),
         { host: o.host, noTools: true, title: '正在按素材范围挑这一次要用的素材…' })
       : TextAI.chat(reg, sys, '素材清单:\n' + SplitAssets.catalog(list) + '\n\n这段文字:\n' + String(text).trim());
-    const j = parseJsonLoose(await ask());
+    const j = parseJsonLoose(await askPick());
     const raw = (j && (j.assets || j.picked || j.names)) || [];
     const byKey = libIdx(list);
     const picked = []; const seen = new Set(); let unknown = 0;

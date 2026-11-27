@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import {
   TAKE_ORIGINS, TAKE_CFG_KEYS, originOf, takePromptOf, setTakePrompt, shotPromptOf, setShotPrompt,
-  promptTextsOf, anyPromptOf, draftTakesOf, shotHasVideo, shotVideoDone, takeStatusZh,
+  promptTextsOf, anyPromptOf, draftTakesOf, takeHasVideo, shotHasVideo, shotVideoDone, takeStatusZh,
   takeBatchOf, cloneTakeOf, defaultTakeOf, cfgOf, sanitizeTakes,
 } from '../web/director/takes.js';
 
@@ -61,6 +61,13 @@ assert.equal(shotVideoDone(sh), true);
 assert.equal(shotHasVideo({ candidates: [{ status: 'draft' }, { status: 'failed' }, { status: 'cancelled' }] }), false);
 assert.equal(shotVideoDone({ candidates: [{ status: 'running' }] }), false, '在跑不算已生成完');
 assert.equal(shotHasVideo({ candidates: [{ status: 'running' }] }), true);
+/* 右栏按钮置灰用的是同一份判据：当前这条有视频就拦，草稿 / 失败 / 取消不拦 */
+assert.equal(takeHasVideo(sh.candidates[3]), true, '已完成的候选要置灰');
+assert.equal(takeHasVideo({ status: 'creating' }), true, '创建中也算已有视频请求');
+assert.equal(takeHasVideo({ status: 'running' }), true);
+assert.equal(takeHasVideo({ status: 'draft' }), false, '新增的空候选仍可生成');
+assert.equal(takeHasVideo({ status: 'failed' }), false);
+assert.equal(takeHasVideo(null), false);
 
 /* ---------- 状态词 ---------- */
 assert.equal(takeStatusZh({ status: 'draft' }), '草稿');
@@ -154,6 +161,16 @@ assert.equal(old.candidates[2].origin, 'imported');
 assert.equal(old.candidates[2].prompt, '当时提交的那句', '成品的描述原样保留');
 assert.equal(old.prompt, undefined, '镜头级那份描述不再留着');
 assert.equal(old.duration, undefined, '镜头级那份配置不再留着');
+
+/* 旧版画面切片复制进参考图的重复数据：加载时按资产号清掉，refMeta 仍与图片对齐 */
+const dupRefs = { candidates: [{ vid: 'd', status: 'draft', prompt: '',
+  keyframes: [{ t: 1, assetId: 'la_dup' }],
+  refImages: ['/asset/la_dup?v=2', 'manual.png'], refMeta: [{ label: null }, { label: '手动' }],
+  refParked: [{ src: '/asset/la_dup?v=2', meta: { label: null } }] }] };
+sanitizeTakes(dupRefs);
+assert.deepEqual(dupRefs.candidates[0].refImages, ['manual.png']);
+assert.deepEqual(dupRefs.candidates[0].refMeta, [{ label: '手动' }]);
+assert.deepEqual(dupRefs.candidates[0].refParked, []);
 
 /* 一条候选都没有的镜头：补一条默认候选，带上原来那份描述与配置 */
 const empty = { prompt: '基准', duration: 7, candidates: [] };

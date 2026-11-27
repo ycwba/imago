@@ -48,11 +48,14 @@ function editScript() {
   }));
   UiDialog.open({
     id: 'scriptEditDlg',
+    /* 与「拆分镜」同一档弹窗尺寸（workflow：定宽定高），正文那格吃满剩余高度、自己滚。 */
+    size: 'workflow',
     title: '剧本',
     sub: '候选镜头各一行「候选 N（状态）：…」（每条带自己那句描述）；台词在剪辑右栏「台词」那一档改。',
     body(el) {
+      el.style.display = 'flex'; el.style.flexDirection = 'column';
       el.innerHTML = '<textarea class="ui-ta" spellcheck="false" aria-label="剧本正文"'
-        + ' style="height:min(58vh,560px);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size: var(--fs-13);line-height:var(--lh-1-7)"></textarea>'
+        + ' style="flex:1 1 auto;min-height:0;height:auto;width:100%;box-sizing:border-box;resize:none;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size: var(--fs-13);line-height:var(--lh-1-7)"></textarea>'
         + '<div role="alert" class="hint t-err" style="display:none;margin-top: var(--sp-8)"></div>';
       ta = el.querySelector('textarea');
       errEl = el.querySelector('[role="alert"]');

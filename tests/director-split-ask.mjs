@@ -67,8 +67,12 @@ const REG = { providers: [PROV] };
 let captured = null;
 ctx.netFetch = async (url, opts) => {
   captured = { url, opts, body: JSON.parse(opts.body) };
-  return { ok: true, json: async () => ({ choices: [{ message: { content:
-    '{"need":true,"questions":[{"q":"整片的节奏取向？","options":["快剪","多留白"]}]}' } }] }) };
+  return { ok: true, headers: { get: () => 'text/event-stream' } };
+};
+ctx.readSseStream = async (res, onPiece) => {
+  const text = '{"need":true,"questions":[{"q":"整片的节奏取向？","options":["快剪","多留白"]}]}';
+  onPiece(text, 'content');
+  return { text, reasoning: '', usage: {} };
 };
 ctx.respBody = async r => ({ d: await r.json(), plain: '' });
 
@@ -96,7 +100,8 @@ assert.ok(/renderSplitPanel: \(\.\.\.a\) => renderSplitPanel\(\.\.\.a\)/.test(en
   && /const \{\s*aiStoryboard,\s*renderSplitPanel,/.test(engineSrc),
   'engine.js 没把 renderSplitPanel 接进 Panel 域 / 没从 Apply 解构');
 const panelSrc = read('web/director/engine/panel.js');
-assert.ok(panelSrc.includes('    renderSplitPanel,\n'), 'panel.js 没解构 renderSplitPanel');
+assert.ok(/const\s*\{[\s\S]*?\brenderSplitPanel\s*,[\s\S]*?\}\s*=\s*E;/.test(panelSrc),
+  'panel.js 没从 E 解构 renderSplitPanel');
 assert.ok(/renderPolishPanel\(sh\);[\s\S]{0,400}?renderSplitPanel\(\);/.test(panelSrc),
   'renderEditor 尾部没在润色面板之后拼拆分镜面板');
 /* 空态分支只认「没有镜头那一条路里调了 renderSplitPanel」：

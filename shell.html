@@ -7,14 +7,16 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236d5cf5'/%3E%3Ctext x='16' y='22' font-family='system-ui,-apple-system,Segoe UI,sans-serif' font-size='15' font-weight='700' fill='%23fff' text-anchor='middle'%3EAI%3C/text%3E%3C/svg%3E">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="web/shell-boot.js"></script>
+<link rel="stylesheet" href="web/styles/fonts.css">
 <link rel="stylesheet" href="web/styles/tokens.css">
 <link rel="stylesheet" href="web/styles/ui.css">
 <link rel="stylesheet" href="web/styles/wb.css">
 <link rel="stylesheet" href="web/styles/sidebar.css">
 <link rel="stylesheet" href="web/styles/chat.css">
 <link rel="stylesheet" href="web/styles/spa-director.css">
+<link rel="stylesheet" href="web/styles/vercel.css">
 <!-- 外壳自己的 ESM 图（web/app.js → 本地 Vue runtime → render/*、core/*）现在就取。
-     下面 body 里那 28 枚经典脚本是一段段解析阻塞的，模块脚本排在它们末尾 = 首屏最深的三条腿串行；
+     下面 body 里的常驻经典脚本是一段段解析阻塞的，模块脚本排在它们末尾 = 首屏最深的三条腿串行；
      modulepreload 只取字节与解析，执行时机仍由 body 末尾那枚模块脚本定，顺序约束一点没动。
      Vue runtime 单独点名：它是 app.js 的第一层静态依赖，只写 app.js 的话要等它下载并解析完
      才看得见这一份（首屏最大的一笔，113KB / br 39KB），多出来的正是这一趟往返。 -->
@@ -58,7 +60,6 @@
 <script src="web/core/routes.js"></script>
 <script src="web/core/bridges.js"></script>
 <script src="web/core/page-context.js"></script>
-<script src="web/domain/semantic.js"></script>
 <!-- 这一层之下的四份**不常驻**：capabilities / text-ai / asset-picker / datasync 改由路由表的
      `needs` 按页在挂载前并发补载（web/core/routes.js），用不到的那几页整份不下。
      常驻的这一层只留「每一页都要、且求值期就有顺序约束」的那些。
@@ -76,7 +77,6 @@
 <script src="web/domain/export-dir.js"></script>
 <script src="web/domain/gen-rules.js"></script>
 <script src="web/domain/fav.js"></script>
-<script src="web/domain/prompt-log.js"></script>
 <script src="web/domain/ai-find.js"></script>
 <script src="web/ui/sidebar.js"></script>
 <!-- 全局命令面板：外壳级公共件，七页都能唤起。排在路由表与 GoPage 之后、页面模块之前，

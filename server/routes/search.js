@@ -6,7 +6,7 @@
 'use strict';
 const fs = require('fs');
 const { sendJson, readJsonBody } = require('./http');
-const { channelKey, collect, postJson } = require('../channel-cred.js');
+const { channelKey, collect, collectBuf, postJson } = require('../channel-cred.js');
 
 const CACHE_TTL = 10 * 60 * 1000;
 const CACHE_MAX = 50;
@@ -14,6 +14,10 @@ const READ_TIMEOUT = 15000;
 const READ_MAX = 2 * 1024 * 1024;
 const READ_TEXT_MAX = 40000;
 const JSON_MAX = 2 * 1024 * 1024;
+/* 搜图：单张图最多 6MB；一次最多从 4 个网页里扒图（每页只读 HTML，不跟进子资源）。 */
+const IMG_MAX = 6 * 1024 * 1024;
+const IMG_PAGES = 4;
+const IMG_TYPES = /^image\/(png|jpe?g|webp|gif|svg\+xml|avif|bmp|x-icon|vnd\.microsoft\.icon)$/i;
 
 const clean = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
 function httpError(kind, message) {
@@ -61,6 +65,64 @@ function htmlToText(html) {
   s = s.replace(/\n{3,}/g, '\n\n');
   const truncated = s.length > READ_TEXT_MAX;
   return { title, text: truncated ? s.slice(0, READ_TEXT_MAX) : s, truncated };
+}
+
+/* 从一页 HTML 里挑「像参考图」的图：og:image / twitter:image（站点给的代表图）、
+   带 logo / brand 字样的 <img>、apple-touch-icon（多半就是方形 logo）。
+   相对地址按页面地址补全，只留 https，去重。 */
+function pageImagesOf(html, pageUrl) {
+  const out = [];
+  const seen = new Set();
+  const addImage = (raw, kind, alt) => {
+    let u = decodeEntities(String(raw || '').trim());
+    if (!u || /^data:/i.test(u)) return;
+    try { u = new URL(u, pageUrl).toString(); } catch { return; }
+    if (!/^https:\/\//i.test(u) || seen.has(u)) return;
+    seen.add(u);
+    out.push({ url: u, kind, alt: clean(alt, 200) });
+  };
+  const s = String(html || '').slice(0, 1024 * 1024);
+  const metaRe = /<meta\b[^>]*>/gi;
+  let m;
+  while ((m = metaRe.exec(s))) {
+    const tag = m[0];
+    const key = (/(?:property|name)\s*=\s*["']([^"']+)["']/i.exec(tag) || [])[1] || '';
+    const val = (/content\s*=\s*["']([^"']+)["']/i.exec(tag) || [])[1] || '';
+    if (/^(og:image(:url|:secure_url)?|twitter:image(:src)?)$/i.test(key)) addImage(val, 'og', '');
+  }
+  const linkRe = /<link\b[^>]*>/gi;
+  while ((m = linkRe.exec(s))) {
+    const tag = m[0];
+    const rel = (/rel\s*=\s*["']([^"']+)["']/i.exec(tag) || [])[1] || '';
+    const href = (/href\s*=\s*["']([^"']+)["']/i.exec(tag) || [])[1] || '';
+    if (/apple-touch-icon|mask-icon/i.test(rel)) addImage(href, 'icon', '');
+  }
+  const imgRe = /<img\b[^>]*>/gi;
+  let n = 0;
+  while ((m = imgRe.exec(s)) && n < 400) {
+    n++;
+    const tag = m[0];
+    const src = (/\s(?:data-src|data-original|src)\s*=\s*["']([^"']+)["']/i.exec(tag) || [])[1] || '';
+    const alt = (/alt\s*=\s*["']([^"']*)["']/i.exec(tag) || [])[1] || '';
+    if (/logo|brand|标志|商标|徽标/i.test(tag)) addImage(src, 'logo', alt);
+  }
+  /* 排序：带 logo 字样的在前（用户搜的多半就是它），其次站点代表图，最后图标。 */
+  const rank = { logo: 0, og: 1, icon: 2 };
+  return out.sort((a, b) => rank[a.kind] - rank[b.kind]).slice(0, 8);
+}
+function imageTypeOf(buf, ct) {
+  const t = String(ct || '').split(';')[0].trim().toLowerCase();
+  if (IMG_TYPES.test(t)) return t;
+  /* 有的图床回 application/octet-stream：按文件头认一次 */
+  if (buf.length > 12) {
+    if (buf[0] === 0x89 && buf[1] === 0x50) return 'image/png';
+    if (buf[0] === 0xff && buf[1] === 0xd8) return 'image/jpeg';
+    if (buf.slice(0, 4).toString() === 'RIFF' && buf.slice(8, 12).toString() === 'WEBP') return 'image/webp';
+    if (buf.slice(0, 3).toString() === 'GIF') return 'image/gif';
+    const head = buf.slice(0, 200).toString('utf8').trim();
+    if (/^(<\?xml[^>]*>\s*)?<svg[\s>]/i.test(head)) return 'image/svg+xml';
+  }
+  return '';
 }
 
 function createSearchRoutes(ctx) {
@@ -234,7 +296,9 @@ function createSearchRoutes(ctx) {
        DNS rebinding 的口子；anyRequest 注入的是同一份 guardedLookup，解析只发生一次；
      · collect 是登记在案的那一份「带上限收字节」（见 server/channel-cred.js），
        自己写一份 reader 循环就是第五份，而且漏掉重定向那一跳的 body（不 cancel 就是一条不回收的 socket）。 */
-  function getPage(url) {
+  function getPage(url, opt) {
+    const o = opt || {};
+    const maxBytes = o.max || READ_MAX;
     return new Promise((resolve, reject) => {
       let settled = false;
       const rejectOnce = e => { if (settled) return; settled = true; reject(e); };
@@ -247,7 +311,7 @@ function createSearchRoutes(ctx) {
       try {
         req = ctx.anyRequest(url, {
           method: 'GET',
-          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; wb-search/1.0)', 'Accept': 'text/html,application/xhtml+xml,text/plain' },
+          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; wb-search/1.0)', 'Accept': o.accept || 'text/html,application/xhtml+xml,text/plain' },
         }, res => {
           const status = res.statusCode;
           const headers = res.headers;
@@ -257,17 +321,88 @@ function createSearchRoutes(ctx) {
             return;
           }
           const len = Number(headers['content-length'] || 0);
-          if (len && len > READ_MAX) { res.resume(); rejectOnce(httpError('upstream', '网页超过 2MB，已拒绝')); return; }
-          collect(res, READ_MAX)
-            .then(text => { if (!settled) { settled = true; resolve({ status, headers, text }); } })
+          const mb = Math.round(maxBytes / 1048576) + 'MB';
+          if (len && len > maxBytes) { res.resume(); rejectOnce(httpError('upstream', (o.binary ? '图片' : '网页') + '超过 ' + mb + '，已拒绝')); return; }
+          (o.binary ? collectBuf(res, maxBytes) : collect(res, maxBytes))
+            .then(body => { if (!settled) { settled = true; resolve(o.binary ? { status, headers, buf: body } : { status, headers, text: body }); } })
             .catch(e => rejectOnce(/超过/.test(String((e && e.message) || e))
-              ? httpError('upstream', '网页超过 2MB，已截断读取') : netErr(e)));
+              ? httpError('upstream', (o.binary ? '图片' : '网页') + '超过 ' + mb + '，已截断读取') : netErr(e)));
         });
       } catch (e) { rejectOnce(netErr(e)); return; }
       req.setTimeout(READ_TIMEOUT, () => req.destroy(httpError('timeout', '取网页超时（' + Math.round(READ_TIMEOUT / 1000) + ' 秒）')));
       req.on('error', e => rejectOnce(netErr(e)));
       req.end();
     });
+  }
+
+  /* 跟着重定向取一个地址（最多 3 跳，每跳都过出站护栏）：读网页 / 扒图 / 取图共用。 */
+  async function fetchFollow(url, opt) {
+    let cur = String(url || '');
+    for (let hops = 0; hops <= 3; hops++) {
+      await ctx.guardOutboundUrl(cur);
+      const r = await getPage(cur, opt);
+      if (r.redirect !== undefined) {
+        if (!r.redirect) throw httpError('upstream', '重定向没有给出地址（HTTP ' + r.status + '）');
+        try { cur = new URL(r.redirect, cur).toString(); } catch (e) { throw httpError('upstream', '重定向地址非法'); }
+        continue;
+      }
+      if (r.status < 200 || r.status >= 300) throw httpError('upstream', '返回 HTTP ' + r.status);
+      return Object.assign({ url: cur }, r);
+    }
+    throw httpError('upstream', '重定向次数过多（已中止）');
+  }
+  /* 搜图：Tavily 直接带 include_images；别的引擎先做一次普通搜索，再从前几页的 HTML 里扒图。 */
+  async function imageSearch(s, q, limit) {
+    const eng = resolveEngine(s);
+    const out = [];
+    const seen = new Set();
+    const pushImage = x => {
+      if (!x || !x.url || seen.has(x.url) || !/^https:\/\//i.test(x.url)) return;
+      seen.add(x.url);
+      out.push({ url: clean(x.url, 1000), title: clean(x.title, 300), source: clean(x.source, 1000),
+        domain: domainOf(x.source || x.url), kind: x.kind || '' });
+    };
+    if (eng.style === 'tavily') {
+      const base = (s.baseUrl || 'https://api.tavily.com/search').replace(/\/+$/, '');
+      const url = /\/search$/i.test(base) ? base : base + '/search';
+      const r = await postSearchJson(url, { api_key: eng.key, query: q, max_results: 5,
+        include_images: true, include_image_descriptions: true, include_answer: false }, {}, 20000);
+      if (r.status < 200 || r.status >= 300) throw upstreamError(r);
+      let j = null;
+      try { j = JSON.parse(r.text); } catch (e) { throw httpError('upstream', '上游没有返回 JSON'); }
+      (Array.isArray(j && j.images) ? j.images : []).forEach(im => {
+        const u = typeof im === 'string' ? im : (im && im.url);
+        pushImage({ url: u, title: typeof im === 'object' && im ? im.description : '', source: '', kind: 'search' });
+      });
+      if (out.length >= limit) return out.slice(0, limit);
+    }
+    const pages = eng.style === 'tavily'
+      ? await tavilySearch(s, eng.key, q, IMG_PAGES, '', '')
+      : eng.style === 'api' ? await apiSearch(eng, q, IMG_PAGES, '')
+        : await chatSearch(eng, q, IMG_PAGES, s.model, '');
+    const got = await Promise.all(pages.slice(0, IMG_PAGES).map(async p => {
+      try {
+        const r = await fetchFollow(p.url, { max: READ_MAX });
+        const ct = String(r.headers['content-type'] || '').toLowerCase();
+        if (!/text\/html|application\/xhtml/.test(ct)) return [];
+        return pageImagesOf(r.text || '', r.url).map(x => ({ ...x, title: x.alt || p.title, source: p.url }));
+      } catch { return []; }
+    }));
+    /* 轮流从每一页取一张，免得前几张全出自同一个站。 */
+    for (let k = 0; out.length < limit && got.some(list => list.length > k); k++) {
+      got.forEach(list => { if (list[k] && out.length < limit) pushImage(list[k]); });
+    }
+    return out.slice(0, limit);
+  }
+  /* 取一张图回来（dataURL）：页面的 CSP 只认 self / data:，外站图要经这里转一手。 */
+  async function fetchImage(url) {
+    const r = await fetchFollow(url, { binary: true, max: IMG_MAX,
+      accept: 'image/avif,image/webp,image/png,image/svg+xml,image/*;q=0.8' });
+    const buf = r.buf || Buffer.alloc(0);
+    if (!buf.length) throw httpError('upstream', '图片是空的');
+    const type = imageTypeOf(buf, r.headers['content-type']);
+    if (!type) throw httpError('upstream', '这不是图片（Content-Type: ' + clean(r.headers['content-type'] || '未知', 80) + '）');
+    return { url: r.url, type, bytes: buf.length, dataUrl: 'data:' + type + ';base64,' + buf.toString('base64') };
   }
 
   async function readPage(url) {
@@ -355,6 +490,32 @@ function createSearchRoutes(ctx) {
         if (!results.length) throw httpError('upstream', '上游没有返回结果');
         cacheSet(ck, results);
         sendJson(res, 200, { results, cached: false, provider: eng.id, freshnessIgnored });
+        return true;
+      }
+      if (part[0] === 'images' && method === 'POST') {
+        const body = await readJsonBody(ctx.readBody, req, res, 64 * 1024);
+        const s = ctx.store.raw();
+        if (!s.enabled) throw httpError('disabled', '联网搜索没有启用（设置 → 联网搜索）');
+        const q = clean(body && body.query, 200);
+        if (!q) throw httpError('bad-request', '搜索词不能为空（1–200 字）');
+        let limit = Math.round(Number(body && body.limit) || 8);
+        if (!Number.isFinite(limit) || limit < 1) limit = 1;
+        if (limit > 12) limit = 12;
+        const eng = resolveEngine(s);
+        const ck = ['img', eng.id, eng.style, s.model, eng.base, q, limit].join('|');
+        const hit = cacheGet(ck);
+        if (hit) { sendJson(res, 200, { images: hit.val, cached: true, provider: eng.id }); return true; }
+        const images = await imageSearch(s, q, limit);
+        if (images.length) cacheSet(ck, images);
+        sendJson(res, 200, { images, cached: false, provider: eng.id });
+        return true;
+      }
+      if (part[0] === 'image' && method === 'POST') {
+        /* 取图与读网页同一立场：打开一个公网 https 地址，不归搜索总开关管。 */
+        const body = await readJsonBody(ctx.readBody, req, res, 64 * 1024);
+        const u = clean(body && body.url, 2000);
+        if (!/^https:\/\//i.test(u)) throw httpError('bad-request', '只取公网 https 图片');
+        sendJson(res, 200, await fetchImage(u));
         return true;
       }
       if (part[0] === 'read' && method === 'POST') {

@@ -1,9 +1,10 @@
 /* 导演台Estimate域：费用预估（统一按 REGISTRY 的 pricing 声明估价）与画面生成（时间切片）——
-   六档高参 / 三排声明驱动控件 / 拆分选项、关键帧的规划与出图、参考图补挂。
+   六档高参 / 三排声明驱动控件 / 拆分选项、关键帧的规划与出图。
    区间内的代码由 engine.js 逐字搬出；REG 走访问器（engine 继续持有这一枚可变状态），
    这批「这一轮用什么参数」的选择值归模块自己，Panel 经 extraCode 里那几对读写。
    其余 E 名单在建包这一刻都已就绪；document / window 用参数名遮蔽全局。 */
 import * as ShotCfg from '../shot-cfg.js';
+import { takeHasVideo } from '../takes.js';
 
 
 export function createEstimate(E, document, window) {
@@ -12,7 +13,6 @@ export function createEstimate(E, document, window) {
   cfg,
     $,
     regOf,
-    addRefImage,
     allShots,
     curShot,
     ensureChainModel,
@@ -247,43 +247,67 @@ async function shotQuote(sh, over) {
   return { r, rm: a.rm, prov: a.prov };
 }
 async function getPriceEstimate(sh) {
-  if (!sh) return '';
+  if (!sh) { estDetail = ''; return ''; }
   const args = shotQuoteArgs(sh);
-  if (!args) return '报价不可用（这一镜还没有能报价的型号）';
+  if (!args) { estDetail = '这一镜还没有能报价的型号'; return '未报价'; }
   const { rm, prov, body } = args;
   /* 参数指纹：右栏一帧里 `renderAll` 会问三次估价，切镜头/改字也会重画 ——
      参数没动就交回上一句，不再打一趟平台。指纹取「真的发出去的那一份体」，
      与 `shotQuote` 共用 `shotQuoteArgs`，不在这里另拼一遍。 */
   const key = String((prov && prov.id) || rm.provider || '') + '|' + JSON.stringify([rm.id || rm.name || '', body]);
-  if (estCache.key === key) return estCache.txt;
+  if (estCache.key === key) { estDetail = estCache.detail || ''; return estCache.txt; }
   const r = await estimateCost(prov, rm, body);
   const name = prov?.name || rm.provider || '未知API';
-  /* `skip` 与「报价失败了」是两件事（与工作台同一句区分）：这一档根本没有询价这条路
-     （注册表声明的 `pricing.noQuote` —— VGENV 的动作换人在报价时要求带那段参考视频的字节，
-     而报价是纯参数查询，拿不到）。写成「报价不可用（…INVALID）」会让人以为接口坏了，
-     而切到「视频换人」之后这一条**每次都会**出现。 */
-  const txt = r.skip ? name + ' · ' + (r.reason || '这一档平台不提供询价') + '，以平台结算为准'
-    : r.ok ? name + ' · ' + r.text : name + ' · 报价不可用（' + r.reason + '）';
-  estCache = { key, txt };
+  /* 屏上只留结果；完整原因放 title，避免一行报价撑开右栏。 */
+  const txt = r.skip ? name + ' · 平台结算'
+    : r.ok ? name + ' · ' + r.text : name + ' · 未报价';
+  estCache = { key, txt, detail: r.skip ? (r.reason || '这一档平台不提供询价') + '，以平台结算为准'
+    : r.ok ? '' : r.reason || '请稍后重试' };
+  estDetail = estCache.detail;
   return txt;
 }
 let estSeq = 0;
 let estShown = '';          // 屏上此刻摆着的那句完整文案
-let estCache = { key: '', txt: '' };
+let estCache = { key: '', txt: '', detail: '' };
+let estDetail = '';
+/* 已生成的候选不再问实时估价：那一镜的报价已经随平台回执落在候选上（priceText / priceMicros /
+   credits）。右栏改说这次生成实际记下的花费，缺数也照实说，绝不拿今天的报价冒充当时的花费。 */
+function actualCostText(sh) {
+  const c = cfg(sh);
+  if (!takeHasVideo(c)) return '';
+  const prov = provOf(c.provider);
+  let amount = c.priceText || '';
+  if (!amount && window.Api && Api.priceText) amount = Api.priceText(prov, c);
+  if (!amount && c.credits != null) amount = c.credits + ' 积分';
+  if (!amount && c.priceMicros != null) amount = '¥' + (Number(c.priceMicros) / 1e6).toFixed(4);
+  const who = (prov && prov.name) || c.provider || '';
+  const tail = amount ? amount + '（生成时花费）' : '生成时花费未提供（以平台账单为准）';
+  return (who ? who + ' · ' : '') + tail;
+}
 async function refreshEst() {
   const sh = curShot();
   const el = $('estTxt');
   if (!el || !sh) return;
   const my = ++estSeq;
+  /* 实付是候选自带的历史值，同步给出：不问平台、不闪「估价中…」，也不会被旧报价盖回去。 */
+  const actual = actualCostText(sh);
+  if (actual) {
+    estShown = actual;
+    estDetail = '';
+    if (el.textContent !== actual) el.textContent = actual;
+    if (el.title) el.removeAttribute('title');
+    return;
+  }
   /* 屏上已经摆着同一个答案，就**不要先写「估价中…」**。
      refreshEst 挂在「每次重渲染」上（输入、选中、切镜头都会重渲染），不动参数也会被调用 ——
      先写加载态再写回同一个数，等于让那一行闪一下（值其实没变，用户看着像「报价老在跳」）。
      拿不到答案（第一次、或者参数变了）才显示加载态。 */
-  if (!estShown || el.textContent !== estShown) el.textContent = '估价中…';
+  if (!estShown || el.textContent !== estShown) { el.textContent = '估价中…'; el.removeAttribute('title'); }
   const txt = await getPriceEstimate(sh);
   if (my !== estSeq) return;              // 连点镜头时旧报价别把新的盖回去
   estShown = txt;
   if (el.textContent !== txt) el.textContent = txt;
+  if (estDetail) el.title = estDetail; else el.removeAttribute('title');
 }
 /* 审查弹窗的整批估价：**按每一行自己的规格**分组（型号 + 标准字段 + `opts` + 三处高级开关 +
    输入模式 + 时长），同组只问一次价、`count` = 本组条数。分组键与「生成时真发出去的那一份」
@@ -418,7 +442,8 @@ async function refreshKfEst() {
     + (est ? `${n} 张 ${est}` : `${n} 张（报价不可用）`);
 }
 /* ============ 按描述生成这一镜的画面 ============
-   ① 文字 AI 规划张数与时间点 / 提示词 ② 右栏立刻建占位图 ③ 逐张生成、完成原位替换并加入参考图 */
+   ① 文字 AI 规划张数与时间点 / 提示词 ② 右栏立刻建占位图 ③ 逐张生成、完成原位替换；
+   关键帧本身会作为参考素材交给视频型号，不再复制进 refImages 重复显示。 */
 const storySysOf = () => TextAI.prompt('story');
 
 /* 从文字 AI 的回复里抠出 frames（兼容代码块 / 纯数组 / 单个对象） */
@@ -465,8 +490,13 @@ async function callTextAI(sys, user) {
 /* ① 规划：张数与拆分维度由那一排选项给出（没选就交给文字 AI），每张的时间点与提示词由它定 */
 async function planKeyframes(sh, dur) {
   const sys = storySysOf();
+  /* 画幅与这一镜引用的素材也交代上：几张关键帧各自单独生成，靠同一句外貌 / 同一个 @ 对得上。 */
+  const refNames = ((cfg(sh).refMeta || []).map(m => m && m.label).filter(Boolean));
   const user = `镜头描述：${cfg(sh).prompt}
-镜头时长：${dur} 秒` + window.SplitPlan.userLines(kfSplitSel()) + '\n只返回 JSON。';
+镜头时长：${dur} 秒`
+    + (cfg(sh).ar ? `\n画幅：${cfg(sh).ar}` : '')
+    + (refNames.length ? '\n这一镜挂着的参考图（提示词里用得上就原样写 @名字）：' + refNames.map(x => '@' + String(x).replace(/^@/, '')).join('、') : '')
+    + window.SplitPlan.userLines(kfSplitSel()) + '\n只返回 JSON。';
   const txt = await callTextAI(sys, user);
   const frames = parseFrames(txt, dur);
   if (frames.length) return frames;
@@ -519,20 +549,6 @@ async function kfRefEntries(sh, note) {
   }
   if (bad.length) note(bad.length + ' 张参考图没能转给生图平台（' + bad[0] + '），那几张不带了');
   return out.length ? out : null;
-}
-
-/* ④ 生成好的画面同时进入「参考图」（受模型能力与上限约束；与首尾帧互斥时不进） */
-function addKeyframeToRefs(sh, assetId, kf, i) {
-  const ic = shotInputCaps(sh);
-  if (!ic.ref) return false;
-  if (ic.blockedRoles.has('reference_image')) return false;   // 已选首尾帧 → 画面不能同时当参考图
-  const src = Api.assetSrc(assetId);
-  const refs = cfg(sh).refImages || [];
-  if (refs.includes(src)) return false;
-  if (refs.length >= ic.maxRef) return false;   // 上限就是模型声明的那个数，不猜一个 9
-  // label 留空 → 素材 chips 显示 @参考图N（可被 refSyntax 正确转换）
-  addRefImage(sh, src, null);
-  return true;
 }
 
 async function generateKeyframes(sh) {
@@ -593,8 +609,8 @@ async function generateKeyframes(sh) {
     const kfRefs = await kfRefEntries(sh, t => refNotes.push(t));
     if (refNotes.length) setStatus('<span class="err">' + esc(refNotes.join('；')) + '</span>');
 
-    // ③ 逐张生成 → 替换占位 → 同时加入参考图（后台刷新走 renderSoft：正在右栏编辑时不打断输入）
-    let okN = 0, refN = 0;
+    // ③ 逐张生成 → 替换占位（后台刷新走 renderSoft：正在右栏编辑时不打断输入）
+    let okN = 0;
     for (let i = 0; i < take.keyframes.length; i++) {
       const kf = take.keyframes[i];
       if (!kf || kf.deleted) continue;   // 用户在生成过程中删掉的：跳过
@@ -604,7 +620,7 @@ async function generateKeyframes(sh) {
         const assetId = await genOneImage(imgProv, imgModel, prompt, kfGenOpts(sh, { inputEntries: kfRefs, at: kf.t, kf }));
         kf.assetId = assetId;
         kf.status = assetId ? 'done' : 'failed';
-        if (assetId) { okN++; if (addKeyframeToRefs(sh, assetId, kf, i)) refN++; }
+        if (assetId) okN++;
       } catch (e2) { kf.status = 'failed'; kf.err = e2.message; }
       renderSoft(['edit']); scheduleSave();
     }
@@ -612,9 +628,7 @@ async function generateKeyframes(sh) {
     renderSoft(['edit']); scheduleSave();
     loadCredits();
     setStatus(okN
-      ? `<span class="ok">✓ 已生成 ${okN}/${totalN} 张画面${refN ? '，并加入参考图' : (shotInputCaps(sh).blockedRoles.has('reference_image') ? '（已选首尾帧，画面未加入参考图）' : '')}</span>`
-        /* 参考图那一句要说到底：中途说过一次，收尾又被「已生成 N 张」盖掉的话，
-           「有几张其实没带上」这件事就只在屏上一闪而过（失败原因要留在卡片上，不弹一次就算）。 */
+      ? `<span class="ok">✓ 已生成 ${okN}/${totalN} 张画面</span>`
         + (refNotes.length ? '<span class="err"> · ' + esc(refNotes.join('；')) + '</span>' : '')
       : '<span class="err">画面生成失败，请检查图片AI密钥或稍后重试</span>');
   } catch (e) {
@@ -642,7 +656,6 @@ async function generateKeyframes(sh) {
   function setKfSplitOpen(v) { kfSplitOpen = !!v; }
 
   return {
-    addKeyframeToRefs,
     assetToDataURL,
     boardEstimate,
     genOneImage,

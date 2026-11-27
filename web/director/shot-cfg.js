@@ -260,6 +260,11 @@ export function modelsText(catalog) {
     ex.shape.forEach(f => bits.push(f.key + ' ' + extraValueTextOf(f)));
     if (e.min > 0 && e.max > 0) bits.push('duration ' + e.min + '–' + e.max + ' 秒');
     if (e.first) bits.push('可接首帧');
+    /* 参考图数量上限：拆分镜给每一镜挂图（随附图 + @素材的图 + 场景图）要按它算预算，
+       不写的话 AI 会把风格图这类「锦上添花」的图挂满，把真正要认的人和物挤掉。 */
+    const refMax = Number((e.roleMax || {}).reference_image) || 0;
+    if ((e.roles || []).indexOf('reference_image') >= 0) bits.push('参考图最多 ' + (refMax || 1) + ' 张');
+    else bits.push('不收参考图');
     /* 括号里是**型号键**（`平台/型号`）：AI 写 `model` 时照它抄 —— 只写平台与显示名
        在很多家是同一句话（型号 id 与 name 不一样），程序认不回来。 */
     return '- ' + e.providerName + ' · ' + e.name + '（' + e.key + '）：'

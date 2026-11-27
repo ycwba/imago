@@ -130,7 +130,7 @@ function withRefPics(snap, basePics) {
   pics.forEach((p, i) => { if (p && p.src) at.set(p.src, i); });
   const baseOf = new Map();
   const A = window.Api || {};
-  const norm = raw => {
+  const refSrc = raw => {
     const s = String(raw == null ? '' : raw);
     if (!s) return '';
     if (/^data:/i.test(s) || /^\/(getv|fetch|asset)\?/i.test(s) || /^\/asset\//i.test(s)) return s;
@@ -144,7 +144,7 @@ function withRefPics(snap, basePics) {
       const key = rp.assetId ? ('id:' + rp.assetId) : ('src:' + rp.src);
       let i = at.get(key);
       if (i == null) {
-        const src = rp.assetId && A.assetSrc ? A.assetSrc(rp.assetId) : norm(rp.src);
+        const src = rp.assetId && A.assetSrc ? A.assetSrc(rp.assetId) : refSrc(rp.src);
         i = pics.length;
         pics.push({ kind: 'image', src, rawSrc: rp.src, label: rp.label || '', assetId: rp.assetId || '', fromRef: true });
         at.set(key, i);
@@ -320,7 +320,7 @@ const BOARD_ASK_FOCUS = '整片的题材与风格基调、叙事节奏（每镜�
    · 联网找参考的条目同名就并进去（带上那张图，图来源默认「用搜索图」），不同名的追加。 */
 function confirmRowsOf(na, web) {
   const raw = Array.isArray(na && na.raw) ? na.raw : [];
-  const rawOf = nm => raw.find(r => r && nameKey(String(r.name || '')) === nameKey(nm)) || {};
+  const rawOf = nm => raw.find(r => r && window.nameKey(String(r.name || '')) === window.nameKey(nm)) || {};
   const rows = ((na && na.plan) || []).map(a => {
     const r = rawOf(a.name);
     const aiSave = !(r.save === false || r.save === 'false');
@@ -337,7 +337,7 @@ function confirmRowsOf(na, web) {
   const KIND = { char: 'actor', scene: 'scene', prop: 'prop' };
   (web || []).forEach(w => {
     if (!w || !w.name) return;
-    const hit = rows.find(x => nameKey(x.name) === nameKey(w.name));
+    const hit = rows.find(x => window.nameKey(x.name) === window.nameKey(w.name));
     if (hit) {
       hit.pic = w.pic; hit.fromWeb = true;
       /* 用户在联网页点过「存进素材库」标签 → 以用户的选择为准（连「不存」也算数）；
@@ -478,8 +478,6 @@ function markPendingTokens(shots, list) {
    流程：文字 AI 列清单（每项带用途：参考 / 存档 / 待确认）→ 逐项搜图 → 用户挑图、
    回答待确认的问题、决定存不存进素材库 → 挑中的作为「随附素材」（label 以「搜索图·」开头）
    随这一趟拆分发出去；存档的那几项当场建进素材库（带这张图当预览图），拆分时就能 @ 它。 */
-const esc = s => window.esc(s);
-const nameKey = s => (window.nameKey ? window.nameKey(String(s == null ? '' : s)) : String(s == null ? '' : s).trim().toLowerCase());
 const WEB_PICS_KEY = 'dir.split.webPics';
 const WEB_PIC_PREFIX = '搜索图·';
 const webPicsLast = () => { try { return localStorage.getItem(WEB_PICS_KEY) === '1'; } catch (e) { return false; } };
@@ -509,7 +507,9 @@ function normPicDataUrl(dataUrl, type) {
         cv.width = w; cv.height = h;
         const g = cv.getContext('2d');
         const alpha = /png|svg|webp|gif|icon/i.test(String(type || ''));
-        if (!alpha) { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); }
+        const paper = window.getComputedStyle(document.documentElement).getPropertyValue('--panel').trim()
+          || window.getComputedStyle(document.body).backgroundColor;
+        if (!alpha) { g.fillStyle = paper; g.fillRect(0, 0, w, h); }
         g.drawImage(img, 0, 0, w, h);
         resolve(cv.toDataURL(alpha ? 'image/png' : 'image/jpeg', 0.9));
       } catch (e) { reject(e); }
@@ -579,9 +579,9 @@ async function webPicCandidates(S, it, signal, onProgress) {
 async function webPicPreview(items) {
   let root = null, sumEl = null;
   const live = () => items.filter(it => !it.skip);
-  const tagHtml = it => '<span class="ui-tag is-line">' + esc(WEB_KIND_ZH[it.kind] || '物品') + '</span>'
-    + it.use.map(u => '<span class="ui-tag ' + (u === 'confirm' ? 'is-warn' : 'is-line') + '">' + esc(WEB_USE_ZH[u]) + '</span>').join('');
-  const paintSum = () => {
+  const tagHtml = it => '<span class="ui-tag is-line">' + window.esc(WEB_KIND_ZH[it.kind] || '物品') + '</span>'
+    + it.use.map(u => '<span class="ui-tag ' + (u === 'confirm' ? 'is-warn' : 'is-line') + '">' + window.esc(WEB_USE_ZH[u]) + '</span>').join('');
+  const paintWebPreviewSum = () => {
     if (!sumEl) return;
     const L = live();
     sumEl.textContent = '已勾 ' + L.length + ' / ' + items.length + ' 项 · 只有勾中的才会去搜图并随这一趟发给 AI';
@@ -589,17 +589,17 @@ async function webPicPreview(items) {
   const paint = () => {
     if (!root) return;
     root.innerHTML = items.map((it, k) => '<section class="ui-card wsp-item' + (it.skip ? ' off' : '') + '" data-k="' + k + '">'
-      + '<div class="ui-card-head"><label class="wsp-pick"><input type="checkbox" data-pick="' + k + '"' + (it.skip ? '' : ' checked') + '><b>' + esc(it.name) + '</b></label>'
+      + '<div class="ui-card-head"><label class="wsp-pick"><input type="checkbox" data-pick="' + k + '"' + (it.skip ? '' : ' checked') + '><b>' + window.esc(it.name) + '</b></label>'
       + tagHtml(it) + '</div>'
-      + (it.why ? '<div class="wsp-why">' + esc(it.why) + '</div>' : '')
-      + (it.look ? '<div class="wsp-why">' + esc(it.look) + '</div>' : '')
+      + (it.why ? '<div class="wsp-why">' + window.esc(it.why) + '</div>' : '')
+      + (it.look ? '<div class="wsp-why">' + window.esc(it.look) + '</div>' : '')
       + (it.use.includes('confirm') && it.question
-        ? '<label class="wsp-ask"><span>' + esc(it.question) + '</span><input class="ui-inp" data-ans="' + k + '" value="'
-          + esc(it.answer) + '" placeholder="写下你的回答（会一起交给拆分 AI）；也可以改下面的搜索词"></label>' : '')
+        ? '<label class="wsp-ask"><span>' + window.esc(it.question) + '</span><input class="ui-inp" data-ans="' + k + '" value="'
+          + window.esc(it.answer) + '" placeholder="写下你的回答（会一起交给拆分 AI）；也可以改下面的搜索词"></label>' : '')
       + '<div class="ui-toolbar"><span class="ui-tag is-line">将按这句搜图</span>'
-      + '<input class="ui-inp" data-q="' + k + '" value="' + esc(it.query) + '" spellcheck="false" aria-label="搜索词"></div>'
+      + '<input class="ui-inp" data-q="' + k + '" value="' + window.esc(it.query) + '" spellcheck="false" aria-label="搜索词"></div>'
       + '</section>').join('');
-    paintSum();
+    paintWebPreviewSum();
   };
   const r = await window.UiDialog.open({
     size: 'workflow',
@@ -611,7 +611,7 @@ async function webPicPreview(items) {
       paint();
       root.addEventListener('change', e => {
         const c = e.target.closest && e.target.closest('[data-pick]');
-        if (c) { items[+c.dataset.pick].skip = !c.checked; c.closest('.wsp-item').classList.toggle('off', !c.checked); paintSum(); }
+        if (c) { items[+c.dataset.pick].skip = !c.checked; c.closest('.wsp-item').classList.toggle('off', !c.checked); paintWebPreviewSum(); }
       });
       root.addEventListener('input', e => {
         const a = e.target.closest && e.target.closest('[data-ans]');
@@ -620,7 +620,7 @@ async function webPicPreview(items) {
         if (q) items[+q.dataset.q].query = q.value;
       });
     },
-    onOpen(el) { sumEl = el.closest('dialog').querySelector('.wsp-sum'); paintSum(); },
+    onOpen(el) { sumEl = el.closest('dialog').querySelector('.wsp-sum'); paintWebPreviewSum(); },
     actions: [{ label: '取消拆分', value: null }, { label: '按选中的继续', value: 'go', primary: true }],
   });
   if (r !== 'go') return null;
@@ -693,7 +693,7 @@ async function webPicPick(S, items, v) {
   });
   let root = null, sumEl = null, goBtn = null;
   const live = () => items.filter(it => !it.skip);
-  const paintSum = () => {
+  const paintWebPickSum = () => {
     const L = live();
     const n = L.reduce((k, it) => k + it.picked.size, 0);
     const sv = noLib ? 0 : L.filter(it => it.save && it.picked.size).length;
@@ -704,25 +704,25 @@ async function webPicPick(S, items, v) {
     if (goBtn) goBtn.textContent = n ? '使用选中的 ' + n + ' 张，继续拆分' : '不用参考图，继续拆分';
   };
   /* 「存进素材库」不再是静态建议标签：点一下切换这一项要不要建档（noLib 档不画）。 */
-  const tags = (it, k) => '<span class="ui-tag is-line">' + esc(WEB_KIND_ZH[it.kind] || '物品') + '</span>'
+  const tags = (it, k) => '<span class="ui-tag is-line">' + window.esc(WEB_KIND_ZH[it.kind] || '物品') + '</span>'
     + it.use.map(u => {
       if (u === 'save' && !noLib) {
         return '<button type="button" class="ui-tag ui-tag-btn' + (it.save ? ' on' : '') + '" data-save="' + k + '"'
-          + ' aria-pressed="' + !!it.save + '" title="点一下切换：这一项要不要存进素材库">' + esc(WEB_USE_ZH[u]) + '</button>';
+          + ' aria-pressed="' + !!it.save + '" title="点一下切换：这一项要不要存进素材库">' + window.esc(WEB_USE_ZH[u]) + '</button>';
       }
-      return '<span class="ui-tag ' + (u === 'confirm' ? 'is-warn' : 'is-line') + '">' + esc(WEB_USE_ZH[u]) + '</span>';
+      return '<span class="ui-tag ' + (u === 'confirm' ? 'is-warn' : 'is-line') + '">' + window.esc(WEB_USE_ZH[u]) + '</span>';
     }).join('');
   const paint = () => {
     if (!root) return;
     root.innerHTML = items.map((it, k) => '<section class="ui-card wsp-item' + (it.skip ? ' off' : '') + '" data-k="' + k + '">'
-      + '<div class="ui-card-head"><b>' + esc(it.name) + '</b>' + tags(it, k)
+      + '<div class="ui-card-head"><b>' + window.esc(it.name) + '</b>' + tags(it, k)
       + '<button type="button" class="ui-chipbtn ui-card-act" data-skip="' + k + '">' + (it.skip ? '恢复' : '不要这一项') + '</button></div>'
-      + (it.why ? '<div class="wsp-why">' + esc(it.why) + '</div>' : '')
+      + (it.why ? '<div class="wsp-why">' + window.esc(it.why) + '</div>' : '')
       + (it.skip ? '' : (
         (it.use.includes('confirm') && it.question
-          ? '<label class="wsp-ask"><span>' + esc(it.question) + '</span><input class="ui-inp" data-ans="' + k + '" value="'
-            + esc(it.answer) + '" placeholder="写下你的回答（会一起交给拆分 AI）；也可以改下面的搜索词重新搜"></label>' : '')
-        + '<div class="ui-toolbar"><input class="ui-inp" data-q="' + k + '" value="' + esc(it.query) + '" spellcheck="false" aria-label="搜索词">'
+          ? '<label class="wsp-ask"><span>' + window.esc(it.question) + '</span><input class="ui-inp" data-ans="' + k + '" value="'
+            + window.esc(it.answer) + '" placeholder="写下你的回答（会一起交给拆分 AI）；也可以改下面的搜索词重新搜"></label>' : '')
+        + '<div class="ui-toolbar"><input class="ui-inp" data-q="' + k + '" value="' + window.esc(it.query) + '" spellcheck="false" aria-label="搜索词">'
         + '<button type="button" class="ghost mini" data-re="' + k + '">重新搜</button>'
         + '<button type="button" class="ghost mini" data-up="' + k + '">本地图片上传（替换 / 补图）</button>'
         + '<input type="file" accept="image/*" data-upf="' + k + '" hidden></div>'
@@ -730,11 +730,11 @@ async function webPicPick(S, items, v) {
           : (it.cands && it.cands.length)
             ? '<div class="ui-tilegrid">' + it.cands.map((c, i) => '<button type="button" class="ui-tile'
               + (it.picked.has(i) ? ' on' : '') + '" data-k="' + k + '" data-i="' + i + '" title="'
-              + esc((c.title ? c.title + ' · ' : '') + (c.domain || c.url)) + '" aria-pressed="' + it.picked.has(i) + '">'
-              + '<img alt="" src="' + esc(c.src) + '"><span class="ui-tile-cap">' + esc(c.domain || '') + '</span></button>').join('') + '</div>'
-            : '<div class="empty sm">' + esc(it.err ? '没搜到：' + it.err : '没搜到可用的图，换个词试试') + '</div>')
+              + window.esc((c.title ? c.title + ' · ' : '') + (c.domain || c.url)) + '" aria-pressed="' + it.picked.has(i) + '">'
+              + '<img alt="" src="' + window.esc(c.src) + '"><span class="ui-tile-cap">' + window.esc(c.domain || '') + '</span></button>').join('') + '</div>'
+            : '<div class="empty sm">' + window.esc(it.err ? '没搜到：' + it.err : '没搜到可用的图，换个词试试') + '</div>')
       )) + '</section>').join('');
-    paintSum();
+    paintWebPickSum();
   };
   const picked = await window.UiDialog.open({
     size: 'workflow',
@@ -746,7 +746,7 @@ async function webPicPick(S, items, v) {
       paint();
       root.addEventListener('input', e => {
         const a = e.target.closest && e.target.closest('[data-ans]');
-        if (a) { items[+a.dataset.ans].answer = a.value; paintSum(); }
+        if (a) { items[+a.dataset.ans].answer = a.value; paintWebPickSum(); }
       });
       /* 本地上传：压缩 → dataURL（CSP 不认 blob: / 外站图），作为新候选 push 且只勾它 ——
          这就是「替换 AI 搜到的那张」；原本没搜到（cands 空）时等同于用户自己补图。 */
@@ -769,7 +769,7 @@ async function webPicPick(S, items, v) {
           const it = items[+b.dataset.k], i = +b.dataset.i, set = it.picked;
           if (set.has(i)) set.delete(i); else set.add(i);
           b.classList.toggle('on', set.has(i)); b.setAttribute('aria-pressed', String(set.has(i)));
-          paintSum();
+          paintWebPickSum();
           return;
         }
         const sk = e.target.closest('[data-skip]');
@@ -806,7 +806,7 @@ async function webPicPick(S, items, v) {
     },
     onOpen(el) {
       goBtn = el.closest('dialog').querySelector('.pr-foot .pri');
-      paintSum();
+      paintWebPickSum();
     },
     actions: [{ label: '取消拆分', value: null }, { label: '继续', value: 'go', primary: true }],
   });
@@ -849,7 +849,6 @@ async function pickAssetsDialog(v, st) {
   let showAll = false, q = '';
   let listEl = null, sumEl = null;
   const pool = () => (showAll ? SplitAssets.named() : scope);
-  const kindZh = x => (D && D.LIB_KINDS && D.libKindOf) ? (D.LIB_KINDS[D.libKindOf(x)] || '素材') : '素材';
   const paint = () => {
     if (!listEl) return;
     const k = q.trim().toLowerCase();
@@ -858,12 +857,12 @@ async function pickAssetsDialog(v, st) {
     listEl.innerHTML = rows.length ? rows.map(x => {
       const pic = (D && D.picOf && D.picOf(x)) || '';
       const desc = String((D && D.descOf && D.descOf(x)) || '').replace(/\s+/g, ' ').slice(0, 80);
-      return '<label class="ui-pickrow' + (chosen.has(x.id) ? ' on' : '') + '"><input type="checkbox" data-id="' + esc(x.id) + '"'
+      return '<label class="ui-pickrow' + (chosen.has(x.id) ? ' on' : '') + '"><input type="checkbox" data-id="' + window.esc(x.id) + '"'
         + (chosen.has(x.id) ? ' checked' : '') + '>'
-        + (pic ? '<img class="ui-pickrow-thumb" alt="" src="' + esc(pic) + '">' : '<span class="ui-pickrow-thumb">无图</span>')
-        + '<span class="ui-pickrow-txt"><b>' + esc(x.name) + '</b><span class="meta">' + esc(kindZh(x))
+        + (pic ? '<img class="ui-pickrow-thumb" alt="" src="' + window.esc(pic) + '">' : '<span class="ui-pickrow-thumb">无图</span>')
+        + '<span class="ui-pickrow-txt"><b>' + window.esc(x.name) + '</b><span class="meta">' + window.esc(D.libKindZh(x))
         + (aiSet.has(x.id) ? ' · AI 选的' : '') + (scope.indexOf(x) < 0 ? ' · 范围外' : '') + '</span>'
-        + '<span class="sub">' + esc(desc || '（没有描述）') + '</span></span></label>';
+        + '<span class="sub">' + window.esc(desc || '（没有描述）') + '</span></span></label>';
     }).join('') : '<div class="empty">没有匹配的素材</div>';
     const all = SplitAssets.named();
     const n = all.filter(x => chosen.has(x.id)).length;
@@ -1415,13 +1414,13 @@ ${fillSkillVars(splitSysOf(), varsOf())}
       cfgN ? cfgN + ' 镜指定了型号' : '',
       (() => {
         const cat = shotCatalog();
-        const capOf = it => {
+        const refCapOf = it => {
           const key = (it.cfg && it.cfg.modelKey) || (it.base && it.base.modelKey) || '';
           const e = (key && cat.byKey.get(key)) || (cat.list || [])[0];
           if (!e) return Infinity;
           return (e.roles || []).indexOf('reference_image') >= 0 ? (Number((e.roleMax || {}).reference_image) || 1) : 0;
         };
-        const over = rows.filter(it => it.chain !== 'tail' && (it.pics || []).length > capOf(it)).length;
+        const over = rows.filter(it => it.chain !== 'tail' && (it.pics || []).length > refCapOf(it)).length;
         return over ? over + ' 镜点的参考图超过型号上限（写入时先挂重要的，其余暂存）' : '';
       })(),
       fixN ? fixN + ' 镜的配置按声明收正' : '',
@@ -1604,7 +1603,7 @@ ${fillSkillVars(TextAI.prompt('split_follow'), varsOf(boardListOfItems(current),
     const webNames = (v.webNames || []).filter(Boolean);
     if (!webNames.length) return;
     const lib = SplitAssets.named().concat(landed.saved || []);
-    const left = webNames.filter(nm => !lib.some(x => nameKey(String(x.name || '')) === nameKey(nm)));
+    const left = webNames.filter(nm => !lib.some(x => window.nameKey(String(x.name || '')) === window.nameKey(nm)));
     if (!left.length) return;
     r0.touched.forEach(sh => {
       const d = defaultTakeOf(sh);

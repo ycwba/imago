@@ -1,0 +1,14 @@
+/* 公共组件样例页（web/ui-gallery.html）自己的排布：只管版面，不定义任何组件外观。 */
+.gal { margin: 0; padding: var(--sp-24) var(--sp-32) var(--sp-64); background: var(--bg); color: var(--txt);
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif; font-size: var(--fs-13); }
+.gal-head { display: flex; align-items: center; gap: var(--sp-12); margin-bottom: var(--sp-24); }
+.gal-head b { font-size: var(--fs-20); }
+.gal-head .ghost { margin-left: auto; }
+.gal-sec { margin-bottom: var(--sp-32); }
+.gal-sec h2 { font-size: var(--fs-14); font-weight: 600; margin: 0 0 var(--sp-12); color: var(--sub); }
+.gal-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.gal-mt { margin-top: var(--sp-12); }
+.gal-pad { padding: var(--sp-16); display: flex; flex-direction: column; gap: var(--sp-8); }
+.gal-grid2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--sp-16); align-items: start; }
+.gal-ph { flex: 1 1 auto; background: var(--thumbbg); }
+dialog.ui-dlg.gal-dlg { position: static; margin: 0; display: flex; flex-direction: column; max-width: 560px; }

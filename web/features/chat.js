@@ -2367,28 +2367,34 @@
     const box = el.body;
     box.appendChild(d);
     const bd = d.querySelector('.ac-bd'), th = d.querySelector('.ac-think'), cur = d.querySelector('[data-cur]');
-    let t = '', tt = '', raf = 0;
+    let t = '', tt = '';
     const follow = () => { if (box.scrollTop + box.clientHeight >= box.scrollHeight - 40) box.scrollTop = box.scrollHeight; };
     /* 流式也按 markdown 画：一次回答里最常见的形态就是「**型号**：`x`」这种带标记的行，
-       边收边渲染才看得出结构在成形。rAF 合并重画 —— 逐块重渲一段长回答会掉帧。 */
-    const repaint = () => {
-      raf = 0;
-      if (window.Md) Md.mount(bd, t); else bd.textContent = t;
+       边收边渲染才看得出结构在成形。正文与思考各一个节拍器：一次 reader.read() 常带好几帧，
+       逐帧碰 DOM + 读布局会把主线程占满，这里压成每帧至多一次。 */
+    const paint = StreamPaint.coalesce(() => {
+      if (!bd.isConnected) return;
+      if (window.Md) { try { Md.stream(bd, t); } catch (e) { Md.mount(bd, t); } } else bd.textContent = t;
       follow();
-    };
+    }, 80);
+    const paintThink = StreamPaint.coalesce(() => {
+      if (!th.isConnected) return;
+      th.hidden = false;
+      th.textContent = '思考：' + tt;
+      th.scrollTop = th.scrollHeight;
+    }, 120);
     d.scrollIntoView({ block: 'nearest' });
     liveEl = d;                       // paint() 靠它把这条保住（见 paint 里的说明）
     return {
       push(p, kind) {
-        if (kind === 'reasoning') { tt += p; th.hidden = false; th.textContent = '思考：' + tt; }
-        else { t += p; if (!raf) raf = requestAnimationFrame(repaint); }
-        follow();
+        if (kind === 'reasoning') { tt += p; paintThink.run(); }
+        else { t += p; paint.run(); }
       },
       note(s) { cur.textContent = s; },
       /* text() 是「按停止」与出错收尾时读全文的地方，那里必须看到最后一屏：
-         所以先把还挂着的那一帧立刻画掉（只等 rAF 的话，按下停止会少一截字）。 */
-      text: () => { if (raf) { try { cancelAnimationFrame(raf); } catch (e) {} repaint(); } return t; },
-      drop() { d.remove(); if (liveEl === d) liveEl = null; },
+         所以把还没落笔的那一帧同步画掉（只等 rAF 的话，按下停止会少一截字）。 */
+      text: () => { paint.flush(); paintThink.flush(); return t; },
+      drop() { paint.cancel(); paintThink.cancel(); d.remove(); if (liveEl === d) liveEl = null; },
     };
   }
 

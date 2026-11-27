@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>公共组件样例 · 设计规范</title>
+<link rel="stylesheet" href="styles/fonts.css">
+<link rel="stylesheet" href="styles/tokens.css">
+<link rel="stylesheet" href="styles/ui.css">
+<link rel="stylesheet" href="styles/vercel.css">
+<link rel="stylesheet" href="styles/ui-gallery.css">
+<script src="ui-gallery.js" defer></script>
+</head>
+<body class="gal">
+<header class="gal-head">
+  <b>公共组件样例</b><span class="hint">规范见 docs/设计规范.md · 只用这里出现的类</span>
+  <button type="button" class="ghost mini" id="galTheme">切换深浅色</button>
+</header>
+
+<section class="gal-sec"><h2>按钮</h2><div class="gal-row">
+  <button class="pri" type="button">主按钮</button>
+  <button class="ghost" type="button">次按钮</button>
+  <button class="ghost mini" type="button">紧凑次按钮</button>
+  <button class="tool" type="button">磁贴</button>
+  <button class="tool on" type="button">磁贴 · 选中</button>
+  <button class="tool mini" type="button">紧凑磁贴</button>
+  <button class="pri" type="button" disabled>禁用</button>
+  <button class="iconbtn" type="button" title="关闭">×</button>
+</div></section>
+
+<section class="gal-sec"><h2>标签 · 小胶囊按钮 · 胶囊选项</h2><div class="gal-row">
+  <span class="ui-tag">默认</span><span class="ui-tag is-line">描边</span><span class="ui-tag is-acc">强调</span>
+  <span class="ui-tag is-ok">完成</span><span class="ui-tag is-warn">待确认</span><span class="ui-tag is-err">失败</span>
+  <button class="ui-chipbtn" type="button">重新搜</button><button class="ui-chipbtn on" type="button">高级 (3)</button>
+  <button class="ui-pill" type="button">胶囊选项</button>
+</div></section>
+
+<section class="gal-sec"><h2>输入 · 分段 · 勾选</h2><div class="gal-row">
+  <input class="ui-inp" placeholder="单行输入">
+  <div class="ui-seg" role="group"><button class="on" type="button">全部</button><button type="button">草稿</button><button type="button">可生成</button></div>
+  <label class="pf-check-l"><input type="checkbox" checked><span>带文字的勾选</span></label>
+  <select><option>原生下拉（页面里由 Dropdowns 包装）</option></select>
+</div>
+<div class="ui-toolbar gal-mt"><input class="ui-inp" placeholder="工具行：搜索框吃满"><button class="ui-chipbtn" type="button">只用 AI 选的</button><button class="ui-chipbtn" type="button">全不选</button></div>
+</section>
+
+<section class="gal-sec"><h2>卡片</h2><div class="gal-grid2">
+  <section class="ui-card"><div class="ui-card-head"><b>中国联通标志</b><span class="ui-tag is-line">物品</span><span class="ui-tag is-warn">待确认</span><button class="ui-chipbtn ui-card-act" type="button">不要这一项</button></div>
+    <div class="hint">剧本点明吉祥物通通的场景，服装与背景板上会出现官方标志。</div>
+    <div class="ui-toolbar"><input class="ui-inp" value="China Unicom logo"><button class="ui-chipbtn" type="button">重新搜</button></div>
+    <div class="ui-tilegrid"><button class="ui-tile on" type="button"><span class="gal-ph"></span><span class="ui-tile-cap">chinaunicom.com</span></button><button class="ui-tile" type="button"><span class="gal-ph"></span><span class="ui-tile-cap">wikipedia.org</span></button><button class="ui-tile" type="button"><span class="gal-ph"></span><span class="ui-tile-cap">brand.cn</span></button></div>
+  </section>
+  <section class="ui-card off"><div class="ui-card-head"><b>置灰的一项</b><span class="ui-tag">风格</span><button class="ui-chipbtn ui-card-act" type="button">恢复</button></div><div class="empty sm">没搜到可用的图，换个词试试</div></section>
+  <div class="card-surface gal-pad"><b>浮起卡片 .card-surface</b><div class="hint">网格里的作品 / 素材卡</div></div>
+</div></section>
+
+<section class="gal-sec"><h2>可选行</h2><div class="ui-pickgrid">
+  <label class="ui-pickrow on"><input type="checkbox" checked><span class="ui-pickrow-thumb">图</span><span class="ui-pickrow-txt"><b>小雅</b><span class="meta">角色 · AI 选的</span><span class="sub">短发少女，灰色卫衣，左耳一颗痣</span></span></label>
+  <label class="ui-pickrow"><input type="checkbox"><span class="ui-pickrow-thumb">无图</span><span class="ui-pickrow-txt"><b>河岸</b><span class="meta">场景 · 范围外</span><span class="sub">黄昏的河岸，柳树，石阶</span></span></label>
+</div></section>
+
+<section class="gal-sec"><h2>提示 · 空状态</h2>
+  <div class="ui-note">提示条：需要注意但不阻断的警告。</div>
+  <p class="hint gal-mt">说明文字 .hint：控件下的一句解释（12 号、次要色）。</p>
+  <div class="empty">区块级空状态 .empty</div>
+</section>
+
+<section class="gal-sec"><h2>弹窗</h2>
+  <dialog open class="ui-dlg gal-dlg">
+    <div class="pr-head"><b>弹窗标题</b><div class="sub">一句话说明这张弹窗要做什么。</div></div>
+    <div class="pr-body"><div class="hint">正文自己滚动。workflow 档定宽定高；默认档 ≤ 560px。</div></div>
+    <div class="pr-foot"><span class="hint">左边：汇总 / 次要控件</span><span class="sp"></span><button class="ghost" type="button">取消</button><button class="ghost" type="button">仅保存</button><button class="pri" type="button">主操作</button></div>
+  </dialog>
+</section>
+</body>
+</html>

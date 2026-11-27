@@ -60,7 +60,6 @@ function keepBodyScroll(el, fn) {
        忙与闲由页面切：`window.aiBtnState(btn, true|false)`（只换 `.tx` 那一行字，图标原样留着）。
    ========================================================================== */
 (function () {
-  const esc = s => window.esc(s);
   window.InlinePolish = {
     /* ---------- 那一颗「AI 润色」按钮（名字、说明句、忙时那一句话都只在这一处）----------
        三个入口做的是同一件事：工作台改提示词、导演台右栏改这一镜的提示词、导演台配音那一行
@@ -85,7 +84,7 @@ function keepBodyScroll(el, fn) {
     loading(host, text) {
       if (!host) return;
       host.hidden = false;
-      host.innerHTML = `<div class="pinl"><div class="pinl-load"><span class="spin-dot"></span>${esc(text || '正在润色…')}</div></div>`;
+      host.innerHTML = `<div class="pinl"><div class="pinl-load"><span class="spin-dot"></span>${window.esc(text || '正在润色…')}</div></div>`;
     },
     /* ---------- 流式面板：AI 一边写一边画出来（不弹窗、不换界面）----------
        「正在润色…／正在写剧本」这种干等的占位有个实打实的毛病：长文本十几秒，
@@ -102,7 +101,7 @@ function keepBodyScroll(el, fn) {
       host.hidden = false;
       host.innerHTML = `<div class="pinl pinl-live">
         <div class="pinl-hd">
-          <span class="pinl-tt">${icon('sparkles', 13)}<span data-tt>${esc(o.title || 'AI 正在写…')}</span></span>
+          <span class="pinl-tt">${icon('sparkles', 13)}<span data-tt>${window.esc(o.title || 'AI 正在写…')}</span></span>
           <span class="pinl-note"></span>
         </div>
         <div class="pinl-think" hidden></div>
@@ -131,33 +130,41 @@ function keepBodyScroll(el, fn) {
         };
       }
       let text = '', thinkTxt = '', over = false;
+      /* 一次 reader.read() 常带好几帧，逐帧写 DOM + 读三项布局会把主线程占满；压成每帧至多一次。 */
+      const paintOut = window.StreamPaint.coalesce(() => {
+        if (!el.isConnected) return;
+        out.textContent = text;
+        /* 只在自己真的滚到底时才跟：中途往上翻看前面的内容，不该被下一帧拽回底部 */
+        if (out.scrollTop + out.clientHeight >= out.scrollHeight - 24) out.scrollTop = out.scrollHeight;
+        lenEl.textContent = text.trim().length + ' 字';
+      }, 50);
+      const paintThink = window.StreamPaint.coalesce(() => {
+        if (!el.isConnected) return;
+        think.hidden = false;
+        think.textContent = '思考：' + thinkTxt;
+        think.scrollTop = think.scrollHeight;
+      }, 50);
       return {
         push(piece, kind) {
           if (over || !piece) return;
-          if (kind === 'reasoning') {
-            thinkTxt += piece;
-            think.hidden = false;
-            think.textContent = '思考：' + thinkTxt;
-            think.scrollTop = think.scrollHeight;
-            return;
-          }
+          if (kind === 'reasoning') { thinkTxt += piece; paintThink.run(); return; }
           text += piece;
-          out.textContent = text;
-          /* 只在自己真的滚到底时才跟：中途往上翻看前面的内容，不该被下一帧拽回底部 */
-          if (out.scrollTop + out.clientHeight >= out.scrollHeight - 24) out.scrollTop = out.scrollHeight;
-          lenEl.textContent = text.trim().length + ' 字';
+          paintOut.run();
         },
         note(t) { el.querySelector('.pinl-note').textContent = t || ''; },
-        text: () => text,
+        /* 收尾（停止 / 失败 / 换面板）要看到最后一屏：先同步画掉还挂着的那一帧 */
+        text: () => { paintOut.flush(); paintThink.flush(); return text; },
         /* 失败（含中途停止）时把已经写出来的字留在原地，只在顶上补一句原因 ——
            面板里明明有内容却整块清掉，用户看到的就是一次凭空消失的生成。 */
         fail(msg) {
+          paintOut.flush();
+          paintThink.flush();
           over = true;
           const sp = el.querySelector('.pinl-load');
           if (sp) sp.remove();
           if (stopBtn) stopBtn.remove();        // 已经结束了，不再留一颗能点的「停止」
           el.querySelector('[data-tt]').textContent = '这次没写完';
-          el.insertAdjacentHTML('afterbegin', `<div class="pinl-err">${esc(msg || '生成失败')}</div>`);
+          el.insertAdjacentHTML('afterbegin', `<div class="pinl-err">${window.esc(msg || '生成失败')}</div>`);
         },
       };
     },
@@ -167,18 +174,18 @@ function keepBodyScroll(el, fn) {
       host.hidden = false;
       host.innerHTML = `<div class="pinl">
         <div class="pinl-hd">
-          <span class="pinl-tt">${icon('sparkles', 13)} ${esc(o.title || 'AI 润色结果')}</span>
-          <span class="pinl-note">${esc(o.note || '')}</span>
+          <span class="pinl-tt">${icon('sparkles', 13)} ${window.esc(o.title || 'AI 润色结果')}</span>
+          <span class="pinl-note">${window.esc(o.note || '')}</span>
         </div>
         <textarea class="pinl-ta" spellcheck="false" placeholder="润色结果"></textarea>
-        ${o.reference ? `<div class="pinl-ref"><button type="button" class="ui-linkbtn" data-act="ref">${esc(o.referenceLabel || '参照稿')}</button><div class="pinl-refbody" hidden></div></div>` : ''}
+        ${o.reference ? `<div class="pinl-ref"><button type="button" class="ui-linkbtn" data-act="ref">${window.esc(o.referenceLabel || '参照稿')}</button><div class="pinl-refbody" hidden></div></div>` : ''}
         <div class="pinl-talk" hidden></div>
         ${o.onFollow ? `<div class="pinl-chat">
-          <input class="pinl-chatin" type="text" spellcheck="false" placeholder="${esc(o.followPlaceholder || '还要怎么改？')}">
+          <input class="pinl-chatin" type="text" spellcheck="false" placeholder="${window.esc(o.followPlaceholder || '还要怎么改？')}">
           <button type="button" class="ghost" data-act="follow">${icon('sparkles', 13)} ${InlinePolish.FOLLOW.again}</button>
         </div>` : ''}
         <div class="pinl-ft">
-          <button type="button" class="pri" data-act="apply">${esc(o.applyLabel || '替换原提示词')}</button>
+          <button type="button" class="pri" data-act="apply">${window.esc(o.applyLabel || '替换原提示词')}</button>
           ${o.onReask ? '<button type="button" class="ghost" data-act="reask">' + icon('sparkles', 13) + ' 改回答</button>' : ''}
           <button type="button" class="ghost" data-act="retry">${icon('refresh', 13)} 重新润色</button>
           <button type="button" class="ghost" data-act="close">放弃</button>
@@ -222,7 +229,7 @@ function keepBodyScroll(el, fn) {
       const paintTalk = () => {
         if (!talk) return;
         talk.hidden = !rounds.length;
-        talk.innerHTML = rounds.map((t, i) => `<div class="pinl-turn">第 ${i + 1} 轮 · 你说：${esc(t)}</div>`).join('');
+        talk.innerHTML = rounds.map((t, i) => `<div class="pinl-turn">第 ${i + 1} 轮 · 你说：${window.esc(t)}</div>`).join('');
       };
       paintTalk();
       /* 参照稿（对照稿那一路：主稿进框、对照稿给人对照）：默认收起，点一下展开 ——
@@ -238,7 +245,7 @@ function keepBodyScroll(el, fn) {
           const at = el.querySelector('.pinl-talk') || el.querySelector('.pinl-chat') || el.querySelector('.pinl-ft');
           refWrap = document.createElement('div');
           refWrap.className = 'pinl-ref';
-          refWrap.innerHTML = '<button type="button" class="ui-linkbtn" data-act="ref">' + esc(o.referenceLabel || '参照稿')
+          refWrap.innerHTML = '<button type="button" class="ui-linkbtn" data-act="ref">' + window.esc(o.referenceLabel || '参照稿')
             + '</button><div class="pinl-refbody" hidden></div>';
           at.parentNode.insertBefore(refWrap, at);
           refWrap.querySelector('[data-act="ref"]').onclick = () => {
@@ -290,7 +297,7 @@ function keepBodyScroll(el, fn) {
           if (o.onEdit) o.onEdit(ta.value);
         } catch (e) {
           ta.value = keep;
-          el.insertAdjacentHTML('afterbegin', `<div class="pinl-err">重新润色失败：${esc(errText(e))}</div>`);
+          el.insertAdjacentHTML('afterbegin', `<div class="pinl-err">重新润色失败：${window.esc(errText(e))}</div>`);
           noteEl.textContent = keepNote;
         }
         setBusy(false);
@@ -331,7 +338,7 @@ function keepBodyScroll(el, fn) {
             noteEl.textContent = keepNote;
             el.insertAdjacentHTML('afterbegin', `<div class="pinl-err">${gone
               ? '这一轮已经停下'
-              : '这一轮没改成：' + esc(errText(e))}</div>`);
+              : '这一轮没改成：' + window.esc(errText(e))}</div>`);
             ab = null; setBusy(false);
             return;
           }
@@ -368,13 +375,13 @@ function keepBodyScroll(el, fn) {
       host.hidden = false;
       host.innerHTML = `<div class="pinl pinl-qa">
         <div class="pinl-hd">
-          <span class="pinl-tt">${icon('sparkles', 13)} ${esc(o.title || 'AI 想先问几个问题')}</span>
+          <span class="pinl-tt">${icon('sparkles', 13)} ${window.esc(o.title || 'AI 想先问几个问题')}</span>
         </div>
-        ${o.intro ? `<div class="pinl-note" style="display:block">${esc(o.intro)}</div>` : ''}
+        ${o.intro ? `<div class="pinl-note" style="display:block">${window.esc(o.intro)}</div>` : ''}
         <div class="pinl-qs"></div>
         <div class="pinl-ft">
-          <button type="button" class="pri" data-act="go">${esc(o.submitLabel || '按回答继续润色')}</button>
-          <button type="button" class="ghost" data-act="skip">${esc(o.skipLabel || '跳过，直接润色')}</button>
+          <button type="button" class="pri" data-act="go">${window.esc(o.submitLabel || '按回答继续润色')}</button>
+          <button type="button" class="ghost" data-act="skip">${window.esc(o.skipLabel || '跳过，直接润色')}</button>
           <span class="pinl-len"></span>
         </div>
       </div>`;
@@ -595,43 +602,43 @@ window.CfgStrip = (function () {
       let out = cur ? '' : '<option value="">' + (sparse ? '（不统一）' : '（按程序默认）') + '</option>';
       let hit = !cur;
       groups.forEach((list, name) => {
-        out += '<optgroup label="' + esc(name) + '">' + list.map(e => {
+        out += '<optgroup label="' + window.esc(name) + '">' + list.map(e => {
           if (e.key === cur) hit = true;
-          return '<option value="' + esc(e.key) + '"' + (e.key === cur ? ' selected' : '') + '>'
-            + esc(e.name) + '</option>';
+          return '<option value="' + window.esc(e.key) + '"' + (e.key === cur ? ' selected' : '') + '>'
+            + window.esc(e.name) + '</option>';
         }).join('') + '</optgroup>';
       });
-      if (!hit && cur) out += '<option value="' + esc(cur) + '" selected>' + esc(cur) + '（当前）</option>';
+      if (!hit && cur) out += '<option value="' + window.esc(cur) + '" selected>' + window.esc(cur) + '（当前）</option>';
       return out;
     })();
     const flds = ((A.fields && A.fields(row)) || []).filter(f => f && f.draw !== false);
     const cells = flds.map(f => {
       const val = f.value === undefined || f.value === null ? '' : String(f.value);
-      const head = '<span class="bcfg-i"><i>' + esc(f.label) + '</i>';
+      const head = '<span class="bcfg-i"><i>' + window.esc(f.label) + '</i>';
       if (f.kind === 'int' || f.kind === 'number') {
         return head + '<input class="ui-inp bcfg-in" type="number" step="'
-          + (f.kind === 'int' ? '1' : 'any') + '" data-cfg="' + esc(f.key) + '" data-u="' + esc(id)
-          + '" value="' + esc(val) + '"'
+          + (f.kind === 'int' ? '1' : 'any') + '" data-cfg="' + window.esc(f.key) + '" data-u="' + window.esc(id)
+          + '" value="' + window.esc(val) + '"'
           + (f.min !== undefined && Number.isFinite(Number(f.min)) ? ' min="' + f.min + '"' : '')
           + (f.max !== undefined && Number.isFinite(Number(f.max)) ? ' max="' + f.max + '"' : '')
           + '></span>';
       }
-      return head + '<select class="bcfg-sel" data-native data-cfg="' + esc(f.key)
-        + '" data-u="' + esc(id) + '">'
+      return head + '<select class="bcfg-sel" data-native data-cfg="' + window.esc(f.key)
+        + '" data-u="' + window.esc(id) + '">'
         + (sparse ? '<option value=""' + (val === '' ? ' selected' : '') + '>不统一</option>' : '')
-        + (f.list || []).map(v => '<option value="' + esc(v) + '"'
-          + (String(v) === val ? ' selected' : '') + '>' + esc(v) + '</option>').join('')
+        + (f.list || []).map(v => '<option value="' + window.esc(v) + '"'
+          + (String(v) === val ? ' selected' : '') + '>' + window.esc(v) + '</option>').join('')
         + '</select></span>';
     }).join('');
     const adv = (A.advDecls && A.advDecls(row)) || { count: 0 };
     const advBtn = adv.count
-      ? '<button type="button" class="ui-chipbtn bcfg-adv" data-adv="' + esc(id) + '">高级 (' + adv.count + ')</button>' : '';
+      ? '<button type="button" class="ui-chipbtn bcfg-adv" data-adv="' + window.esc(id) + '">高级 (' + adv.count + ')</button>' : '';
     const advBox = adv.count
-      ? '<div class="bcfg-advbox" data-advbox="' + esc(id) + '" hidden>'
+      ? '<div class="bcfg-advbox" data-advbox="' + window.esc(id) + '" hidden>'
         + ((A.advHTML && A.advHTML(row)) || '') + '</div>' : '';
     const modelCell = o.model === false ? ''
       : '<span class="bcfg-i bcfg-m"><i>型号</i><select class="bcfg-sel bcfg-model" data-native'
-        + ' data-model="' + esc(id) + '">' + modelOpts + '</select></span>';
+        + ' data-model="' + window.esc(id) + '">' + modelOpts + '</select></span>';
     return '<div class="bcfg-row">' + modelCell + cells + advBtn + '</div>' + advBox;
   }
   function bindCfgStrip(box, row, A, hooks) {
@@ -983,7 +990,7 @@ window.CfgStrip = (function () {
       const dur = canDur
         ? `<span class="bdur"><input class="pb-dur" type="number" min="1" step="1" data-u="${r.u}" value="${r.dur == null ? '' : r.dur}" aria-label="这一镜几秒"><i>秒</i></span>`
         : '';
-      const textCell = `<textarea class="pb-text" data-u="${r.u}">${esc(r.text)}</textarea>`;
+      const textCell = `<textarea class="pb-text" data-u="${r.u}">${window.esc(r.text)}</textarea>`;
       /* AI 给这一镜点的随附图：缩略一格一枚，× 就地摘（摘了 = 不给这一镜挂那张）。
          缩略格放进正文格内部 —— 行上左右各列的位置因此恒定，不随每行挂了几张而挪动；
          挂图是「这一镜长什么样」的一部分，排在正文前头先看见。 */
@@ -992,7 +999,7 @@ window.CfgStrip = (function () {
             const p = (o.pics || [])[i];
             const src = picSrcOf(p);
             if (!src) return '';
-            return `<span class="pr-pic${(r.basePics || []).indexOf(i) >= 0 ? ' is-base' : ''}" data-lb="${i}" title="图${i + 1}${p.label ? ' · ' + esc(p.label) : ''}（点开大图）">
+            return `<span class="pr-pic${(r.basePics || []).indexOf(i) >= 0 ? ' is-base' : ''}" data-lb="${i}" title="图${i + 1}${p.label ? ' · ' + window.esc(p.label) : ''}（点开大图）">
               <img src="${src}" alt=""><button type="button" class="pr-picrm" data-picrm="${i}" data-u="${r.u}"
                 title="这一镜不挂这张图">${icon('close', 10)}</button></span>`;
           }).join('')}</span>` : '';
@@ -1006,12 +1013,12 @@ window.CfgStrip = (function () {
          没动过的 kept 行要说清「原样保留」，别让人以为写入时会覆盖它。 */
       const keptRow = !!(r.raw && r.raw.kept && !r.edited);
       const refTag = (r.raw && r.raw.ref)
-        ? `<span class="bchain${keptRow ? ' is-kept' : ''}" title="${keptRow ? '这一镜没改，原样保留' : '写入时就地更新这一镜'}">${esc(keptRow ? '未改 · ' + String(r.raw.ref) : String(r.raw.ref))}</span>`
+        ? `<span class="bchain${keptRow ? ' is-kept' : ''}" title="${keptRow ? '这一镜没改，原样保留' : '写入时就地更新这一镜'}">${window.esc(keptRow ? '未改 · ' + String(r.raw.ref) : String(r.raw.ref))}</span>`
         : '';
-      return `<div class="pr-row brow${r.edited ? ' pin' : ''}" data-u="${r.u}" data-scene="${esc(r.scene)}">
+      return `<div class="pr-row brow${r.edited ? ' pin' : ''}" data-u="${r.u}" data-scene="${window.esc(r.scene)}">
         <span class="grip" draggable="true" title="在本场景内拖动排序">${icon('list', 12)}</span>
         <span class="no">${r.no}</span>
-        <input class="pb-name" data-u="${r.u}" value="${esc(r.name)}" placeholder="镜头名" aria-label="这一镜的名字">
+        <input class="pb-name" data-u="${r.u}" value="${window.esc(r.name)}" placeholder="镜头名" aria-label="这一镜的名字">
         ${dur}
         ${chain}${refTag}
         ${bodyCell}
@@ -1026,15 +1033,15 @@ window.CfgStrip = (function () {
            切到「仅改动」绝不能把 kept 行从采用结果里删掉。 */
         const shown = (!canSeg || view === 'all') ? rows : rows.filter(isChanged);
         body.innerHTML = assetRowsHTML() + (shown.length
-          ? sceneGroups(shown).map(g => `<div class="pr-grp" data-scene="${esc(g.scene)}">
-              <div class="gh"><b>${esc(g.scene)}</b><span class="gn">${g.items.length} 镜</span></div>
+          ? sceneGroups(shown).map(g => `<div class="pr-grp" data-scene="${window.esc(g.scene)}">
+              <div class="gh"><b>${window.esc(g.scene)}</b><span class="gn">${g.items.length} 镜</span></div>
               ${g.items.map(rowHTML).join('')}</div>`).join('')
-          : `<div class="pr-loading">${esc(canSeg && !rows.length ? (o.empty || '没有可用的镜头') : '这一趟没有改动，切到「全部」看改完后的分镜')}</div>`);
+          : `<div class="pr-loading">${window.esc(canSeg && !rows.length ? (o.empty || '没有可用的镜头') : '这一趟没有改动，切到「全部」看改完后的分镜')}</div>`);
       });
       okBtn.disabled = !rows.length;
       bindRows();
       bindAssets();
-      paintSum();
+      paintBoardSum();
     }
     /* 就地改一格 = 只写数据 + 改读数，**不重画清单**：整表重画会把正在敲的那格换掉、光标跳走
        （导演台台词区那条 `paintDrift` 的教训在这里一模一样）。只有删条与拖完才 paint()。 */
@@ -1052,7 +1059,7 @@ window.CfgStrip = (function () {
           const r = byU(+el.dataset.u); if (!r) return;
           const v = Number(el.value);
           r.dur = Number.isFinite(v) && v > 0 ? v : null;
-          markPin(r); paintSum();
+          markPin(r); paintBoardSum();
         };
       });
       body.querySelectorAll('.pb-text').forEach(el => {
@@ -1078,7 +1085,7 @@ window.CfgStrip = (function () {
           r.pics = (r.pics || []).filter(x => x !== +b.dataset.picrm);
           const cell = b.closest('.pr-pic');
           if (cell) cell.remove();          // 就地摘一枚，不整行重画（与改格那一族同一立场）
-          markPin(r); paintSum();
+          markPin(r); paintBoardSum();
         };
       });
       if (CFG) bindCfg();
@@ -1090,7 +1097,7 @@ window.CfgStrip = (function () {
         touch: () => touchCfg(r),
         changed: kind => {
           if (kind === 'model' && r.cfg && r.cfg.dur != null) r.dur = r.cfg.dur;
-          markPin(r); paintSum();
+          markPin(r); paintBoardSum();
         },
         repaint: () => paintCfgRow(r),
         note: (text, bad) => note(text, bad),
@@ -1149,7 +1156,7 @@ window.CfgStrip = (function () {
       });
     }
     /* 读数：条数与秒数同步改，估价异步问（见下面 queueEst）。 */
-    function paintSum() {
+    function paintBoardSum() {
       if (typeof o.describe === 'function') {
         const sub = dlg.querySelector('.pr-head .sub');
         if (sub) sub.textContent = o.describe(snapshot()) || '';
@@ -1250,57 +1257,56 @@ window.CfgStrip = (function () {
         + '<span class="gn">0 条</span></div><div class="pr-note">这一趟没有要存进素材库的东西</div></div>';
       const nSave = assets.filter(a => a.save && String(a.name || '').trim()).length;
       const dl = '<datalist id="paGroupList">' + [...new Set([defGroup].concat(groupList).filter(Boolean))]
-        .map(g => '<option value="' + esc(g) + '"></option>').join('') + '</datalist>';
+        .map(g => '<option value="' + window.esc(g) + '"></option>').join('') + '</datalist>';
       return '<div class="pr-assets"><div class="gh"><b>素材确认</b>'
         + '<span class="gn">存 ' + nSave + ' / ' + assets.length + ' 条</span>'
-        + '<span class="pa-bulk"><input class="pa-bulkg" list="paGroupList" value="' + esc(defGroup) + '" placeholder="分组名" aria-label="全部设为这个分组">'
+        + '<span class="pa-bulk"><input class="pa-bulkg" list="paGroupList" value="' + window.esc(defGroup) + '" placeholder="分组名" aria-label="全部设为这个分组">'
         + '<button type="button" class="ghost mini" data-abulk="1">全部设为这个组</button></span></div>'
         + '<div class="pr-note">AI 的建议已经勾好：勾上的写入时存进素材库（之后拆分镜、生图都能 @ 它），不勾的只在这一趟里用。每条都能改。</div>'
         + dl
         + assets.map((a, i) => `<div class="pr-arow${a.save ? '' : ' off'}" data-a="${i}">
             <label class="pa-save" title="存进素材库"><input type="checkbox" data-asave="${i}"${a.save ? ' checked' : ''}></label>
-            ${a.pic ? `<img class="pa-pic" alt="" src="${esc(a.pic)}">` : ''}
-            <input class="pa-name" data-a="${i}" value="${esc(a.name || '')}" placeholder="名字" aria-label="这一条素材的名字">
+            ${a.pic ? `<img class="pa-pic" alt="" src="${window.esc(a.pic)}">` : ''}
+            <input class="pa-name" data-a="${i}" value="${window.esc(a.name || '')}" placeholder="名字" aria-label="这一条素材的名字">
             <select class="pa-kindsel" data-akind="${i}" aria-label="类别">${[['actor', '角色'], ['scene', '场景'], ['prop', '物品']]
               .map(([k, t]) => `<option value="${k}"${(a.kind || 'actor') === k ? ' selected' : ''}>${t}</option>`).join('')}</select>
-            <input class="pa-look" data-a="${i}" value="${esc(a.look || '')}" placeholder="外貌 / 场景 / 物品描述" aria-label="外貌描述">
-            ${(a.kind || 'actor') === 'actor' ? `<input class="pa-voice" data-a="${i}" value="${esc(a.voice || '')}" placeholder="音色描述（30~80 字）" aria-label="音色描述">` : ''}
-            <input class="pa-group" data-agroup="${i}" list="paGroupList" value="${esc(a.group || '')}" placeholder="分组（空 = 未分组）" aria-label="存进哪个分组">
+            <input class="pa-look" data-a="${i}" value="${window.esc(a.look || '')}" placeholder="外貌 / 场景 / 物品描述" aria-label="外貌描述">
+            ${(a.kind || 'actor') === 'actor' ? `<input class="pa-voice" data-a="${i}" value="${window.esc(a.voice || '')}" placeholder="音色描述（30~80 字）" aria-label="音色描述">` : ''}
+            <input class="pa-group" data-agroup="${i}" list="paGroupList" value="${window.esc(a.group || '')}" placeholder="分组（空 = 未分组）" aria-label="存进哪个分组">
             <select class="pa-picsrc" data-apic="${i}" aria-label="图从哪来">${(a.pic ? [['search', '用搜索图']] : [])
               .concat([['draw', '写入后出图'], ['none', '先不出图']])
               .map(([k, t]) => `<option value="${k}"${a.picSrc === k ? ' selected' : ''}>${t}</option>`).join('')}</select>
-            <span class="pa-ai${a.aiSave === false ? ' no' : ''}" title="${esc(a.why || '')}">${a.aiSave === false ? 'AI 建议不存' : 'AI 建议存'}${a.why ? ' · ' + esc(a.why) : ''}</span>
+            <span class="pa-ai${a.aiSave === false ? ' no' : ''}" title="${window.esc(a.why || '')}">${a.aiSave === false ? 'AI 建议不存' : 'AI 建议存'}${a.why ? ' · ' + window.esc(a.why) : ''}</span>
             <button type="button" class="x iconbtn" data-adel="${i}" title="从清单里去掉">${icon('close', 11)}</button>
           </div>`).join('')
         + '</div>';
     }
-    const kindZh = k => (k === 'scene' ? '场景' : (k === 'prop' ? '物品' : '角色'));
     function bindAssets() {
       if (!canAssets) return;
       /* 改过的打一个 `edited` 标记 —— 「重新规划」那一轮据此把改过的那几条原样留着
          （与镜头清单的 mergeFresh 同一立场）。 */
       const mark = a => { if (a) a.edited = true; };
-      const at = el => assets[+(el.dataset.a || el.dataset.asave || el.dataset.akind || el.dataset.agroup || el.dataset.apic)];
+      const assetAt = el => assets[+(el.dataset.a || el.dataset.asave || el.dataset.akind || el.dataset.agroup || el.dataset.apic)];
       body.querySelectorAll('.pa-name').forEach(el => {
-        el.oninput = () => { const a = at(el); if (a) { a.name = el.value; mark(a); } };
+        el.oninput = () => { const a = assetAt(el); if (a) { a.name = el.value; mark(a); } };
       });
       body.querySelectorAll('.pa-look').forEach(el => {
-        el.oninput = () => { const a = at(el); if (a) { a.look = el.value; mark(a); } };
+        el.oninput = () => { const a = assetAt(el); if (a) { a.look = el.value; mark(a); } };
       });
       body.querySelectorAll('.pa-voice').forEach(el => {
-        el.oninput = () => { const a = at(el); if (a) { a.voice = el.value; mark(a); } };
+        el.oninput = () => { const a = assetAt(el); if (a) { a.voice = el.value; mark(a); } };
       });
       body.querySelectorAll('.pa-group').forEach(el => {
-        el.oninput = () => { const a = at(el); if (a) { a.group = el.value.trim(); mark(a); } };
+        el.oninput = () => { const a = assetAt(el); if (a) { a.group = el.value.trim(); mark(a); } };
       });
       body.querySelectorAll('[data-asave]').forEach(el => {
-        el.onchange = () => { const a = at(el); if (a) { a.save = el.checked; mark(a); paint(); } };
+        el.onchange = () => { const a = assetAt(el); if (a) { a.save = el.checked; mark(a); paint(); } };
       });
       body.querySelectorAll('[data-akind]').forEach(el => {
-        el.onchange = () => { const a = at(el); if (a) { a.kind = el.value; mark(a); paint(); } };
+        el.onchange = () => { const a = assetAt(el); if (a) { a.kind = el.value; mark(a); paint(); } };
       });
       body.querySelectorAll('[data-apic]').forEach(el => {
-        el.onchange = () => { const a = at(el); if (a) { a.picSrc = el.value; mark(a); } };
+        el.onchange = () => { const a = assetAt(el); if (a) { a.picSrc = el.value; mark(a); } };
       });
       const bulk = body.querySelector('[data-abulk]');
       if (bulk) bulk.onclick = () => {
@@ -1480,7 +1486,7 @@ window.CfgStrip = (function () {
           retry.onclick = async () => {
             retry.disabled = true; retry.textContent = '润色中…';
             keepBodyScroll(body, () => { body.innerHTML = '<div class="pr-loading"><span class="spin-dot"></span>正在重新润色…</div>'; });
-            try { paint(await o.retry()); } catch (e) { paint(''); body.insertAdjacentHTML('afterbegin', `<div class="hint t-err" style="margin-bottom: var(--sp-8)">重新润色失败：${esc(e.message)}</div>`); }
+            try { paint(await o.retry()); } catch (e) { paint(''); body.insertAdjacentHTML('afterbegin', `<div class="hint t-err" style="margin-bottom: var(--sp-8)">重新润色失败：${window.esc(e.message)}</div>`); }
             retry.disabled = false; retry.innerHTML = icon('refresh', 13) + ' 重新润色';
           };
         } else retry.style.display = 'none';
@@ -1507,11 +1513,11 @@ window.CfgStrip = (function () {
              不参与编辑 —— 要改的正文在右边的 textarea 里。 */
           keepBodyScroll(body, () => {
             body.innerHTML = items.length ? items.map((it, i) => `<div class="pr-row" data-i="${i}">
-                <span class="tt">${esc(it.label)}${it.sub ? `<span class="psub">${esc(it.sub)}</span>` : ''}</span>
-                <textarea data-i="${i}">${esc(it.text || '')}</textarea>
+                <span class="tt">${window.esc(it.label)}${it.sub ? `<span class="psub">${window.esc(it.sub)}</span>` : ''}</span>
+                <textarea data-i="${i}">${window.esc(it.text || '')}</textarea>
                 ${(it.ref || (it.before != null && String(it.before) !== String(it.text || ''))) ? `<div class="pr-ref">${it.ref ? `<button type="button" class="ui-linkbtn" data-refbtn="${i}" data-refkind="ref">对照稿</button>` : ''}${(it.before != null && String(it.before) !== String(it.text || '')) ? `<button type="button" class="ui-linkbtn" data-refbtn="${i}" data-refkind="before">原文</button>` : ''}<div class="pr-refbody" hidden></div></div>` : ''}
                 <button type="button" class="x iconbtn" data-del="${i}" title="删掉这一条">${window.icon('close', 11)}</button>
-              </div>`).join('') : `<div class="pr-loading">${esc(o.empty || '没有可用的画面')}</div>`;
+              </div>`).join('') : `<div class="pr-loading">${window.esc(o.empty || '没有可用的画面')}</div>`;
           });
           okBtn.disabled = !items.length;
           body.querySelectorAll('textarea').forEach(ta => ta.oninput = () => { items[+ta.dataset.i].text = ta.value; });
@@ -1547,15 +1553,15 @@ window.CfgStrip = (function () {
           /* `retryLabel` / `retryBusy`：调用方可以换掉「重新规划」的说法（润色全部文案那一路是「重试失败的 N 条」）；
              retry 收到**此刻的条目快照**（含用户手改），返回新的整份条目 —— 不认参数的老调用方照旧。 */
           const rLabel = () => (typeof o.retryLabel === 'function' ? o.retryLabel() : o.retryLabel) || '重新规划';
-          retry.innerHTML = icon('refresh', 13) + ' ' + esc(rLabel());
+          retry.innerHTML = icon('refresh', 13) + ' ' + window.esc(rLabel());
           retry.onclick = async () => {
             if (follow.busy()) return;             // 「按这句再改」在跑：让它跑完
             const snap = items.map(x => ({ ...x }));
             retry.disabled = true; retry.textContent = o.retryBusy || '规划中…';
-            keepBodyScroll(body, () => { body.innerHTML = '<div class="pr-loading"><span class="spin-dot"></span>' + esc(o.retryBusy || '正在重新规划…') + '</div>'; });
+            keepBodyScroll(body, () => { body.innerHTML = '<div class="pr-loading"><span class="spin-dot"></span>' + window.esc(o.retryBusy || '正在重新规划…') + '</div>'; });
             try { items = (await o.retry(snap)).map(x => ({ ...x, label: x.label, text: x.text })); }
-            catch (e) { items = o.retryKeep ? snap : []; body.insertAdjacentHTML('afterbegin', `<div class="hint t-err" style="margin-bottom: var(--sp-8)">${esc(o.retryKeep ? '重试失败' : '重新规划失败')}：${esc(e.message)}</div>`); }
-            retry.disabled = false; retry.innerHTML = icon('refresh', 13) + ' ' + esc(rLabel());
+            catch (e) { items = o.retryKeep ? snap : []; body.insertAdjacentHTML('afterbegin', `<div class="hint t-err" style="margin-bottom: var(--sp-8)">${window.esc(o.retryKeep ? '重试失败' : '重新规划失败')}：${window.esc(e.message)}</div>`); }
+            retry.disabled = false; retry.innerHTML = icon('refresh', 13) + ' ' + window.esc(rLabel());
             paint();
           };
         } else retry.style.display = 'none';
@@ -1855,7 +1861,7 @@ window.CfgStrip = (function () {
         const pfOpener = document.activeElement;
         /* 图片那一栏的缩略图（`type:'pic'`）：有值就画图，没值画一句「还没有图」。 */
         const pfPicHTML = v => (v
-          ? '<img src="' + esc(window.Api && Api.mediaSrc ? Api.mediaSrc(v) : v) + '" alt="">'
+          ? '<img src="' + window.esc(window.Api && Api.mediaSrc ? Api.mediaSrc(v) : v) + '" alt="">'
           : '<span class="none">还没有图</span>');
         /* 多图栏（`type:'pics'`）：值是 [{label,src,kind},…] 数组，隐藏 input 里存它的 JSON 字符串 ——
            取数口子照旧读 .value，这里只多一道解析（坏 JSON / 缺 src 的条目丢弃，按空数组算）。
@@ -1867,12 +1873,12 @@ window.CfgStrip = (function () {
         const pfKindOf = p => (p && (p.kind === 'video' || p.kind === 'audio')) ? p.kind : 'image';
         const pfPicsHTML = arr => ((arr || []).map((p, i) => (p && p.src
           ? `<span class="pf-picit${pfKindOf(p) !== 'image' ? ' av' : ''}" data-picview="${i}"
-              title="${esc(p.label || '')}（点开预览）">`
+              title="${window.esc(p.label || '')}（点开预览）">`
             + (pfKindOf(p) === 'video'
               ? `<span class="av">${icon('film', 16)}<i>视频</i></span>`
               : pfKindOf(p) === 'audio'
                 ? `<span class="av">${icon('mic', 16)}<i>音频</i></span>`
-                : `<img src="${esc(p.src)}" alt="">`)
+                : `<img src="${window.esc(p.src)}" alt="">`)
             + `<button type="button" class="pf-picrm" data-picrm="${i}" title="摘掉这份">${icon('close', 10)}</button></span>`
           : '')).join('') || '<span class="none">还没有素材</span>');
         /* 剪贴板里的图 → dataURL：粘贴走这一份。公共层不压缩、不认资产库，
@@ -1887,38 +1893,38 @@ window.CfgStrip = (function () {
         /* 图片那一栏（type:'pic'）的动作由调用方给（见下面 data-picpick 的接线）：
            公共层不认识资产库 / 我的收藏 / 本地上传，也不该认识。 */
         const picOf = {};
-        dlg.innerHTML = `<div class="pf-head"><b>${esc(o.title || '输入')}</b>${o.sub ? `<div class="sub">${esc(o.sub)}</div>` : ''}</div>
+        dlg.innerHTML = `<div class="pf-head"><b>${window.esc(o.title || '输入')}</b>${o.sub ? `<div class="sub">${window.esc(o.sub)}</div>` : ''}</div>
           <div class="pf-body">${fields.map((f, i) => {
             const id = 'pf_' + i;
             let ctl;
-            if (f.type === 'textarea') ctl = `<textarea id="${id}" placeholder="${esc(f.placeholder || '')}">${esc(f.value || '')}</textarea>`;
-            else if (f.type === 'select') ctl = `<select id="${id}">${(f.options || []).map(x => `<option value="${esc(x.v)}"${String(x.v) === String(f.value) ? ' selected' : ''}>${esc(x.t)}</option>`).join('')}</select>`;
+            if (f.type === 'textarea') ctl = `<textarea id="${id}" placeholder="${window.esc(f.placeholder || '')}">${window.esc(f.value || '')}</textarea>`;
+            else if (f.type === 'select') ctl = `<select id="${id}">${(f.options || []).map(x => `<option value="${window.esc(x.v)}"${String(x.v) === String(f.value) ? ' selected' : ''}>${window.esc(x.t)}</option>`).join('')}</select>`;
             else if (f.type === 'pic') {
               /* 值存在一个 hidden input 里 —— `values()` 照旧读 `.value`，取数口子不必为它开特例。
                  缩略图与那颗按钮摆在一起，选完由 `api.set(key, {value})` 换图（见 set 里那一段）。 */
               picOf[id] = f;
-              ctl = `<input type="hidden" id="${id}" value="${esc(f.value || '')}">`
+              ctl = `<input type="hidden" id="${id}" value="${window.esc(f.value || '')}">`
                 + `<div class="pf-pic"><span class="pf-pic-t" data-picbox="${id}">${pfPicHTML(f.value)}</span>`
-                + `<button type="button" class="ghost mini" data-picpick="${id}">${esc(f.pickLabel || '挑一张')}</button></div>`;
+                + `<button type="button" class="ghost mini" data-picpick="${id}">${window.esc(f.pickLabel || '挑一张')}</button></div>`;
             }
             else if (f.type === 'pics') {
               /* 多图版：同样存 hidden input（这次是 JSON 字符串），缩略行可逐张 × 摘；
                  挑图动作仍由调用方的 pick(api) 给，追加完调 `api.set(key, 数组)` 就地重画。 */
               picOf[id] = f;
               const arr0 = Array.isArray(f.value) ? f.value.filter(x => x && x.src) : pfPicsVal(f.value || '');
-              ctl = `<input type="hidden" id="${id}" value="${esc(JSON.stringify(arr0))}">`
+              ctl = `<input type="hidden" id="${id}" value="${window.esc(JSON.stringify(arr0))}">`
                 + `<div class="pf-pics"><span class="pf-pics-t" data-picsbox="${id}">${pfPicsHTML(arr0)}</span>`
-                + `<button type="button" class="ghost mini" data-picpick="${id}">${esc(f.pickLabel || '挑图')}</button></div>`;
+                + `<button type="button" class="ghost mini" data-picpick="${id}">${window.esc(f.pickLabel || '挑图')}</button></div>`;
             }
             /* 勾选框：字包在 label 里（点字即勾），值是「勾没勾」而不是一段文字。 */
-            else if (f.type === 'checkbox') ctl = `<label class="pf-check-l"><input id="${id}" type="checkbox"${f.value ? ' checked' : ''}><span>${esc(f.label || '')}</span></label>`;
-            else ctl = `<input id="${id}" type="${f.type || 'text'}" value="${esc(f.value == null ? '' : String(f.value))}" placeholder="${esc(f.placeholder || '')}">`;
+            else if (f.type === 'checkbox') ctl = `<label class="pf-check-l"><input id="${id}" type="checkbox"${f.value ? ' checked' : ''}><span>${window.esc(f.label || '')}</span></label>`;
+            else ctl = `<input id="${id}" type="${f.type || 'text'}" value="${window.esc(f.value == null ? '' : String(f.value))}" placeholder="${window.esc(f.placeholder || '')}">`;
             /* 勾选框那一行的字已经在 label 里 —— 外层那条标题不再画（否则字重复）。 */
-            const lab = f.type === 'checkbox' ? '' : `<label for="${id}">${esc(f.label || '')}</label>`;
-            return `<div class="pf-field${f.type === 'checkbox' ? ' pf-check' : ''}"${f.hidden ? ' hidden' : ''} data-key="${esc(f.key)}"${f.required ? ' data-required="1"' : ''}>${lab}${ctl}${f.hint != null ? `<div class="hint">${esc(f.hint)}</div>` : ''}</div>`;
+            const lab = f.type === 'checkbox' ? '' : `<label for="${id}">${window.esc(f.label || '')}</label>`;
+            return `<div class="pf-field${f.type === 'checkbox' ? ' pf-check' : ''}"${f.hidden ? ' hidden' : ''} data-key="${window.esc(f.key)}"${f.required ? ' data-required="1"' : ''}>${lab}${ctl}${f.hint != null ? `<div class="hint">${window.esc(f.hint)}</div>` : ''}</div>`;
           }).join('')}</div>
           <div class="pf-foot"><span class="sp"></span>
-            <button type="button" class="ghost" id="pfCancel">取消</button><button type="button" class="pri" id="pfOk">${esc(o.okLabel || '确定')}</button></div>`;
+            <button type="button" class="ghost" id="pfCancel">取消</button><button type="button" class="pri" id="pfOk">${window.esc(o.okLabel || '确定')}</button></div>`;
         document.body.appendChild(dlg);
         dlg.showModal();
         /* select 字段也过公共下拉组件（原生留在 DOM 里当数据源，读取仍走 .value） */

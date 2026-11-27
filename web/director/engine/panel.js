@@ -4,10 +4,10 @@
    document / window 用参数名遮蔽全局：页面作用域岛递进来的那两份代理继续生效，
    弹层、拖拽示意与键盘监听不会挂到别的常驻页面上。 */
 import { speakerOf, lineTimeOf, lineRowHTML, deriveTimeline, estimateSpeechSeconds } from '../film.js';
-import { setTakePrompt } from '../takes.js';
+import { setTakePrompt, takeHasVideo } from '../takes.js';
 import { num } from '../util.js';
 import { createBoardPreview } from '../board-preview.js';
-import { shotRefPlanOf } from '../ref-plan.js';
+import { shotRefPlanOf, shotRefPlan } from '../ref-plan.js';
 import { createAssetMention, insertToken, libraryPicChoices as libPicChoices, libraryTokenOf as libTokenOf, libraryRefSrcOf } from '../../ui/index.js';
 
 export function createPanel(E, document, window) {
@@ -81,7 +81,6 @@ export function createPanel(E, document, window) {
     refreshKfEst,
     genOneImage,
     kfRefEntries,
-    addKeyframeToRefs,
     generateKeyframes,
     renderAll,
     updateBanner,
@@ -227,6 +226,10 @@ function setShotCombo(sh, id) {
   if (!sh || !id || cfg(sh).combo === id) return;
   if (!shotCombos(sh).some(c => c.id === id)) return;
   cfg(sh).combo = id;
+  /* 不同模式收的参考图张数可以不一样（「智能参考」9 张、「视频换人」1 张）：
+     与换型号同一套处理 —— 多的暂存、少的放回。 */
+  const fitNote = fitRefsNote(fitRefsToModel(sh));
+  if (fitNote) Toast[/暂存/.test(fitNote) ? 'warn' : 'ok'](fitNote.replace('新型号', '这个模式'), 7000);
   /* 换档要重画整块编辑器：槽位（哪些出现、各收几张）、高级设置那三排（Turbo / 超分在这一档给不给）、
      摘要与报价都跟着这一档的声明变，只重画那一排芯片会留下半旧的状态。 */
   renderEditor(); updateBanner(); scheduleSave();
@@ -241,7 +244,7 @@ function shotRoleCounts(sh) {
        否则「视频换人」这类要求首帧的档会被判成缺料，按钮怎么点都不亮。 */
     first_frame: (cfg(sh).firstFrame || cfg(sh).linkPrev === 'tail') ? 1 : 0,
     last_frame: cfg(sh).lastFrame ? 1 : 0,
-    /* 画面切片的图也会被加进 refImages（生成画面那一步）；同一张只算一次，
+    /* 老工程里画面切片可能同时留在 refImages；同一张只算一次，
        否则「切片 3 张 + 参考图 3 张」在限 1 张的那一档会被虚报成 6。 */
     reference_image: (() => {
       const refs = (cfg(sh).refImages || []).filter(Boolean);
@@ -713,12 +716,32 @@ let kfModelChanged = false;
    光在 onclick 里 disable 那颗旧元素没用 —— pushPlaceholders 里那次 renderAll 会把按钮换掉，
    新元素又是可点的；上传中再点一次就是第二条提交、第二笔钱（双击即重复扣费）。 */
 let genOneBusy = false;
+/* 已生成的候选 = 那一次提交的配置快照：右栏只读，提示词 / 型号 / 素材 / 高级设置一律不改。
+   判据与生成按钮、底部状态行完全同源（takeHasVideo），不另写一张状态表。 */
+const editorLockedOf = sh => takeHasVideo(cfg(sh));
+function applyEditorLock(col, locked) {
+  col.classList.toggle('locked', locked);
+  if (!locked) return;
+  /* 折叠头、缩略图灯箱不是表单控件：折叠仍可用，看图仍可用，只有「改」的入口关掉。 */
+  col.querySelectorAll('input, textarea, select, button').forEach(el => {
+    el.disabled = true;
+    el.setAttribute('aria-disabled', 'true');
+  });
+  col.querySelectorAll('[data-slot]').forEach(el => {
+    el.classList.add('locked');
+    el.title = '这条候选已生成：配置保持生成时的取值，不可再改';
+  });
+}
 function shotBlockReason(sh, ic, promptText, c) {
   /* 第三档 = 这一次将要提交/预览的那句话：批量按候选提交时由调用方点名，
      单镜这里默认读当前查看的候选（promptTextOf）。
      第四档 = 这一次的**候选**（配置都在候选身上）：批量那条路要按**被提交的那一条**判，
      不能拿「当前查看那条」顶上。 */
   const cc = c || cfg(sh);
+  /* 单镜右栏：当前查看的这条候选已经出过视频（包括还在创建 / 生成中）就不再给「生成视频」按钮。
+     批量那条路会点名被提交的那条候选（第四档），不走这一句 —— 批量筛镜头有自己的 todo 判据。
+     要用候选自己的状态判，不能拿「这一镜有没有视频」：同一镜里新增的空候选还该能生成。 */
+  if (!c && takeHasVideo(cc)) return '已有视频';
   const text = promptText != null ? String(promptText) : promptTextOf(sh);
   const p = text.trim();
   if (!p) return NO_PROMPT_WHY;
@@ -762,7 +785,8 @@ function footerCanText(canGen, why) {
 function syncGenGate(sh) {
   const why = shotBlockReason(sh);
   /* busy 也要算进去：提交窗口期里敲字触发这一处时，不许把按钮重新点亮（同一判据见 genOneBusy）。 */
-  const g1 = $('genOne'); if (g1) g1.disabled = !!why || genOneBusy;
+  const g1 = $('genOne');
+  if (g1) { g1.disabled = !!why || genOneBusy; if (why) g1.title = why; else g1.removeAttribute('title'); }
   const fc = $('edFooterCan');
   if (fc) {
     fc.className = 'can ' + (why ? 'no' : '');
@@ -932,6 +956,101 @@ function refreshLibRefs() {
 /* 页面切回前台时对一次账：素材库改图时导演台在后台，wb:char-pic 那条监听被岛的
    active 闸收掉 —— 迁移岛在 onActivated 里直接调（与 __directorSlicePause 同一模式）。 */
 window.__directorLibRefs = refreshLibRefs;
+/* ---- 参考图跟着型号上限走（换型号 / 换模式 / 批量改型号 / 拆分镜改型号之后调一次）----
+   新型号收得少：按优先级把多出来的几张**暂存**到 `refParked`（不删、不丢），
+   换回收得多的型号时按优先级自动放回。优先级（越小越要留）：
+     0 素材库条目的图（@角色 / @物品，refMeta 带 id）
+     1 其余手动 / 随附图（含物品类、角色类搜索图）
+     2 场景类搜索图
+     3 风格类搜索图（画风已写在提示词里，最先让位）
+   同一档里先挪后加的那几张。选了首尾帧（参考图被互斥挡住）时不动，留给那一组自己的判据。
+   x 可以是镜头，也可以是一条候选（批量那一路按候选写配置）。返回 { parked, restored, max }。 */
+function refRankOf(meta) {
+  const lb = String((meta && meta.label) || '');
+  if (/^@?搜索图·风格·/.test(lb)) return 3;
+  if (/^@?搜索图·场景·/.test(lb)) return 2;
+  if (meta && meta.id) return 0;
+  return 1;
+}
+function fitRefsToModel(x) {
+  const c = cfg(x);
+  const out = { parked: 0, restored: 0, max: 0 };
+  if (!c) return out;
+  const imgs = Array.isArray(c.refImages) ? c.refImages : [];
+  const metas = Array.isArray(c.refMeta) ? c.refMeta : [];
+  const parkedList = Array.isArray(c.refParked) ? c.refParked.filter(p => p && p.src) : [];
+  if (!imgs.length && !parkedList.length) return out;
+  let ic;
+  try { ic = shotInputCaps(x); } catch (e) { return out; }
+  if (ic.blockedRoles && ic.blockedRoles.has('reference_image')) return out;
+  const max = ic.ref ? Math.max(0, Number(ic.maxRef) || 0) : 0;
+  out.max = max;
+  /* 暂存会让后面几张的编号往前挪：提示词里只靠编号指着的那几张（`@参考图3`），
+     先给它们起一个**不含数字**的固定名（`参考图·A`…）并把提示词里的编号换成这个名 ——
+     之后挪到第几张都按名字认（tokenizeRefPrompt 认 label）；被暂存的那张名字留在提示词里，
+     放回来时自动重新对上，不会错指到别的图上。 */
+  if (imgs.length > max) out.pinned = pinNumberedRefs(c, imgs, metas);
+  let keepI = imgs.slice(), keepM = imgs.map((s, i) => metas[i] || null);
+  const park = parkedList.slice();
+  if (keepI.length > max) {
+    const order = keepI.map((s, i) => i).sort((a, b) => refRankOf(keepM[b]) - refRankOf(keepM[a]) || b - a);
+    const drop = new Set(order.slice(0, keepI.length - max));
+    const ni = [], nm = [];
+    keepI.forEach((s, i) => {
+      if (drop.has(i)) { park.push({ src: s, meta: keepM[i] }); out.parked++; }
+      else { ni.push(s); nm.push(keepM[i]); }
+    });
+    keepI = ni; keepM = nm;
+  } else if (keepI.length < max && park.length) {
+    park.sort((a, b) => refRankOf(a.meta) - refRankOf(b.meta));
+    while (keepI.length < max && park.length) {
+      const p = park.shift();
+      if (keepI.indexOf(p.src) >= 0) continue;
+      keepI.push(p.src); keepM.push(p.meta || { id: null, label: null }); out.restored++;
+    }
+  }
+  if (!out.parked && !out.restored) return out;
+  c.refImages = keepI;
+  c.refMeta = keepM.map(m => m || { id: null, label: null });
+  if (park.length) c.refParked = park; else delete c.refParked;
+  return out;
+}
+const PIN_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+function pinNumberedRefs(c, imgs, metas) {
+  const prompt = String(c.prompt == null ? '' : c.prompt);
+  if (!/@(?:参考图|图片|图)\s*\d/.test(prompt)) return 0;
+  /* 编号按「这一刻」的发送顺序算（与芯片、提交同一份计划；上限放开，只为数编号）。 */
+  const plan = shotRefPlan({ keyframes: c.keyframes, refs: imgs, refMeta: metas, maxRef: 999, refOn: true });
+  const byNum = new Map();
+  plan.pictures.forEach(p => { if (p.kind === 'ref') byNum.set(p.n, p.src); });
+  const used = new Set(metas.map(m => m && m.label).filter(Boolean));
+  let k = 0, n = 0;
+  const next = prompt.replace(/@(?:参考图|图片|图)\s*(\d+)(?![\d·])/g, (m, d) => {
+    const src = byNum.get(Number(d));
+    if (!src) return m;                                   // 指的是切片 / 首帧这类：不动
+    const i = imgs.indexOf(src);
+    if (i < 0) return m;
+    let meta = metas[i];
+    if (!meta) meta = metas[i] = { id: null, label: null };
+    if (!meta.label) {
+      let lb;
+      do { lb = '参考图·' + (PIN_LETTERS[k] || String(k + 1)); k++; } while (used.has(lb));
+      meta.label = lb; used.add(lb);
+    }
+    n++;
+    return '@' + meta.label;
+  });
+  if (next !== prompt) c.prompt = next;
+  return n;
+}
+/* 换型号那一下的那句话（右栏与批量共用一种说法）。 */
+function fitRefsNote(r) {
+  if (!r) return '';
+  if (r.parked) return '新型号参考图最多 ' + r.max + ' 张：' + r.parked + ' 张先暂存（风格 / 场景参考先让位），换回收得多的型号 / 模式会自动放回'
+    + (r.pinned ? '；提示词里按编号指的图已改成按名字指（@参考图·A…），挪位置也不会指错' : '');
+  if (r.restored) return '已把之前暂存的 ' + r.restored + ' 张参考图放回';
+  return '';
+}
 function removeRefImage(sh, i) {
   cfg(sh).refImages.splice(i, 1);
   if (Array.isArray(cfg(sh).refMeta)) cfg(sh).refMeta.splice(i, 1);
@@ -1444,17 +1563,21 @@ function renderEditor() {
     Wb.viewport.keep(col, () => { col.innerHTML = ''; renderSplitPanel(); });
     return;                                         // 没有镜头先退出，别去解析模型
   }
+  const takeLocked = editorLockedOf(sh);
   /* 接续镜头先确保型号能收首帧：能力槽位、素材判据与报价都读 `resolvedModel`，
-     晚一步换型号就会画出「没有首帧槽、按钮却要带首帧」的一屏。 */
-  const modelBefore = cfg(sh).model;
-  ensureChainModel(sh, cfg(sh));
-  /* 与下面的参数回写同一把尺子：原来没存过型号 = 程序第一次挑一个能收首帧的填上，静默落盘；
-     原来是用户选的那一型号被换掉 = 真的动了他的数据，进撤销栈、推进修订号，标签写明为什么换。
-     以前两种都走无标签的普通 scheduleSave：接续镜一打开就先欠一枚「编辑」，Ctrl+Z 退回去
-     只是把型号变回从来没选过。 */
-  if (modelBefore !== cfg(sh).model) {
-    if (modelBefore === undefined || modelBefore === null || modelBefore === '') scheduleSaveQuiet();
-    else scheduleSave('接续型号按能力收正');
+     晚一步换型号就会画出「没有首帧槽、按钮却要带首帧」的一屏。
+     ⚠ 已生成的候选跳过：那次提交用过什么型号就是什么，能力后来变了也不许回头改它。 */
+  if (!takeLocked) {
+    const modelBefore = cfg(sh).model;
+    ensureChainModel(sh, cfg(sh));
+    /* 与下面的参数回写同一把尺子：原来没存过型号 = 程序第一次挑一个能收首帧的填上，静默落盘；
+       原来是用户选的那一型号被换掉 = 真的动了他的数据，进撤销栈、推进修订号，标签写明为什么换。
+       以前两种都走无标签的普通 scheduleSave：接续镜一打开就先欠一枚「编辑」，Ctrl+Z 退回去
+       只是把型号变回从来没选过。 */
+    if (modelBefore !== cfg(sh).model) {
+      if (modelBefore === undefined || modelBefore === null || modelBefore === '') scheduleSaveQuiet();
+      else scheduleSave('接续型号按能力收正');
+    }
   }
   const idx = allShots().indexOf(sh) + 1;
   const chainOn = cfg(sh).linkPrev === 'tail';
@@ -1484,18 +1607,21 @@ function renderEditor() {
     (empty(cur) ? fill : drift).push(name + ' ' + (cur === undefined ? '（没存过）' : cur) + ' → ' + next);
     holder[key] = asNumber ? Number(next) : next;
   };
-  if (vk.tier.list.length) put(ccPut, 'tier', vk.tier.value, '档位');
-  if (vk.resolution.list.length) put(ccPut, 'res', vk.resolution.value, '分辨率');
-  if (vk.aspect_ratio.list.length) put(ccPut, 'ar', vk.aspect_ratio.value, '画幅');
-  /* size 是「宽x高」那一族平台用的画幅写法（SiliconFlow 的 image_size / OpenAI 兼容的 size），
-     与 ar（比例）是两种字段 —— 声明了才回写、才发，没声明的这一档一个字都不带。 */
-  if (vk.size.list.length) put(ccPut, 'size', vk.size.value, '尺寸');
-  if (vk.duration.list.length) put(ccPut, 'dur', vk.duration.value, '时长', true);
-  put(sh, 'draw', vk.count.list.length ? vk.count.value : 1, '条数', true);
-  if (drift.length) {
-    scheduleSave('参数按型号声明收正');
-    setStatus('「' + (sh.name || '这一镜') + '」的部分参数不在当前型号的声明里，已收正：' + drift.join('；') + '（可 Ctrl+Z 退回）');
-  } else if (fill.length) scheduleSaveQuiet();
+  /* 已生成的候选不跟着今天的型号声明「收正」：渲染只读，不动那次提交留下的任何取值。 */
+  if (!takeLocked) {
+    if (vk.tier.list.length) put(ccPut, 'tier', vk.tier.value, '档位');
+    if (vk.resolution.list.length) put(ccPut, 'res', vk.resolution.value, '分辨率');
+    if (vk.aspect_ratio.list.length) put(ccPut, 'ar', vk.aspect_ratio.value, '画幅');
+    /* size 是「宽x高」那一族平台用的画幅写法（SiliconFlow 的 image_size / OpenAI 兼容的 size），
+       与 ar（比例）是两种字段 —— 声明了才回写、才发，没声明的这一档一个字都不带。 */
+    if (vk.size.list.length) put(ccPut, 'size', vk.size.value, '尺寸');
+    if (vk.duration.list.length) put(ccPut, 'dur', vk.duration.value, '时长', true);
+    put(sh, 'draw', vk.count.list.length ? vk.count.value : 1, '条数', true);
+    if (drift.length) {
+      scheduleSave('参数按型号声明收正');
+      setStatus('「' + (sh.name || '这一镜') + '」的部分参数不在当前型号的声明里，已收正：' + drift.join('；') + '（可 Ctrl+Z 退回）');
+    } else if (fill.length) scheduleSaveQuiet();
+  }
   /* 剪辑模式打开时右栏整片换成「声音栏」（用户点名的形状：像工作台那样合成一句配音，
      加的是剪辑那一轨）。镜头编辑器不画：两套控件同屏只会互相抢同一颗按钮。
      放在**参数回写之后**：那一串回写读的是中栏参数条的活控件，跳过它会让「改时长」在剪辑模式下静默失效。 */
@@ -1663,7 +1789,7 @@ function renderEditor() {
           const cap = '参考图 ' + (i + 1) + (lb ? ' · ' + lb : '');
           return `<div class="asset-slot" data-view="ref:${i}" title="${esc(cap)}（点开查看）">${Wb.thumbs.mediaHTML(Api.mediaSrc(d2), { type: 'image' })}<button type="button" class="x iconbtn on-dark" data-k="refImages" data-i="${i}">${icon('close', 11)}</button><span class="cap">${esc(cap)}</span></div>`;
         }).join('') : ''}
-        ${ic.ref && cfg(sh).refImages.length < ic.maxRef ? `<div class="asset-slot${bRef ? (cfg(sh).refImages.length ? ' conflict' : ' blocked') : ''}" data-slot="ref"${bRef ? ' title="与已选素材互斥，不能同时使用"' : ''}><span class="ic">${icon('image', 16)}</span>参考图<span class="sub">已有 ${cfg(sh).refImages.length} / ${ic.maxRef} 张${ic.slotNote('reference_image') ? ' · ' + esc(ic.slotNote('reference_image')) : ''}</span></div>` : ''}
+        ${ic.ref && cfg(sh).refImages.length < ic.maxRef ? `<div class="asset-slot${bRef ? (cfg(sh).refImages.length ? ' conflict' : ' blocked') : ''}" data-slot="ref"${bRef ? ' title="与已选素材互斥，不能同时使用"' : ''}><span class="ic">${icon('image', 16)}</span>参考图<span class="sub">已有 ${cfg(sh).refImages.length} / ${ic.maxRef} 张${(cfg(sh).refParked || []).length ? ' · 暂存 ' + cfg(sh).refParked.length + ' 张（换回收得多的型号会放回）' : ''}${ic.slotNote('reference_image') ? ' · ' + esc(ic.slotNote('reference_image')) : ''}</span></div>` : ''}
       </div>
       ${/* 「没有素材槽」有两种原因，得说清是哪一个：这个型号压根不收参考素材，
            还是这一镜选的这一档本来就不用素材（选了「视频换人」以外不带素材的那一档）。
@@ -1716,7 +1842,7 @@ function renderEditor() {
     <div class="ed-footer">
       <span class="can ${canGen ? '' : 'no'}" id="edFooterCan"${blockWhy ? ` title="${esc(blockWhy)}"` : ''}>${footerCanText(canGen, blockWhy)}</span>
       <span class="est" id="estTxt">估价中…</span>
-      <button type="button" class="pri" id="genOne" ${canGen && !genOneBusy ? '' : 'disabled'}>${genOneBusy ? '创建中…' : GenOf().genBtnLabel(sh)}</button>
+      <button type="button" class="pri" id="genOne" ${canGen && !genOneBusy ? '' : 'disabled'}${blockWhy ? ` title="${esc(blockWhy)}"` : ''}>${genOneBusy ? '创建中…' : GenOf().genBtnLabel(sh)}</button>
     </div>`;
   /* keep 要罩住**所有改这一块高度的画法**，不只是 innerHTML：模板里那三排声明驱动的容器
      与关键帧高级设置那一块都是空壳（hidden），拼串时还没有内容；公共件还完视口之后才补画的话，
@@ -1745,6 +1871,8 @@ function renderEditor() {
        换成 32px 的 `.dd-btn`，是**改高度**的画法，所以必须一起圈在 keep 里：
        放在重画之后，公共件还视口时内容比还完之后的矮一截，靠底部的读数照样被夹掉。 */
     if (window.Dropdowns) { Dropdowns.build(col); Dropdowns.sync(col); }
+    /* 放在所有子面板、下拉包装画完之后：晚画出来的控件也必须一起置灰。 */
+    applyEditorLock(col, takeLocked);
   });
   /* 面板里的素材缩略图（首帧 / 尾帧 / 关键帧 / 参考图）也接公共缓存：图片按原图渐进显示，
      加载完顺手缩一份进缓存，之后任何页面渲染同一份素材都直接命中（见 workbench.js 的 Wb.thumbs） */
@@ -1806,6 +1934,9 @@ function renderEditor() {
     setStatus('正在读取型号能力…');
     const caps = await refreshCapsForModel((resolvedModel(sh) || {}).provider);
     if (caps) setStatus(caps.source === 'api' ? '✓ 已按上游接口更新型号能力' : '按平台声明展示型号能力');
+    /* 参考图跟着新型号的上限走：多的暂存、少的放回（见 fitRefsToModel）。 */
+    const fitNote = fitRefsNote(fitRefsToModel(sh));
+    if (fitNote) Toast[/暂存/.test(fitNote) ? 'warn' : 'ok'](fitNote, 7000);
     /* 换模型后「这一档在新模型上不存在」的纠正不在这里做：renderEditor 里的 AdvParams.plan
        就是那份回落（这里以前自己写了一遍 resolutions/tiers/aspect_ratios/durations/max_outputs
        的逐项纠正，写法与下拉画出来那一份、发出去那一份是三套 —— 现在同一判据只走 plan 一次）。 */
@@ -1956,23 +2087,15 @@ function renderEditor() {
 
   $('genOne').onclick = async () => {
     if (genOneBusy) return;                              // 提交窗口期再点直接忽略（见 genOneBusy 的注释）
+    /* 按钮已由 shotBlockReason 置灰；这里再拦一次，避免旧 DOM / 脚本触发时
+       又偷偷开一条空候选的「新候选镜头」（那正是 cfg(sh) 读到 null 的来源）。 */
+    if (takeHasVideo(cfg(sh))) return;
     genOneBusy = true;
-    const draft0 = curDraftCand();
+    const target = cfg(sh);
     try {
       $('genOne').disabled = true; $('genOne').textContent = '创建中…';
-      /* 这一镜已经有视频（在跑 / 已成）时再点生成 = 「再来一版」：在当前场景这一镜之后
-         自动开一条新镜头，占位与任务都落在它上面（判据只有 shotHasVideo 一份，
-         按钮文案 genBtnLabel 读的也是它）。全新镜头两条路不变：草稿就地生成、没候选的直接画。 */
-      if (GenOf().shotHasVideo(sh)) {
-        const ns = GenOf().spawnCandidateShot(sh);
-        await GenOf().drawShot(ns, ns.draw || 1);
-        setStatus('<span class="ok">✓ 这一镜已有视频：已在当前场景新建「' + esc(ns.name) + '」，这次生成挂在它上面（占位看它的候选条）</span>');
-      } else if (draft0) {
-        await generateCandidate(draft0);                 // 空草稿：按右栏写的描述生成这一条
-      } else {
-        /* 传提示词框**正显示**的那一句（翻看候选时是那条候选的描述）：框、预览、请求体同一句。 */
-        await GenOf().drawShot(sh, sh.draw || 1, promptTextOf(sh));
-      }
+      /* 当前这条没出过视频，就在原候选上重试；失败 / 取消也不另开一条。要比对请点「＋ 候选」。 */
+      await generateCandidate(target);
       renderAll(); loadCredits();
     } catch (e) {
       setStatus('<span class="err">创建失败：' + e.message + '</span>');
@@ -2037,7 +2160,6 @@ function renderEditor() {
         if (notes.length) setStatus('<span class="err">' + esc(notes.join('；')) + '</span>');
         const aid = await genOneImage(pick.prov, pick.model, prompt, kfGenOpts(sh, { inputEntries: refs, at: kf.t, kf }));
         kf.assetId = aid; kf.status = aid ? 'done' : 'failed';
-        if (aid) addKeyframeToRefs(sh, aid, kf, i);
         setStatus('<span class="ok">✓ 画面 ' + (i + 1) + ' 重新生成成功' + (notes.length ? '（' + esc(notes.join('；')) + '）' : '') + '</span>');
       } catch (e2) { kf.status = 'failed'; kf.err = e2.message; setStatus('<span class="err">重试失败：' + e2.message + '</span>'); }
       renderEditor(); scheduleSave();
@@ -2077,6 +2199,9 @@ function renderEditor() {
       if (v) slot.onclick = e => { if (e.target.closest('.x')) return; viewShotMedia(sh, v); };
       return;
     }
+    /* 空格子是 div，不是表单控件：disabled 拦不住它，手动挡住「加素材」这一条路。
+       已填素材的看图入口在上面 return 之前绑好，锁住后仍能点开看。 */
+    if (takeLocked) { slot.onclick = () => {}; return; }
     // 与已选素材互斥的槽位：点不开选择器（先清空另一组才能加），小 × 仍可删除已放的素材
     // data-slot 是 HTML 属性（全小写），SLOT_ROLE 的键跟 canAddSlot 调用方一致（驼峰）；
     // 以前这里直接拿 dataset 的原值查表，参考视频/参考音频永远查不到 role → 互斥根本拦不住。
@@ -2147,6 +2272,8 @@ function installCapRepaint() {
     libPicChoices,
     addLibPicToShot,
     bindShotPics,
+    fitRefsToModel,
+    fitRefsNote,
     linePanelRows,
     lineWhoDatalistHTML,
     lineRowsHTML,

@@ -1,0 +1,442 @@
+/* ============================================================================
+   Vercel 风格层（2026-11-22）—— 只改「组件长什么样」，不改配色、不改布局。
+   这一份最后加载，每条选择器都以 `html` 打头，压过各页样式与导演台注入的规则（权重 +1 个元素）。
+   规则来源：docs/设计规范.md「视觉风格」与「层级」两节。
+
+   层级规则（不要「框套框」）：
+     · 只有最外一层容器（页面里的面板 / 卡片、弹窗、浮层）画 1px 细线；没有投影。
+     · 面板里面的分区只用一根细分隔线，不再是「带边框带底色的小卡片」。
+     · 一排控件放在一起时，外面不再包一层带底色带边框的「组」。
+   ========================================================================== */
+
+/* ---------- 1. 按钮 ----------
+   次按钮：面板白底 + 1px 实线描边（不是阴影描边），悬停浅灰底；主按钮：实底、无投影，悬停微亮。 */
+html :is(.ghost, .tool, .fb-ai, .iconbtn, .ui-chipbtn) { box-shadow: none; border: var(--hair) solid var(--line); background: var(--panel); }
+html :is(.ghost, .tool, .fb-ai):hover:not(:disabled):not(.active):not(.on) { background: var(--control-hover); border-color: var(--line); }
+html :is(.ghost, .tool):active:not(:disabled) { background: var(--control-pressed); }
+html .ghost:disabled { background: var(--panel); border-color: var(--line); color: var(--sub); opacity: var(--a-60); }
+html .ghost.active, html .tool.on { background: var(--sel-bg); border-color: transparent; }
+html :is(.pri, .tool.acc) { box-shadow: none; border: var(--hair) solid transparent; }
+html :is(.pri, .tool.acc):hover:not(:disabled) { box-shadow: none; filter: brightness(1.1); }
+html :is(.pri, .tool.acc):active:not(:disabled) { box-shadow: none; filter: brightness(.95); }
+html .pri:disabled { background: var(--panel2); border-color: var(--line); }
+/* 卡片动作行：文字按钮，平时无框，悬停才出底色（Vercel 卡片右上角那排小动作） */
+html .acts .card-act.ghost { border-color: transparent; background: transparent; }
+html .acts .card-act.ghost:hover:not(:disabled) { background: var(--control-hover); border-color: transparent; }
+html .acts .card-act.ghost.card-act-primary { box-shadow: none; border-color: var(--line); background: var(--panel); }
+
+/* ---------- 2. 输入 ----------
+   输入框 / 多行 / 下拉按钮：面板白底 + 1px 细线，聚焦时线变强调色 + 一圈焦点环。 */
+html :is(.toolbar input[type="search"], .search, .ui-inp, .pgroup input, .ui-ta, .dd-btn),
+html :is(.krow, .adv-body, .pf-field) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), textarea),
+html dialog.ui-dlg textarea, html #pfDlg :is(input:not([type="checkbox"]), select, textarea) {
+  box-shadow: none; border: var(--hair) solid var(--line); background: var(--panel); }
+html :is(.toolbar input[type="search"], .search, .ui-inp, .pgroup input, .ui-ta, .dd-btn):hover:not(:disabled) { background: var(--panel); border-color: color-mix(in srgb, var(--sub) var(--a-50), var(--line)); }
+html :is(.toolbar input[type="search"], .search, .ui-inp, .pgroup input, .ui-ta):focus,
+html .director-page textarea:focus, html dialog.ui-dlg textarea:focus { border-color: var(--acc); box-shadow: var(--focus-shadow); outline: none; }
+html .dd.open .dd-btn { border-color: var(--acc); box-shadow: var(--focus-shadow); }
+html .adv .adv-body input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]) { background: var(--panel); }
+
+/* ---------- 3. 分段切换 / 标签 / 胶囊 ----------
+   分段：浅灰槽、无外框；当前那一段是一块白底（像 Vercel 的切换器），文字仍用强调色。 */
+html .ui-seg { border-color: transparent; background: var(--panel2); }
+html .ui-seg > button.on { background: var(--panel); box-shadow: 0 0 0 var(--hair) var(--line), var(--shadow-1); }
+html .ui-pill { box-shadow: none; }
+html .ui-pill.on { border-color: transparent; }
+
+/* ---------- 4. 卡片 / 面板 / 弹窗 ----------
+   容器一律 1px 细线、无投影；圆角：卡片与面板 10、弹窗 14、控件 6。 */
+html :is(.card-surface, .task, .ui-card, .usage-page .bal, .usage-page .panel, .studio-page .prompt-box, .settings-page .fcard, .settings-page .sk-item) { box-shadow: none; }
+html .card-surface:hover { box-shadow: none; border-color: color-mix(in srgb, var(--sub) var(--a-50), var(--line)); }
+html dialog.ui-dlg { box-shadow: var(--shadow-4); }
+html .director-page .col { border-radius: var(--radius-10); }
+
+/* ---------- 5. 去掉「框套框」 ---------- */
+/* 5a. 一排控件外面的「组」：不要底色、不要边框，控件直接排开 */
+html .pgroup { background: transparent; border-color: transparent; padding: 0; }
+html .director-page .cand-pager { border-color: transparent; background: transparent; }
+html .director-page .cand-pager .cand-count { border-color: transparent; background: transparent; }
+/* 5b. 面板里的「高级设置」：不再是一张小卡，变成面板里用上分隔线隔开的一段 */
+html :is(.director-page .col, .chars-page .mat-pane) .adv { border: 0; border-top: var(--hair) solid var(--line); border-radius: 0; background: transparent; }
+html :is(.director-page .col, .chars-page .mat-pane) .adv .adv-head { padding-left: 0; padding-right: 0; border-radius: 0; }
+html :is(.director-page .col, .chars-page .mat-pane) .adv .adv-head:hover { background: transparent; }
+html :is(.director-page .col, .chars-page .mat-pane) .adv .adv-body { padding-left: 0; padding-right: 0; border-top: 0; }
+/* 5c. 导演台：接上一镜那一行、编辑区、加场景 —— 不画框 */
+html .director-page .chain-row { border-color: transparent; padding-left: 0; padding-right: 0; }
+html .director-page .chain-row.on { border-color: transparent; background: transparent; }
+html .director-page .col-left.editing > #editLeft { background: transparent; }
+html .director-page .add-scene { border: 0; border-radius: var(--radius-6); }
+html .director-page .add-scene:hover { background: var(--control-hover); }
+/* 5d. 素材槽：虚线框只在空的时候画，线更淡；有内容时就是那张图 */
+html .asset-slot { border-color: color-mix(in srgb, var(--line) var(--a-80), transparent); border-radius: var(--radius-6); background: transparent; }
+html .asset-slot.has-media { border-style: solid; }
+/* 5e. 设置页：外层那张大卡去掉（只留标题 + 内容），里面的账号卡就是唯一一层卡 */
+html .settings-page .card { background: transparent; border: 0; box-shadow: none; padding-left: 0; padding-right: 0; border-radius: 0; }
+html .settings-page .card + .card { border-top: var(--hair) solid var(--line); }
+html .settings-page :is(.incard, .mpanel) { border-color: transparent; background: var(--panel2); }
+/* 5f. 左侧目录（设置页 / 素材库）：宽窗口下是一列导航，不是一张卡 */
+@media (min-width: 900px) {
+  html .chars-page .mat-rail { background: transparent; border-color: transparent; box-shadow: none; }
+}
+html .settings-page .set-rail { background: transparent; border-color: transparent; box-shadow: none; }
+/* 5g. 素材库右栏 / 工作台结果卡里的小块：只用浅底，不再描边 */
+html .chars-page :is(.pane-anchor, .pane-asset, .gen-bar) { border-color: transparent; }
+html :is(.cdet, .det-prompt, .krow .kicon) { border-color: transparent; }
+html .krow { background: transparent; }
+/* 5h. 润色面板 / 审阅弹窗里的框中框 */
+html :is(.pinl-out, .pinl-q, .pinl-refbody, .pr-refbody, #prDlg .pr-col .ro, .pl-prompt-body, .batch-msel-list) { border-color: transparent; background: var(--panel2); }
+html #prDlg .pr-proc-row { border: 0; border-radius: 0; border-bottom: var(--hair) solid var(--line); padding-left: 0; padding-right: 0; }
+html #prDlg .pr-proc-row:last-child { border-bottom: 0; }
+html .pl-shot-head { background: transparent; border-bottom: var(--hair) solid var(--line); }
+html :is(.bcfg-advbox, .batch-uni .bcfg-advbox, .pl-shot-cfg .bcfg-advbox) { background: transparent; border: 0; border-top: var(--hair) solid var(--line); border-radius: 0; padding: var(--sp-8) 0 0; }
+html .batch-cfg { background: transparent; border: 0; padding: 0; }
+
+/* ---------- 6. 左侧导航栏（Vercel 侧栏，常驻展开，不再有折叠态）----------
+   一行：图标 + 名称，行高 32、圆角 6；当前项是浅灰底 + 正文色，不是强调色块和左侧色条。
+   宽度固定 --sbw-full（sidebar.js 不再切 56px）；窄形态那一族规则留在 sidebar.css 里但不会再命中。 */
+html .sidebar { width: var(--sbw-full); background: var(--bg); border-right: var(--hair) solid var(--line); box-shadow: none; }
+html .sidebar .sb-brand { height: 56px; padding: 0 var(--sp-12); gap: var(--sp-8); cursor: pointer; border-bottom: 0; }
+html .sidebar .sb-logo { width: var(--sp-24); height: var(--sp-24); flex: 0 0 var(--sp-24); border-radius: var(--radius-6); font-size: var(--fs-11); }
+html .sidebar .sb-name { font-size: var(--fs-14); font-weight: 600; letter-spacing: -0.01em; }
+html .sidebar .sb-sub { display: none; }
+html .sidebar nav { gap: var(--sp-2); padding: var(--sp-4) var(--sp-8) var(--sp-8); }
+html .sidebar nav a { height: var(--sz-ctl); border-radius: var(--radius-6); padding: 0 var(--sp-8); gap: var(--sp-8);
+  color: var(--sub); font-weight: 500; font-size: var(--fs-14); background: transparent; flex-direction: row; justify-content: flex-start; }
+html .sidebar nav a:hover { background: var(--control-hover); color: var(--txt); }
+html .sidebar nav a.active { background: var(--panel2); color: var(--txt); font-weight: 500; }
+html .sidebar nav a.active::before { display: none; }
+html .sidebar nav a .ic { width: var(--sp-16); height: auto; flex: 0 0 var(--sp-16); background: transparent; color: inherit; }
+html .sidebar nav a .lb { display: inline; }
+html .sidebar nav a .sh { display: none; }
+html .sidebar .sb-bottom { border-top: var(--hair) solid var(--line); padding: var(--sp-8); }
+html .sidebar .sb-set { height: var(--sz-ctl); color: var(--sub); border-radius: var(--radius-6); padding: 0 var(--sp-8); justify-content: flex-start; gap: var(--sp-8); background: transparent; }
+html .sidebar .sb-set .lb { display: inline; }
+html .sidebar .sb-set:hover { background: var(--control-hover); color: var(--txt); }
+html .sidebar .sb-set.active { background: var(--panel2); color: var(--txt); font-weight: 500; }
+/* 余额区：侧栏底部的一段（上分隔线），不是侧栏里再套一张卡；压缩块（窄形态用）不再出现 */
+html .sb-bal-body { display: block; border-color: transparent; background: transparent; padding-left: 0; padding-right: 0; }
+html #sbBalance .sb-bal-sum { display: none; }
+html .sb-bal-card { border-color: transparent; background: transparent; padding-left: var(--sp-8); padding-right: var(--sp-8); border-radius: var(--radius-6); }
+html .sb-bal-card:hover { background: var(--control-hover); }
+html .sb-mirror { border-color: transparent; background: transparent; padding-left: var(--sp-8); padding-right: var(--sp-8); }
+html .sb-now-t { padding-left: var(--sp-8); padding-right: var(--sp-8); }
+@media (max-height: 820px) { html .sb-bal-body { padding-left: 0; padding-right: 0; } }
+html.sb-open .sb-tip { display: none; }
+
+/* 6b. 子页模式（进设置这类自带目录的页面）：主导航收起，顶上一行「← 返回」，
+   那一页的目录 fixed 到侧栏的位置（Vercel 进 Settings 后左栏换成设置目录的样子）。 */
+html .sidebar .sb-back { display: flex; align-items: center; gap: var(--sp-8); height: var(--sz-ctl); margin: 0 var(--sp-8);
+  padding: 0 var(--sp-8); border-radius: var(--radius-6); color: var(--sub); font-size: var(--fs-14); font-weight: 500; text-decoration: none; }
+html .sidebar .sb-back[hidden] { display: none; }
+html .sidebar .sb-back:hover { background: var(--control-hover); color: var(--txt); }
+html .sidebar .sb-back .ic { width: var(--sp-16); flex: 0 0 var(--sp-16); display: inline-flex; }
+html .sidebar .sb-back .sb-back-t { color: var(--sub); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.sb-sub .sidebar nav, html.sb-sub .sidebar .sb-bottom { visibility: hidden; pointer-events: none; }
+/* 内容区 #app 自成一层（z-index 1），侧栏在 90：目录虽 fixed 到侧栏位置，仍画在侧栏**下面**。
+   子页模式里侧栏本体透明、不接点击，只有品牌行与「返回」接点击，目录从下面透上来。 */
+html.sb-sub .sidebar { background: transparent; border-right-color: transparent; pointer-events: none; }
+html.sb-sub .sidebar :is(.sb-brand, .sb-back) { pointer-events: auto; }
+html.sb-sub body { background: var(--bg); }
+html.sb-sub-settings .settings-page.page-shell { grid-template-columns: minmax(0, 1fr); }
+html.sb-sub-settings .settings-page > .set-doc { grid-column: 1; }
+html.sb-sub-settings .settings-page > .set-rail { position: fixed; z-index: 91; left: 0; top: var(--sb-sub-top); bottom: 0;
+  width: var(--sbw-full); max-width: none; max-height: none; height: auto; margin: 0; padding: var(--sp-4) var(--sp-8) var(--sp-8);
+  display: flex; flex-direction: column; background: var(--bg); border: 0; border-right: var(--hair) solid var(--line); border-radius: 0; box-shadow: none; }
+html.sb-sub-settings .settings-page .set-rail-h { display: none; }
+html.sb-sub-settings .settings-page .set-rail-top { padding: 0; margin-bottom: var(--sp-8); }
+html.sb-sub-settings .settings-page .set-rail-top input[type=search] { height: var(--sz-ctl); background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-6); box-shadow: none; }
+html.sb-sub-settings .settings-page .set-rail-scroll { padding: 0; margin: 0; }
+/* 目录的滚动条：细、平时透明，鼠标进到目录里才出现（Vercel 侧栏不常驻滚动条） */
+html.sb-sub-settings .settings-page .set-rail-scroll { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+html.sb-sub-settings .settings-page .set-rail-scroll:hover { scrollbar-color: var(--scroll) transparent; }
+html.sb-sub-settings .settings-page .set-rail-scroll::-webkit-scrollbar { width: var(--hair-6); }
+html.sb-sub-settings .settings-page .set-rail-scroll::-webkit-scrollbar-thumb { background: transparent; }
+html.sb-sub-settings .settings-page .set-rail-scroll:hover::-webkit-scrollbar-thumb { background: var(--scroll); }
+html.sb-sub-settings .settings-page .set-rail-foot { border-top: var(--hair) solid var(--line); padding: var(--sp-8) var(--sp-8) 0; margin: 0 calc(-1 * var(--sp-8)); }
+/* 目录行与主导航同一套：32 高、圆角 6、当前项浅灰底正文色、不要左色条 */
+html .settings-page .set-rail-g { padding: var(--sp-12) var(--sp-8) var(--sp-4); }
+html .settings-page .set-rail-g .t { font-size: var(--fs-12); font-weight: 500; color: var(--sub); }
+html .settings-page .set-rail-g .n { display: none; }
+html .settings-page .set-rail-i { height: var(--sz-ctl); min-height: 0; padding: 0 var(--sp-8); border-radius: var(--radius-6); border: 0;
+  color: var(--sub); font-size: var(--fs-14); font-weight: 500; background: transparent; }
+html .settings-page .set-rail-i:hover { background: var(--control-hover); color: var(--txt); }
+html .settings-page .set-rail-i:hover .set-rail-ic { color: inherit; }
+html .settings-page .set-rail-i.on { background: var(--panel2); color: var(--txt); font-weight: 500; }
+html .settings-page .set-rail-i.on .set-rail-ic { color: inherit; }
+html .settings-page .set-rail-i.on::before { display: none; }
+
+/* ---------- 6c. 设置页正文：去掉卡里的小框 ----------
+   账号卡是唯一一层框；卡里的状态、能力、型号数、余额都改成纯文字 / 文字按钮，不再各带一圈描边和底色。 */
+html .settings-page .fsum { border: 0; background: transparent; padding-left: 0; padding-right: 0; }
+html .settings-page .fcard-ic { background: transparent; border: var(--hair) solid var(--line); }
+html .settings-page :is(.keytoggle, .capcell, .st, .st-btn, .balnow, .crow .ghost.mini) { border-color: transparent; box-shadow: none; }
+html .settings-page :is(.keytoggle, .crow .ghost.mini) { background: transparent; color: var(--sub); }
+html .settings-page :is(.keytoggle, .crow .ghost.mini):hover:not(:disabled) { background: var(--control-hover); color: var(--txt); }
+html .settings-page .crow .ghost.mini b { color: var(--txt); }
+html .settings-page :is(.st, .st-btn) { background: transparent; color: var(--sub); padding-left: var(--sp-4); padding-right: var(--sp-4); }
+html .settings-page :is(.st, .st-btn).on { color: var(--acc); }
+html .settings-page :is(.st, .st-btn).on, html .settings-page .fcard-badge .st { background: transparent; border-color: transparent; }
+html .settings-page .st-btn.on:hover:not(:disabled) { background: var(--control-hover); }
+html .settings-page .capcell.on { background: var(--panel2); border-color: transparent; color: var(--txt); }
+html .settings-page .capcell:not(.on) { border-color: transparent; }
+html .settings-page .keytoggle { background: transparent; border-color: transparent; }
+/* 筛选胶囊（全部 / 图片生成 …）：Vercel 式标签条 —— 未选只是文字，选中是一块浅灰底 */
+html .settings-page .filters .fchip { border-color: transparent; background: transparent; color: var(--sub); box-shadow: none; }
+html .settings-page .filters .fchip:hover { background: var(--control-hover); color: var(--txt); }
+html .settings-page .filters .fchip.on { background: var(--panel2); color: var(--txt); border-color: transparent; }
+html .settings-page :is(.st, .st-btn).on::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: var(--radius-999);
+  background: currentColor; margin-right: var(--sp-4); vertical-align: middle; }
+html .settings-page .st-btn:hover:not(:disabled) { background: var(--control-hover); }
+html .settings-page .capcell { background: transparent; color: var(--sub); }
+html .settings-page .capcell.on { background: var(--panel2); color: var(--txt); }
+html .settings-page .balnow { background: transparent; padding-right: 0; }
+html .settings-page .crow { border-color: transparent; }
+html .settings-page .cg { background: transparent; color: var(--sub); }
+
+/* ---------- 6d. 下拉浮层：一层白底细线；选中项只打勾，不再染强调色底 ---------- */
+html .dd-list { box-shadow: var(--shadow-3); border: var(--hair) solid var(--line); border-radius: var(--radius-10); padding: var(--sp-4); }
+html .dd-opt { padding: calc(var(--sp-4) + var(--sp-2)) var(--sp-8); border-radius: var(--radius-6); }
+html .dd-opt:hover { background: var(--control-hover); }
+html .dd-opt.sel { background: transparent; color: var(--txt); font-weight: 500; }
+html .dd-opt.sel:hover { background: var(--control-hover); }
+html .dd-opt .chk { color: var(--txt); }
+html .dd-grp:not(:first-child) { border-top: 0; }
+html .dd-btn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--sub) var(--a-50), var(--line)); }
+
+/* ---------- 6e. 导演台列表选中态 / 设置页分节标题：去色条 ----------
+   选中项用一块浅灰底表示（与左栏同一套），不再在左边画一根强调色竖条。 */
+html .director-page .shot-item { border-radius: var(--radius-6); }
+html .director-page .shot-item:hover:not(.sel) { background: var(--control-hover); }
+html .director-page .shot-item.sel { background: var(--panel2); }
+html .director-page .shot-item.sel::before { display: none; }
+html .director-page .strip-item.sel { background: transparent; }
+html .director-page .cand-thumb { border-width: var(--hair-1-5); }
+html .director-page .cand-thumb.sel { box-shadow: none; }
+html .director-page .cand-thumb.addcand { border-width: var(--hair); border-color: var(--line); }
+/* 左栏变宽后右栏窄了：高级设置的标题不许折成两行，摘要那一句自己省略 */
+html .adv .adv-head h2 { white-space: nowrap; flex-shrink: 0; }
+html .adv .adv-head .sum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html .adv .adv-head .sum > span { white-space: nowrap; }
+html .settings-page .set-group > .set-group-h::before { display: none; }
+html .settings-page .set-group > .set-group-h { gap: 0; }
+
+/* ---------- 6f. 左栏：可拖宽度 / 完全收起 / 标题栏展开按钮（Vercel） ----------
+   sidebar.js 只写两枚变量：--sbw-full = 当前宽度（拖动改它），--sbw = 展开时同值、收起时 0。 */
+html .sidebar { width: var(--sbw-full); transition: transform var(--dur-180) var(--ease); }
+html.sb-closed .sidebar { transform: translateX(-100%); visibility: hidden;
+  transition: transform var(--dur-180) var(--ease), visibility var(--dur-180); }
+html.sb-resizing .sidebar, html.sb-resizing #app { transition: none !important; }
+html.sb-resizing, html.sb-resizing * { cursor: col-resize !important; user-select: none !important; }
+html.sb-will-close .sidebar { opacity: var(--a-55); }
+html .sidebar .sb-brand { padding-right: var(--sp-12); box-sizing: border-box; }
+html .sidebar .sb-brand .sb-brand-txt { flex: 1 1 auto; overflow: hidden; }
+html .sidebar .sb-brand .sb-name { overflow: hidden; text-overflow: ellipsis; }
+.sidebar .sb-collapse, .sb-expand { flex: 0 0 auto; width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: var(--radius-6); background: transparent; color: var(--sub); cursor: pointer;
+  transition: background var(--dur-120), color var(--dur-120); }
+.sidebar .sb-collapse:hover, .sb-expand:hover { background: var(--control-hover); color: var(--txt); }
+.sidebar .sb-collapse:focus-visible, .sb-expand:focus-visible { outline: none; box-shadow: var(--focus-shadow); }
+/* 右边缘拖动条：平时看不见，鼠标靠上去出现一条细线 */
+.sidebar .sb-resize { position: absolute; top: 0; bottom: 0; right: 0; width: 6px; z-index: 5; cursor: col-resize; pointer-events: auto; touch-action: none; }
+.sidebar .sb-resize::after { content: ''; position: absolute; top: 0; bottom: 0; right: 0; width: 2px; background: transparent; transition: background var(--dur-120); }
+.sidebar .sb-resize:hover::after, html.sb-resizing .sidebar .sb-resize::after { background: var(--line-strong); }
+html.sb-sub .sidebar :is(.sb-resize, .sb-collapse) { pointer-events: auto; }
+/* 展开按钮：只在收起时出现，摆在标题栏（.phead）最左边，标题往右让一格 */
+.sb-expand { position: fixed; z-index: 92; left: calc(var(--sbw) + var(--shell-px)); top: calc((var(--sz-head) - var(--sz-ctl-sm)) / 2); display: none; }
+html.sb-closed .sb-expand { display: inline-flex; }
+html.sb-closed #app .phead { padding-left: calc(var(--shell-px) + var(--sp-12)); position: relative; }
+html.sb-closed #app .phead::before { content: ''; position: absolute; left: calc(var(--shell-px) + var(--sp-4)); top: 50%; height: var(--sp-16); margin-top: calc(-1 * var(--sp-8)); width: var(--hair); background: var(--line); }
+
+/* 图标窄栏（拖窄到一定程度 = 以前的收起态）：图标在上、两字短名在下，当前项图标实心块；
+   sidebar.css 里那一族 html:not(.sb-open) 规则负责主体，这里只把 Vercel 层改过的几处还原 */
+html.sb-slim .sidebar { width: 56px; }
+/* 窄栏与展开态逐行对齐：品牌行同高 56、logo 同一位置；导航 / 底部每行同为 32 高、同样的间距与上下内边距，
+   只是不显示文字（鼠标停上去弹名字）。当前项同为浅灰底，不再用实心色块。 */
+html .sidebar .sb-brand { padding-left: var(--sp-16); }
+html.sb-slim .sidebar .sb-brand { padding: 0 0 0 var(--sp-16); justify-content: flex-start; }
+html.sb-slim .sidebar .sb-brand-txt { display: none; }
+html.sb-slim .sidebar nav { padding: var(--sp-4) var(--sp-8) var(--sp-8); gap: var(--sp-2); }
+html.sb-slim .sidebar nav a { height: var(--sz-ctl); min-height: 0; padding: 0; gap: 0; flex-direction: row; justify-content: center; }
+html.sb-slim .sidebar nav a .ic { width: var(--sp-16); height: auto; flex: 0 0 var(--sp-16); display: inline-flex; align-items: center; justify-content: center; background: transparent; color: inherit; border-radius: 0; }
+html.sb-slim .sidebar nav a :is(.lb, .sh) { display: none; }
+html.sb-slim .sidebar nav a:hover { background: var(--control-hover); color: var(--txt); }
+html.sb-slim .sidebar nav a.active { background: var(--panel2); color: var(--txt); }
+html.sb-slim .sidebar nav a.active .ic { background: transparent; color: inherit; }
+html.sb-slim .sidebar .sb-bottom { padding: var(--sp-8); }
+html.sb-slim .sidebar .sb-set { height: var(--sz-ctl); padding: 0; gap: 0; justify-content: center; }
+html.sb-slim .sidebar .sb-set .lb { display: none; }
+html.sb-slim .sidebar .sb-back { display: none; }
+/* 全局灯箱盖住左栏：灯箱开着时把左栏和展开按钮压到灯箱（z 60）下面，遮罩铺满整窗 */
+html #lightbox { inset: 0; }
+html:has(#lightbox[style*="flex"]) :is(.sidebar, .sb-expand) { z-index: 50; }
+
+/* ---------- 6g. 素材库：目录进左栏（与设置页同一种子页模式） ---------- */
+html.sb-sub-chars .chars-page .mat { grid-template-columns: minmax(0, 1fr); }
+html.sb-sub-chars .chars-page .mat.pane-on { grid-template-columns: minmax(0, 1fr) var(--pane-w); }
+html.sb-sub-chars .chars-page .mat-rail { position: fixed; z-index: 91; left: 0; top: var(--sb-sub-top); bottom: 0;
+  width: var(--sbw-full); display: flex !important; margin: 0; padding: var(--sp-4) var(--sp-8) var(--sp-8);
+  background: var(--bg); border: 0; border-right: var(--hair) solid var(--line); border-radius: 0; box-shadow: none; }
+html.sb-sub-chars .chars-page :is(.rail-toggle, .rail-close, .rail-scrim) { display: none !important; }
+html.sb-sub-chars .chars-page .rail-top { display: none; }
+html.sb-sub-chars .chars-page .rail-scroll { padding: 0; scrollbar-width: thin; scrollbar-color: transparent transparent; }
+html.sb-sub-chars .chars-page .rail-scroll:hover { scrollbar-color: var(--scroll) transparent; }
+html.sb-sub-chars .chars-page .rail-sub { margin: var(--sp-8) 0 0; padding: var(--sp-8); }
+/* 目录行：和主导航一样 32 高、圆角 6、当前项浅灰底，不要左色条（展开 / 收起两种状态都用这套） */
+html .chars-page .rail-sec { margin-top: var(--sp-16); }
+html .chars-page .rail-st { padding: var(--sp-4) var(--sp-8); font-weight: 500; }
+html .chars-page .rail-row { min-height: 0; height: var(--sz-ctl); padding: 0 var(--sp-8); margin-bottom: var(--sp-2); gap: var(--sp-8);
+  border-radius: var(--radius-6); color: var(--sub); font-size: var(--fs-14); font-weight: 500; }
+html .chars-page .rail-row:hover { background: var(--control-hover); color: var(--txt); }
+html .chars-page .rail-row.on { background: var(--panel2); color: var(--txt); font-weight: 500; }
+html .chars-page .rail-row.on::before { display: none; }
+html .chars-page .rail-row.on > svg, html .chars-page .rail-row:hover > svg { color: inherit; }
+html .chars-page .rail-row.on .n { color: var(--sub); }
+
+/* ---------- 6h. 右边空着：内容铺满可用宽度 ---------- */
+/* 设置页：分组不再限 1040px，供应商卡片按宽度自动排成 2～4 列 */
+html .settings-page .set-group { max-width: none; }
+/* 素材库：卡片列宽撑满一行，不在右边剩一截 */
+/* 卡片固定宽度：右栏展开 / 收起只改变一行放几张，单张大小不变 */
+html .chars-page .mat-grid { grid-template-columns: repeat(auto-fill, min(100%, var(--card-w)));
+  justify-content: start; column-gap: var(--card-gap); row-gap: var(--card-gap); }
+html .chars-page .mat-grid > .empty { grid-column: 1 / -1; }
+
+
+/* ---------- 6i. 导演台细节 ---------- */
+/* 高级设置标题与摘要之间留空 */
+html .director-page .adv .adv-head { gap: var(--sp-8); }
+/* 素材格里的格式说明最多两行，不再把格子撑成三四行高 */
+html .director-page .asset-slot .sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: var(--lh-1-3); }
+/* 中栏 / 右栏滚动条：细、平时淡，不在两栏之间立一根粗条 */
+html .director-page :is(.mid-body, .ed-body) { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+html .director-page :is(.mid-body, .ed-body):hover { scrollbar-color: var(--scroll) transparent; }
+
+/* 目录滚动条（左栏收起、目录回到页面内时也一样）：细、平时淡 */
+html :is(.settings-page .set-rail-scroll, .settings-page .set-doc-scroll, .chars-page .rail-scroll, .chars-page .mat-scroll) { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--line) var(--a-72), transparent) transparent; }
+/* 卡片底部的勾选项：框和字之间留空 */
+html .settings-page label:has(> input[type=checkbox]) { display: inline-flex; align-items: center; gap: var(--sp-4); }
+
+/* ---------- 6j. 圆角向 Vercel 靠拢 ----------
+   Vercel：卡片 / 面板 8px，按钮输入 6px，弹窗 12px；卡片里面的行与小块不再自己再圆一层，用 6px。
+   直接改令牌：所有用 --radius-10 / --radius-14 的地方一起变。 */
+html:root { --radius-10: 8px; --radius-14: 12px; }
+html .settings-page :is(.krow, .incard, .sk-item, .polish-block, .cloud-box, .set-status, .fsum),
+html .chars-page :is(.gen-bar, .mat-pane .incard) { border-radius: var(--radius-6); }
+
+/* 素材右栏底部：删除按钮与「改完就地存」并排，不叠在一起 */
+html .chars-page .mat-pane .pane-foot { display: flex; align-items: center; gap: var(--sp-12); flex-wrap: wrap; }
+
+/* ---------- 6k. 卡片统一（工作台结果 / 收藏 / 资产库 / 素材库） ----------
+   同一张卡：宽 --card-w（固定，旁边开关面板只改一行几张，不改单张大小）、缝 --card-gap、圆角 8、
+   1px 细线无投影、悬停只换线色；网格档缩略图统一 2:1 占满卡宽（收藏仍完整显示不裁）。 */
+html:root { --card-w: 248px; --card-gap: var(--sp-16); }
+html .studio-page.wb .col-right #result,
+html .assets-page #grid.view-compact {
+  grid-template-columns: repeat(auto-fill, min(100%, var(--card-w))); justify-content: start; gap: var(--card-gap); }
+html .fav-page .grid { gap: var(--card-gap); }
+html .fav-page .grid.view-compact .fav-row { grid-template-columns: repeat(var(--fav-cols), min(100%, var(--card-w))); justify-content: start; gap: var(--card-gap); }
+html :is(.studio-page #result, .assets-page #grid.view-compact) > .task,
+html .fav-page .grid.view-compact .card,
+html .chars-page .mat-grid .mcard {
+  border: var(--hair) solid var(--line); border-radius: var(--radius-10); background: var(--panel); box-shadow: none; overflow: hidden; }
+html :is(.studio-page #result, .assets-page #grid.view-compact) > .task:is(:hover, :focus-within),
+html .fav-page .grid.view-compact .card:hover,
+html .chars-page .mat-grid .mcard:hover { border-color: var(--line-strong); box-shadow: none; }
+html .fav-page .grid.view-compact .card .card-shell-media { height: auto; aspect-ratio: 2 / 1; }
+/* 卡片正文统一内边距 12、标题 13px 两行 */
+html :is(.studio-page #result, .assets-page #grid.view-compact) > .task > .tmain,
+html .fav-page .grid.view-compact .card .card-shell-body { padding: var(--sp-12); }
+html :is(.studio-page #result, .assets-page #grid.view-compact) > .task .tprompt,
+html .fav-page .grid.view-compact .card .t { font-size: var(--fs-13); line-height: var(--lh-1-5); }
+
+/* ---------- 6l. 手机（≤760px） ----------
+   左栏是抽屉（sidebar.js 给 html 加 sb-mobile；开着时 sb-open，收着时 sb-closed，--sbw 恒为 0）。 */
+.sb-scrim { display: none; }
+html.sb-mobile .sidebar { width: min(288px, 86vw); z-index: 95; }
+html.sb-mobile.sb-open .sidebar { box-shadow: var(--shadow-3); }
+html.sb-mobile.sb-open .sb-scrim { display: block; position: fixed; inset: 0; z-index: 94;
+  background: color-mix(in srgb, var(--media-bg) var(--a-50), transparent); }
+html.sb-mobile .sidebar .sb-resize { display: none; }
+html.sb-mobile .sb-expand { left: var(--sp-12); top: var(--sp-12); width: 32px; height: 32px; }
+html.sb-mobile.sb-closed #app .phead { padding-left: calc(var(--sp-32) + var(--sp-8)); }
+html.sb-mobile.sb-closed #app .phead::before { display: none; }
+@media (max-width: 760px) {
+  html { -webkit-text-size-adjust: 100%; }
+  /* 输入框 16px 字：防 iOS 聚焦时整页放大 */
+  html #app :is(input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select) { font-size: var(--fs-16); }
+  /* 页头：标题与操作按钮一行放不下就换行，操作区整行靠右 */
+  html #app .phead { flex-wrap: wrap; row-gap: var(--sp-8); min-height: var(--sz-head); padding-top: var(--sp-8); padding-bottom: var(--sp-8); }
+  /* 标题栏一直钉在顶部（各页的滚动容器里 sticky，盖住下面滚过的内容） */
+  html #app .phead { position: sticky; top: 0; z-index: 40; background: var(--bg); }
+  html #app .phead .phead-id { font-size: var(--fs-16); }
+  html #app .phead .phead-sub { min-width: 0; }
+  html #app .phead .phead-acts { margin-left: auto; flex-wrap: wrap; gap: var(--sp-8); }
+  /* 工具条 / 筛选条：换行，搜索框占满一行 */
+  html #app :is(.toolbar, .fav-filters, .hist-filters, .filters) { flex-wrap: wrap; gap: var(--sp-8); }
+  html #app :is(.toolbar, .hist-filters, .mat-head) input[type=search] { flex: 1 1 160px; min-width: 0; max-width: none; }
+  html #app .chars-page .mat-head .toolbar { flex-wrap: nowrap; }
+  /* 素材详情面板：手机上盖满整块内容区 */
+  html #app .chars-page .mat-pane { position: fixed; inset: 0; width: 100vw !important; max-width: none; z-index: 80; border-radius: 0; bottom: 0; }
+  html #app .chars-page .mat-pane .pane-foot { padding: var(--sp-8) var(--sp-16) calc(var(--sp-8) + env(safe-area-inset-bottom, 0px)); }
+  html.sb-mobile:has(.chars-page .mat.pane-on) .sb-expand { display: none; }
+  /* 分段控件放不下就横向滚，不挤成两行 */
+  html #app .ui-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
+  html #app .ui-seg::-webkit-scrollbar { display: none; }
+  /* 设置页目录在手机上是一排横向标签：滚动条藏起来 */
+  html #app .settings-page :is(.set-rail-scroll, .set-rail) { scrollbar-width: none; }
+  html #app .settings-page :is(.set-rail-scroll, .set-rail)::-webkit-scrollbar { display: none; }
+  /* 工作台结果栏：搜索框占满一行 */
+  html #app .studio-page .col-right input[type=search] { flex: 1 1 100%; min-width: 0; }
+  /* 卡片：两列铺满（不再用固定 248 宽） */
+  html:root { --card-gap: var(--sp-8); }
+  html .studio-page.wb .col-right #result,
+  html .assets-page #grid.view-compact,
+  html .chars-page .mat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html .fav-page .grid.view-compact .fav-row { grid-template-columns: repeat(var(--fav-cols), minmax(0, 1fr)); }
+  html :is(.studio-page #result, .assets-page #grid.view-compact) > .task > .tmain,
+  html .fav-page .grid.view-compact .card .card-shell-body { padding: var(--sp-8); }
+  /* 弹窗：贴满屏宽，圆角只留上边 */
+  html dialog[open]:not(.ui-pop) { max-width: 100vw; width: 100vw; max-height: 92dvh; margin: auto 0 0; border-radius: var(--radius-14) var(--radius-14) 0 0; }
+  /* 灯箱图片铺满 */
+  html #lightbox :is(img, video) { max-width: 100vw; max-height: 78dvh; border-radius: 0; }
+}
+@media (max-width: 340px) {
+  html .studio-page.wb .col-right #result,
+  html .assets-page #grid.view-compact,
+  html .chars-page .mat-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------- 6m. 手机：多栏页面一次一栏 + 底部切换条（web/ui/mobile-tabs.js） ---------- */
+.m-tabs { display: none; }
+@media (max-width: 760px) {
+  .m-tabs { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 70; height: calc(56px + env(safe-area-inset-bottom, 0px));
+    padding: 0 var(--sp-8) env(safe-area-inset-bottom, 0px); background: var(--bg); border-top: var(--hair) solid var(--line); }
+  .m-tabs button { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2);
+    min-height: 0 !important; border: 0; background: transparent; color: var(--sub); font: inherit; font-size: var(--fs-11); cursor: pointer; }
+  .m-tabs button.on { color: var(--txt); font-weight: 600; }
+  .m-tabs .m-tabs-ic { display: inline-flex; }
+  html.sb-mobile.sb-open .m-tabs { z-index: 60; }
+  /* 只显示选中的那一栏；其余隐藏。整页底部给切换条让出高度 */
+  html #app :is(.director-page, .studio-page) .layout[data-mtab] > :is(.col, .col-left, .col-mid, .col-right) { display: none !important; }
+  html #app :is(.director-page, .studio-page) .layout[data-mtab="col-left"] > .col-left,
+  html #app :is(.director-page, .studio-page) .layout[data-mtab="col-mid"] > .col-mid,
+  html #app :is(.director-page, .studio-page) .layout[data-mtab="col-right"] > .col-right { display: flex !important; flex-direction: column; width: 100%; max-width: none; flex: 1 1 auto; }
+  html #app :is(.director-page, .studio-page) .layout[data-mtab] > .wb-split { display: none !important; }
+  html #app .director-page { padding-bottom: var(--sp-64); scrollbar-width: none; }
+  /* 导演台：候选翻页器不再浮在缩略图上；候选条滚动条变细；编辑栏底部「生成这条」贴在切换条上面 */
+  html #app .director-page .cand-pager { position: static; justify-content: flex-end; margin-top: var(--sp-8); }
+  html #app .director-page .thumbs { scrollbar-width: thin; }
+  html #app .director-page .col-right > .ed-footer { position: sticky; bottom: var(--sz-head); z-index: 5; background: var(--panel); border-top: var(--hair) solid var(--line); }
+  html #app .director-page .phead .phead-acts { width: auto; }
+  html #app .studio-page .layout { padding-bottom: 72px; }
+  html #app .studio-page .wb-dock { bottom: var(--sz-head); background: var(--bg); padding-bottom: var(--sp-8); z-index: 5; }
+  html #app .studio-page .layout[data-mtab="col-right"] > .col-right { overflow: visible; }
+  /* 悬浮 AI 球抬到切换条上面 */
+  /* 悬浮 AI 球：手机上固定在右下、切换条上面（不再随拖动停到会挡住内容的地方） */
+  html.sb-mobile #acBall { top: auto !important; left: auto !important; right: var(--sp-12) !important; bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important; width: 44px; height: 44px; }
+}
+
+/* ---------- 7. 页头 ----------
+   标题更紧、更粗一点（Geist 的标题收字距）。 */
+html .phead h1, html .phead .ph-title { letter-spacing: -0.02em; }
+html dialog.ui-dlg .pr-head b, html .ui-card-head > b { letter-spacing: -0.01em; }

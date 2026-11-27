@@ -249,7 +249,7 @@ window.ModelPrefs = {
     /* 注册表缓存按 provider / keyId 认（不带 `:kind`）：这里传基础账号 id。 */
     const kid = this.baseKid(prov);
     if (!kid || !window.Api || !Api.invalidateModels) return;
-    try { Api.invalidateModels(kid); } catch (e) {}
+    try { Api.invalidateModels(kid); } catch (e) { /* 缓存失效失败不阻止本次型号切换 */ }
   },
   /* 编辑供应商时撤掉某一类：只摘掉那一格的型号偏好（`<keyId>:<kind>`）。
      不摘的话下次加回同一类时，旧清单会从盘上原样冒出来。 */
@@ -1533,14 +1533,14 @@ window.AiStream = {
          仍要逐片收到原文 —— 这里自己兜一层，别让「无宿主 + onChunk」静默丢字。 */
       onChunk: host ? opt.onChunk : undefined,
     });
-    const feed = (piece, kind) => {
+    const onChunk = (piece, kind) => {
       if (!host && typeof opt.onChunk === 'function') opt.onChunk(piece, kind === 'reasoning' ? '' : piece);
       live.push(piece, kind);
     };
     if (!canStream) {
       try {
         const full = await window.TextAI.chat(REG, sys, user, Object.assign({}, pass, { signal: ctl.signal }), opt.prov);
-        if (full) feed(full, 'content');
+        if (full) onChunk(full, 'content');
         live.done();
         return full;
       } catch (e) {
@@ -1551,7 +1551,7 @@ window.AiStream = {
     }
     try {
       const txt = await window.TextAI.chatStream(REG, sys, user,
-        Object.assign({}, pass, { signal: ctl.signal }), feed, opt.prov);
+        Object.assign({}, pass, { signal: ctl.signal }), onChunk, opt.prov);
       live.done();
       /* 面板在最后会把「正在接收…」收掉；返回值优先用 chatStream 的正规返回，
          它为空（某家只吐片段不给收尾包）时用我们攒的那一份兜底。 */

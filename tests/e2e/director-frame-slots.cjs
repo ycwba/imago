@@ -20,7 +20,8 @@ const wsOf = () => ({ projects: [{ id: 'pr_fr', name: '首尾帧探针', curScen
       prompt: '镜一画面', origin: 'auto', status: 'draft', progress: 0, url: null, error: null,
       selected: false, locked: false, trimS: null, trimE: null, provider: '', priceText: '',
       priceMicros: null, duration: null, model: '', modelAuto: '', tier: '', res: '', ar: '', size: '',
-      dur: '', refImages: [], refMeta: [], refVideo: null, refAudio: null, keyframes: [], combo: '',
+      dur: '', refImages: ['/asset/la_kf?v=2'], refMeta: [{ label: null }], refVideo: null, refAudio: null,
+      keyframes: [{ t: 1, assetId: 'la_kf', status: 'done' }], combo: '',
       firstFrame: PNG, lastFrame: PNG, linkPrev: '' }] }] }],
   film: { clips: [], voices: [], captions: [], markers: [], tracks: { visibility: {}, locks: {} } } }],
   curId: 'pr_fr', roles: [], ts: Date.now() });
@@ -47,6 +48,11 @@ const wsOf = () => ({ projects: [{ id: 'pr_fr', name: '首尾帧探针', curScen
       && document.querySelector('#edCol [data-k="lastFrame"]'), 15000, 100);
     const tiles = await page.eval(() => document.querySelectorAll('#edCol [data-view="first"], #edCol [data-view="last"]').length);
     if (tiles !== 2) throw new Error('首帧 / 尾帧瓦片没有都画出来：' + tiles + ' 张');
+    const kfTiles = await page.eval(() => document.querySelectorAll('#edCol [data-view="kf:0"]').length);
+    const dupRefTiles = await page.eval(() => document.querySelectorAll('#edCol [data-view^="ref:"]').length);
+    if (kfTiles !== 1 || dupRefTiles !== 0) {
+      throw new Error('生成画面在右栏重复显示：画面 ' + kfTiles + ' 张 / 参考图 ' + dupRefTiles + ' 张');
+    }
 
     /* ② 首帧 ×：图与 × 当场消失（重画后不能再冒出来）。 */
     await page.eval(() => document.querySelector('#edCol [data-k="firstFrame"]').click());
@@ -72,8 +78,9 @@ const wsOf = () => ({ projects: [{ id: 'pr_fr', name: '首尾帧探针', curScen
       throw new Error('首尾帧没有真的清掉：firstFrame=' + String(cand.firstFrame)
         + ' lastFrame=' + String(cand.lastFrame));
     }
+    if ((cand.refImages || []).length) throw new Error('画面切片仍重复留在参考图里');
 
-    console.log('✓ 右栏首尾帧：× 清掉候选上的显式帧，界面与落盘都不再保留');
+    console.log('✓ 右栏首尾帧与画面：× 清掉显式帧，生成画面只显示一份');
   } catch (e) {
     if (page && page.errors && page.errors.length) console.error('页面错误：\n' + page.errors.join('\n'));
     throw e;

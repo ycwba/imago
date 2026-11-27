@@ -91,10 +91,12 @@
      color-mix(…) 会被强制夜间模式那类扩展整条跳过，浅底留在变黑了的页面上。 */
   --acc-soft:color-mix(in srgb, var(--acc) var(--a-16), var(--panel));
   --acc2-soft:color-mix(in srgb, var(--acc2) var(--a-16), var(--panel));
-  --control-bg:color-mix(in srgb, var(--txt) var(--a-4), var(--panel));
-  --control-hover:color-mix(in srgb, var(--txt) var(--a-8), var(--control-bg));
-  --control-pressed:color-mix(in srgb, var(--txt) var(--a-14), var(--control-bg));
-  --focus-shadow:0 0 0 var(--hair-3) var(--acc-tint-18);
+  /* 次按钮 = 与面板同色的白底 + 一圈细描边（--shadow-ctl），悬停只深一点点灰。 */
+  --control-bg:var(--panel);
+  --control-hover:color-mix(in srgb, var(--txt) var(--a-4), var(--panel));
+  --control-pressed:color-mix(in srgb, var(--txt) var(--a-8), var(--panel));
+  --line-strong:color-mix(in srgb, var(--txt) var(--a-24), var(--line));
+  --focus-shadow:0 0 0 var(--hair-2) var(--panel), 0 0 0 var(--hair-3) var(--acc);
 
   /* ---------- ③ 固定中性色：深浅两档一致 ----------
      只给**深底浮层**用（灯箱、缩略图上的播放钮遮罩）：那里的字与遮罩
@@ -190,14 +192,14 @@
      --shadow-ctl 是「控件比它坐着的卡片凸出来一圈」：上、下、左、右四边都要有边界。
      三层叠出来 —— 贴边 1px 的描边影（四边齐）+ 底边一道硬投影（有厚度）+ 一圈小光晕（柔和过渡）。
      只写 --shadow-1 那种「1px 2px」的偏移量，控件在浅色卡上只剩底边一条，看着是平的。 */
-  --shadow-1:0 1px 2px rgba(24,34,52,.04), 0 2px 4px rgba(24,34,52,.03);
-  --shadow-2:0 2px 6px rgba(24,34,52,.04), 0 8px 24px rgba(24,34,52,.07);
-  --shadow-3:0 4px 12px rgba(24,34,52,.06), 0 16px 40px rgba(24,34,52,.10);
-  --shadow-4:0 8px 24px rgba(24,34,52,.08), 0 24px 64px rgba(24,34,52,.16);
+  /* Vercel：层次主要靠那根细线，阴影只是「浮起来」的一点暗示 —— 很淡、往下偏。 */
+  --shadow-1:0 1px 2px rgba(0,0,0,.04);
+  --shadow-2:0 0 0 1px rgba(0,0,0,.06), 0 4px 8px -4px rgba(0,0,0,.06), 0 16px 24px -8px rgba(0,0,0,.08);
+  --shadow-3:0 0 0 1px rgba(0,0,0,.06), 0 8px 16px -6px rgba(0,0,0,.08), 0 24px 40px -12px rgba(0,0,0,.12);
+  --shadow-4:0 0 0 1px rgba(0,0,0,.06), 0 12px 24px -8px rgba(0,0,0,.10), 0 32px 64px -16px rgba(0,0,0,.18);
   --shadow-5:0 2px 10px rgba(0, 0, 0, .35);                                 /* 深底小浮起：媒体上的播放钮 */
-  --shadow-ctl:0 0 0 var(--hair) rgba(24,34,52,.18),
-               0 1px 2px rgba(24,34,52,.14),
-               0 3px 10px rgba(24,34,52,.10);
+  --shadow-ctl:0 0 0 var(--hair) rgba(0,0,0,.10),
+               0 1px 1px rgba(0,0,0,.03);
 
   /* ---------- 动效（终表 5 档）----------
      时长按**毫秒值**命名（--dur-120 就是 120ms），与尺寸档位同一套规则。
@@ -207,16 +209,18 @@
   --ease:cubic-bezier(.2,.8,.2,1);
 
   /* ---------- 字体 ---------- */
-  --font-ui:"Segoe UI Variable Text", system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  /* Geist（Vercel 的字体，OFL，本地在 web/vendor/geist，见 web/styles/fonts.css）管拉丁字母与数字，
+     中文落到系统黑体。 */
+  --font-ui:"Geist", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, -apple-system, "Segoe UI", sans-serif;
   /* 等宽：给「计数 / 编号 / 读数」用 —— 那一列要能上下对齐着看才像一列。
      系统字体里就有等宽，不用外链字体（CSP 是 font-src 'self' data:）。 */
-  --font-mono:ui-monospace, "Cascadia Mono", Consolas, "SFMono-Regular", Menlo, monospace;
+  --font-mono:"Geist Mono", ui-monospace, "Cascadia Mono", Consolas, "SFMono-Regular", Menlo, monospace;
 
   /* 侧栏轨道宽：两个形态 —— 满 232px / 窄 56px。
      展开时 sidebar.js 把同名变量写在 documentElement 的行内样式上覆盖它，
      #app / 悬浮球 / lightbox 都读这一枚 —— 所以它必须是令牌，不能只活在 CSS 的兜底值里。
      `--sbw-full` 是「满」那一态的宽度（窄窗浮层时也用它 —— 那是盖在内容上的一整条）。 */
-  --sbw:56px; --sbw-full:232px;
+  --sbw:56px; --sbw-full:232px; --sb-sub-top:var(--sz-head);
 }
 
 /* ---------- 深色主题：由浅色基色**现算**，不手写第二份色值 ----------
@@ -255,12 +259,14 @@ html[data-theme="dark"] {
   --mark-ready: oklch(from var(--mark-ready-base) 0.800 c h);
   --mark-mute: oklch(from var(--mark-mute-base) 0.735 c h);
   --mark-loud: oklch(from var(--mark-loud-base) 0.837 c h);
-  --shadow-1:0 1px 2px rgba(0,0,0,.35); --shadow-2:0 8px 24px rgba(0,0,0,.45);
+  --shadow-1:0 1px 2px rgba(0,0,0,.35);
+  --shadow-2:0 0 0 1px rgba(255,255,255,.08), 0 16px 24px -8px rgba(0,0,0,.6);
+  --shadow-3:0 0 0 1px rgba(255,255,255,.08), 0 24px 40px -12px rgba(0,0,0,.7);
+  --shadow-4:0 0 0 1px rgba(255,255,255,.10), 0 32px 64px -16px rgba(0,0,0,.8);
   /* 深色档的控件：描边影换成**浅**的一圈（深底上黑描边看不见，控件与卡片会连成一片），
      投影仍是黑的 —— 亮边 + 暗影，控件才像浮在卡片上。 */
-  --shadow-ctl:0 0 0 var(--hair) rgba(255,255,255,.18),
-               0 1px 2px rgba(0,0,0,.55),
-               0 3px 10px rgba(0,0,0,.40);
+  --shadow-ctl:0 0 0 var(--hair) rgba(255,255,255,.14),
+               0 1px 1px rgba(0,0,0,.4);
 }
 
 /* ---------- 配色块：只换强调色，其余语义色不动 ----------

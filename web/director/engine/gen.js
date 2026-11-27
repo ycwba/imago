@@ -24,7 +24,7 @@ export function createGen(E) {
     shotBlockReason, provOf, needProv, shotQuote, renderAll, updateProjUI,
     shotPolishOf,
     updateBanner, setStatus, hasRealCandidate, projOf, wsOf, regOf, setForceMid, videoPlanOf,
-    setSelectedCandidate, renderSoft, addKeyframeToRefs, kfModelOf,
+    setSelectedCandidate, renderSoft, kfModelOf,
     Panel, BoardAssetsOf,
   } = E;
 let scenesDirty = false;         // 这一轮轮询里「左栏关心的东西」到底变没变
@@ -1476,7 +1476,7 @@ async function genAllScopeDialog(plan) {
         }
         /* 浮层贴着「统一配置」按钮展开：左边对齐按钮、底边落在按钮上沿，向上长；
            用 fixed 按按钮的视口位置摆（与 .dd-list 同一套），不受正文滚动影响。 */
-        const place = () => {
+        const placeUni = () => {
           const b = btn.getBoundingClientRect(), d = dlg.getBoundingClientRect();
           const w = Math.min(560, d.width - 32);
           const left = Math.min(Math.max(d.left + 16, b.left), d.right - 16 - w);
@@ -1490,7 +1490,7 @@ async function genAllScopeDialog(plan) {
           uniSec.hidden = !on;
           btn.setAttribute('aria-expanded', String(on));
           btn.classList.toggle('on', on);
-          if (on) place();
+          if (on) placeUni();
         };
         btn.onclick = () => setOpen(uniSec.hidden);
         const outside = ev => {
@@ -1500,7 +1500,7 @@ async function genAllScopeDialog(plan) {
           if (uniSec.contains(t) || btn.contains(t) || (t.closest && t.closest('.dd-list'))) return;
           setOpen(false);
         };
-        const onResize = () => { if (!uniSec.hidden) place(); };
+        const onResize = () => { if (!uniSec.hidden) placeUni(); };
         new ResizeObserver(onResize).observe(footer);
         document.addEventListener('mousedown', outside, true);
         window.addEventListener('resize', onResize);
@@ -1913,12 +1913,12 @@ function neighborExtraOf(t) {
   const all = allShots();
   const i = all.indexOf(t.shot);
   if (i < 0) return '';
-  const cut = x => String(x || '').replace(/\s+/g, ' ').trim().slice(0, 600);
+  const neighborText = x => String(x || '').replace(/\s+/g, ' ').trim().slice(0, 600);
   const prev = i > 0 ? all[i - 1] : null, next = i < all.length - 1 ? all[i + 1] : null;
   const chained = !!((t.cand && t.cand.linkPrev === 'tail') || (!t.cand && defaultTakeOf(t.shot)?.linkPrev === 'tail'));
   const bits = [];
-  if (prev) bits.push('上一镜「' + (prev.name || '未命名镜头') + '」：' + (cut(shotPromptOf(prev)) || '（无描述）'));
-  if (next) bits.push('下一镜「' + (next.name || '未命名镜头') + '」：' + (cut(shotPromptOf(next)) || '（无描述）'));
+  if (prev) bits.push('上一镜「' + (prev.name || '未命名镜头') + '」：' + (neighborText(shotPromptOf(prev)) || '（无描述）'));
+  if (next) bits.push('下一镜「' + (next.name || '未命名镜头') + '」：' + (neighborText(shotPromptOf(next)) || '（无描述）'));
   if (!bits.length) return '';
   return '【相邻镜头】（只作衔接参考：不要改写它们，也不要把它们的内容写进这一镜）\n' + bits.join('\n')
     + '\n衔接要求：这一镜开头时人物的位置、朝向、姿势、手里的东西要和上一镜结尾对得上，结尾要能自然接到下一镜；'
@@ -2327,7 +2327,6 @@ function genAllPriceHTML(q) {
         const aid = e && e.assetId;
         if (!aid) throw new Error('平台没有返回产物号');
         kf.assetId = aid; kf.status = 'done'; kf.err = null;
-        addKeyframeToRefs(job.sh, aid, kf, job.i);
         done++;
       } catch (err) {
         kf.status = 'failed';

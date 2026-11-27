@@ -102,9 +102,15 @@ export function draftTakesOf(sh) {
   return ((sh && sh.candidates) || []).filter(c => c && c.status === 'draft');
 }
 
+/* 一条候选是不是已经出过视频（创建中 / 排队 / 生成中 / 已完成都算）：
+   「这一镜」与「当前这一条」必须用同一份判据 —— 前者给批量计划筛镜头，
+   后者给右栏「生成视频」按钮置灰，不能一边算有、另一边还算能生成。 */
+export function takeHasVideo(c) {
+  return !!c && !['draft', 'failed', 'cancelled'].includes(c.status);
+}
 /* 已有非草稿 / 非失败 / 非取消的候选：这一镜已经出过东西了。 */
 export function shotHasVideo(sh) {
-  return ((sh && sh.candidates) || []).some(c => c && !['draft', 'failed', 'cancelled'].includes(c.status));
+  return ((sh && sh.candidates) || []).some(takeHasVideo);
 }
 
 export function shotVideoDone(sh) {
@@ -164,6 +170,10 @@ export function cloneTakeOf(sh, src, uid) {
   c.opts = obj(base && base.opts);
   const adv = obj(base && base.adv);
   c.adv = { bools: obj(adv.bools), topBools: obj(adv.topBools), shape: obj(adv.shape) };
+  /* 型号上限收下来时暂存的参考图（fitRefsToModel）也跟着克隆：新候选换回收得多的型号时还能放回。 */
+  if (base && Array.isArray(base.refParked) && base.refParked.length) {
+    c.refParked = base.refParked.map(p => (p && typeof p === 'object' ? { src: p.src, meta: p.meta ? { ...p.meta } : null } : p));
+  }
   c.prompt = base && base.prompt != null ? String(base.prompt) : '';
   return c;
 }
@@ -210,6 +220,26 @@ export function sanitizeTakes(sh, opts) {
     while (c.refMeta.length < c.refImages.length) c.refMeta.push({ label: null });
     c.refMeta.length = c.refImages.length;
     if (!Array.isArray(c.keyframes)) c.keyframes = [];
+    /* 旧版生成画面后会再把同一张图复制进 refImages；关键帧本身就参与视频参考素材提交，
+       这份重复只会在右栏画两次。迁移时按资产号去掉，同步保留 refMeta 对齐。 */
+    const kfSrcIds = new Set();
+    c.keyframes.forEach(k => {
+      const id = k && k.assetId && String(k.assetId);
+      if (id) kfSrcIds.add(encodeURIComponent(id));
+    });
+    if (kfSrcIds.size) {
+      const isKfSrc = src => {
+        const m = /^\/asset\/([^?]+)(?:\?|$)/.exec(String(src || ''));
+        return !!m && kfSrcIds.has(m[1]);
+      };
+      const imgs = [], metas = [];
+      c.refImages.forEach((src, i) => {
+        if (isKfSrc(src)) return;
+        imgs.push(src); metas.push(c.refMeta[i] || { id: null, label: null });
+      });
+      c.refImages = imgs; c.refMeta = metas;
+      if (Array.isArray(c.refParked)) c.refParked = c.refParked.filter(p => !isKfSrc(p && p.src));
+    }
   };
   list.forEach(c => { if (c && typeof c === 'object') copyCfg(c); });
   /* 一条候选都没有的镜头：补一条默认候选（带基准句与镜头级那份配置）。 */

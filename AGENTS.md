@@ -114,7 +114,7 @@ frame-ancestors 'none'; worker-src 'self' blob:
   - 控件高：`--sz-ctl-sm` 28 / `--sz-ctl` 32 / `--sz-ctl-lg` 36 / `--sz-chip` 24 / `--sz-head` 56
   - 组件尺寸角色名：`--sz-ico` / `--sz-tile` / `--sz-thumb-h` / `--sz-card` / `--sz-scroll`
   - 时长 5 档：120 / 180 / 280 / 800 / 1200
-  - 断点 5 档：520 / 760 / 900 / 1100 / 1200
+  - 断点 6 档：340 / 520 / 760 / 900 / 1100 / 1200
 - 裸值由 `tools/tokenize-css.cjs` 吸附到终档；档名只认终表（G18 + check-vars）。
 - 字重只认 400 / 500 / 600：UA 默认粗体（b / strong / h* / th）由 ui.css 的 `:where` 一条压到 600；
   markdown 内容渲染（`.md`）例外，标题与 strong 保持 700。
@@ -150,7 +150,7 @@ frame-ancestors 'none'; worker-src 'self' blob:
 - 卡片列宽只有 `--sz-card`（268px）与 `--sz-card-sm`（200px）；竖排卡等高由网格 stretch 得到，不钉动作区行数。
 - 翻页行：普通页在页底；工作台并在右栏结果区上方，与搜索同一排。
 - 页面根元素统一 `class="page-main <id>-page <外壳类>"`；页面差异只在 `web/styles/spa-<id>.css` 且挂在该页根类下。
-- 断点：媒体查询不能引用变量，**当前登记的 5 档：520 / 760 / 900 / 1100 / 1200**；改档位同步 `tests/support.cjs` 的 `BREAKPOINTS` 与本行（G22 / doc-contract）。
+- 断点：媒体查询不能引用变量，**当前登记的 6 档：340 / 520 / 760 / 900 / 1100 / 1200**；改档位同步 `tests/support.cjs` 的 `BREAKPOINTS` 与本行（G22 / doc-contract）。
 
 ### 组件
 - 同一个功能只有一份实现；新块先查「公共层唯一实现清单」。
@@ -445,7 +445,8 @@ frame-ancestors 'none'; worker-src 'self' blob:
 - 池子自动匹配只有一份判据（`shot-cfg.js` 的 `matchModelOf`）：按这一镜用到的输入 role（首帧 / 尾帧 / 参考图 / 接续上一镜）筛，**这一镜自己的型号优先**，其次按勾选先后；池里一型都收不下 → 这一镜单独被拦（「所选型号都不收 X」），其余镜照常生成。
 - 统一「模式」跨型号按 **role 签名**解析（各平台 combo id 不通用）：先按 id 命中 → 再按「这一档收哪些 role」命中 → 都没有就按该镜的素材让该型号自己回落，回落要报数（`comboForShotOf`）。
 - 统一配置项取**池子的并集**（`poolFieldsOf`），值只认用户真填过的（`sparseFieldsOf`：空 = 不统一，不拿声明默认冒充已统一）；某型不认领的那一格，在那镜上按它回落。
-- 顶部「统一配置」常显、逐镜覆盖默认收起（折叠头写明「跟随统一配置」还是「已单独设置」），镜头行直接显示生效的型号 / 模式 / 秒数；逐镜稀疏模型 `{model, combo, params, dur}`，逐镜优先、`params` 逐键合并，空值 = 清除 / 不统一；不写顶部 `uni`。
+- 顶部「统一配置」常显、**一行装完**（型号池 · 模式 · 声明型配置条，窄窗才换行）；逐镜覆盖默认收起（折叠头写明「跟随统一配置」还是「已单独设置」），镜头行直接显示生效的型号 / 模式 / 秒数；逐镜稀疏模型 `{model, combo, params, dur}`，逐镜优先、`params` 逐键合并，空值 = 清除 / 不统一；不写顶部 `uni`。
+- 「按这句改配置」那一行住在**页脚**里（挨着取消 / 仅保存配置 / 开始生成）：它不占正文的位置，列表滚到哪儿都在手边。
 - 型号的落盘带**型号键**（平台/型号）：只落裸 id 时两家同名会认到别家去（`applyToTake` 落 `modelKey`，`resolvedModel` 先认它）。
 - 规划唯一入口 `genAllPlan(choices, selection, uni)`：取指纹必须在 `shotBlockReason` / `ensureShotCombo` 读回**之后**（空模式会回落到实际可用档，早取一秒就成了两份规格）；执行前复核走同一道读回。
 - 报价键与提交体同源，都从 `ShotCfg` 出（`quoteKeyOfTake` / `quoteArgsOf`），形状字段按声明折回数值；不另写第二份报价键表。

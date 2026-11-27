@@ -121,7 +121,26 @@ function postJson(ctx, arg) {
   });
 }
 
-/* 收一段上游响应，超过 max 字节当场断掉（不先把整段吞进内存）。 */
+/* 收一段上游响应，超过 max 字节当场断掉（不先把整段吞进内存）。
+   `collectBuf` 交回原始字节（图片这类二进制用它）；`collect` 是它的 utf8 文本版。 */
+function collectBuf(res, max) {
+  return new Promise((resolve, reject) => {
+    let size = 0, done = false;
+    const chunks = [];
+    res.on('data', c => {
+      if (done) return;
+      size += c.length;
+      if (size > max) {
+        done = true;
+        res.destroy(new Error('上游响应超过 ' + Math.round(max / 1048576) + 'MB'));
+        return;
+      }
+      chunks.push(c);
+    });
+    res.on('end', () => { if (!done) resolve(Buffer.concat(chunks)); });
+    res.on('error', reject);
+  });
+}
 function collect(res, max) {
   return new Promise((resolve, reject) => {
     let size = 0, done = false;
@@ -141,4 +160,4 @@ function collect(res, max) {
   });
 }
 
-module.exports = { providerOf, mirrored, channelKey, channelBase, loopback, collect, postJson };
+module.exports = { providerOf, mirrored, channelKey, channelBase, loopback, collect, collectBuf, postJson };

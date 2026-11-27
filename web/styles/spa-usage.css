@@ -30,6 +30,9 @@
    scrollbar-width/color 是 Windows 11 上实际生效的通道（会强制经典滚动条、始终可见）；
    ::-webkit-scrollbar 系列覆盖其它浏览器，两者都留着 */
 .usage-page .bills-panel { display: flex; flex-direction: column; max-height: calc(100vh - 190px); position: sticky; top: var(--sp-16); }
+/* 竖排 flex 里除了列表本身都不许被压扁：以前「导出 CSV」被挤成 18px 高的一条 */
+.usage-page .bills-panel > :not(#bills) { flex-shrink: 0; }
+.usage-page .bills-panel > button { align-self: flex-start; }
 .usage-page .ub-right #bills { flex: 1 1 auto; min-height: 120px; overflow-y: auto; margin-right: calc(-1 * var(--sp-8)); padding-right: var(--sp-8);
   scrollbar-width: thin; scrollbar-color: var(--sub) var(--panel2); }
 html[data-theme="dark"] .usage-page .ub-right #bills { scrollbar-color: var(--line) transparent; }

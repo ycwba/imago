@@ -622,6 +622,14 @@ export default {
           if (!ledTo.value) ledTo.value = dayStr(Date.now());
           loadLedger();
         }
+        /* 「平台消费明细」那块是 v-if 后挂上的：挂载时那一轮 Dropdowns.build 没见过它的下拉，
+           不在这里补一遍就是一颗没装饰的原生小下拉（与右栏两颗对不齐） */
+        if (ledProvs.value.length && window.Dropdowns && rootEl.value) nextTick(() => {
+          try {
+            window.Dropdowns.build(rootEl.value);
+            rootEl.value.querySelectorAll('.ddwrap select').forEach(s => window.Dropdowns.sync(s));
+          } catch (e) { console.warn('[usage] 平台下拉装饰失败：', e && e.message); }
+        });
         await loadBalances(REG, configured);
         if (!mine()) return;
         const b = await loadBills();

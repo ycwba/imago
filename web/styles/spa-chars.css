@@ -15,7 +15,7 @@
 .chars-page .mat:not(.pane-on) .mat-pane { display: none; }
 .chars-page .mat-rail { display: flex; flex-direction: column; min-height: 0;
   padding: var(--sp-8) var(--sp-4) var(--sp-8); border: var(--hair) solid var(--line);
-  border-radius: var(--radius-14); background: var(--panel); box-shadow: var(--shadow-1); }
+  border-radius: var(--radius-10); background: var(--panel); box-shadow: var(--shadow-1); }
 .chars-page .rail-top { display: flex; align-items: center; justify-content: space-between; padding: var(--sp-8) var(--sp-12); }
 .chars-page .rail-h1 { font-size: var(--fs-12); font-weight: 600; color: var(--sub); letter-spacing: .1em; }
 .chars-page .rail-sub {
@@ -139,7 +139,7 @@
 
 /* ---------- 素材面板：选中（或新建）的那一条住在这里，分区单列 ---------- */
 .chars-page .mat-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0;
-  border: var(--hair) solid var(--line); border-radius: var(--radius-14);
+  border: var(--hair) solid var(--line); border-radius: var(--radius-10);
   background: var(--panel); box-shadow: var(--shadow-1); overflow: hidden; }
 .chars-page .pane-head { flex: 0 0 auto; display: flex; align-items: center; gap: var(--sp-12);
   padding: var(--sp-12) var(--sp-16); border-bottom: var(--hair) solid var(--line); }
@@ -213,7 +213,6 @@
 .chars-page .pane-what { display: flex; align-items: center; gap: var(--sp-8); flex: 1 1 auto; min-width: 0; }
 .chars-page .pane-what > span { flex: 0 0 auto; font-size: var(--fs-12); color: var(--sub); }
 .chars-page .pane-what .ui-inp { flex: 1 1 auto; max-width: 320px; }
-.chars-page .pane-what .ui-inp:disabled { opacity: .5; cursor: default; }
 .chars-page .pane-row-gen { display: inline-flex; align-items: center; gap: var(--sp-4); }
 .chars-page .pane-row-gen-l { font-size: var(--fs-11); color: var(--sub); }
 
@@ -235,8 +234,8 @@
 .chars-page .gen-why .sp { flex: 1; }
 .chars-page .gen-why .ui-linkbtn { flex: 0 0 auto; font-size: var(--fs-11); }
 
-.chars-page .empty { line-height: var(--lh-1-7); }
-.chars-page .mat-grid > .empty { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-16); min-height: 320px; border: var(--hair) dashed var(--line); border-radius: var(--radius-14); background: var(--panel); }
+.chars-page .empty { line-height: var(--lh-1-5); }
+.chars-page .mat-grid > .empty { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-16); min-height: 320px; border: var(--hair) dashed var(--line); border-radius: var(--radius-10); background: var(--panel); }
 .chars-page .mat-grid > .empty > svg { color: var(--sub); opacity: .5; }
 /* 空态的图标收进一枚圆底，孤零零一行字之外有个落点。 */
 .chars-page .mat-grid > .empty > .empty-ic {
@@ -257,15 +256,15 @@
   .chars-page .mat-pane { position: absolute; right: 0; top: 0; bottom: var(--sp-24);
     width: min(var(--pane-w), 100%); z-index: 60; box-shadow: var(--shadow-2); }
   .chars-page .pane-scrim { display: block; position: absolute; inset: 0 0 var(--sp-24); z-index: 55;
-    border: 0; border-radius: var(--radius-14); background: color-mix(in srgb, var(--media-bg) var(--a-35), transparent); cursor: pointer; padding: 0; }
+    border: 0; border-radius: var(--radius-10); background: color-mix(in srgb, var(--media-bg) var(--a-35), transparent); cursor: pointer; padding: 0; }
 }
 @media (max-width: 900px) {
   .chars-page .mat { grid-template-columns: minmax(0, 1fr); }
   .chars-page .rail-toggle, .chars-page .rail-close { display: inline-flex; }
-  .chars-page .mat-rail { display: none; position: absolute; left: 0; top: 0; bottom: var(--sp-24); width: var(--rail-w); z-index: 51; background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-14); padding: var(--sp-8); box-shadow: var(--shadow-2); }
+  .chars-page .mat-rail { display: none; position: absolute; left: 0; top: 0; bottom: var(--sp-24); width: var(--rail-w); z-index: 51; background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-10); padding: var(--sp-8); box-shadow: var(--shadow-2); }
   .chars-page .mat.rail-open .mat-rail { display: flex; }
   .chars-page .rail-sub { margin-bottom: var(--sp-8); }
-  .chars-page .rail-scrim { display: block; position: absolute; inset: 0 0 var(--sp-24); z-index: 50; border: 0; border-radius: var(--radius-14); background: color-mix(in srgb, var(--media-bg) var(--a-35), transparent); cursor: pointer; }
+  .chars-page .rail-scrim { display: block; position: absolute; inset: 0 0 var(--sp-24); z-index: 50; border: 0; border-radius: var(--radius-10); background: color-mix(in srgb, var(--media-bg) var(--a-35), transparent); cursor: pointer; }
 }
 @media (max-width: 760px) {
   .chars-page .phead-meta { display: none; }

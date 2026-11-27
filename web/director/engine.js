@@ -99,8 +99,20 @@ let saveTimer = null;
 const uid = () => crypto.randomUUID().slice(0, 8);
 /* 配置持有者：**候选本身**。「画面」层退役后，一镜下面是一排候选镜头，每条自带描述与配置；
    给到镜头时按当前查看的那条候选算（批量那条路直接递候选，cfgOf 原样返回）。
-   读配置一律经它 —— 读镜头身份（id / 名字 / 台词 / 候选表）才问镜头本身。 */
-const cfg = x => cfgOf(x, (proj && proj.curCand) || 0);
+   读配置一律经它 —— 读镜头身份（id / 名字 / 台词 / 候选表）才问镜头本身。
+   ⚠ 老工程 / 半路失败的「再生成一条」可能留下 `candidates: []`：cfgOf 这时给 null，
+   右栏 `cfg(sh).model`、型号筛选里的 `cfg(sh).firstFrame` 就会当场抛 TypeError。
+   在这里补回一条草稿占位（配置持有者不能没有），一处兜住全站的配置读取。 */
+const cfg = x => {
+  const c = cfgOf(x, (proj && proj.curCand) || 0);
+  if (c) return c;
+  if (x && Array.isArray(x.candidates)) {
+    const draft = Shots.mkDraftCandidate(x);
+    x.candidates.push(draft);
+    return draft;
+  }
+  return null;
+};
 
 /* 项目组（分组 / 改名 / 删组 / 归组 / 树）—— 判据全在 web/director/groups.js，
    engine 只调用。组名即素材组名（见那个模块开头的说明）。 */
@@ -688,6 +700,11 @@ const Apply = createApply({
   boardListText: boardListText,
   boardFullItemsOf: boardFullItemsOf,
   applyBoardFull: applyBoardFull,
+  removeShot: (...a) => removeShot(...a),
+  /* 风格类搜索图在落盘之后补挂（只吃剩下的参考图空位），挂图判据与 Split 域同一份。 */
+  bindShotPics: (...a) => bindShotPics(...a),
+  /* 落盘后参考图按各镜（可能被 AI 换过的）型号上限收一次：多的暂存、不丢。 */
+  fitRefsToModel: (...a) => fitRefsToModel(...a),
   SplitAssets: SplitAssets,
   scheduleSave: (...a) => scheduleSave(...a),
   feedScenePics: (...a) => feedScenePics(...a),
@@ -1098,7 +1115,6 @@ const Panel = createPanel({
   refreshKfEst: (...a) => refreshKfEst(...a),
   genOneImage: (...a) => genOneImage(...a),
   kfRefEntries: (...a) => kfRefEntries(...a),
-  addKeyframeToRefs: (...a) => addKeyframeToRefs(...a),
   generateKeyframes: (...a) => generateKeyframes(...a),
   renderAll: (...a) => renderAll(...a),
   updateBanner: (...a) => updateBanner(...a),
@@ -1131,6 +1147,8 @@ const {
   libPicChoices,
   addLibPicToShot,
   bindShotPics,
+  fitRefsToModel,
+  fitRefsNote,
   linePanelRows,
   lineWhoDatalistHTML,
   lineRowsHTML,
@@ -1173,7 +1191,7 @@ const {
    其余几位在建包这一刻都已就绪，直接递。 */
 const Estimate = createEstimate({
   cfg,
-  $, addRefImage, allShots, curShot, ensureChainModel, loadCredits, newShot, provOf,
+  $, allShots, curShot, ensureChainModel, loadCredits, newShot, provOf,
   renderEditor, renderSoft: (...a) => renderSoft(...a), resolvedModel, scheduleSave, setShotDur, setStatus,
   shotAdvCtx, shotAdvExtras, shotInputCaps, shotKeyframes,
   /* 报价走 `shot-cfg.js` 的 `quoteArgsOf`：型号目录要从这一份视频平台分组里摊（Panel 的解构结果，
@@ -1182,7 +1200,7 @@ const Estimate = createEstimate({
   regOf: () => REG,
 }, document, window);
 const {
-  addKeyframeToRefs, assetToDataURL, boardEstimate, genOneImage, generateKeyframes,
+  assetToDataURL, boardEstimate, genOneImage, generateKeyframes,
   kfAdvSumText, kfArOf, setKfAr, kfExtrasVisible, kfFormatOf, setKfFormat, kfGenOpts,
   kfImgParams, kfModelIdOf, setKfModelId, kfModelOf, kfModelOptions, kfParamsSave,
   kfRefEntries, kfRefMax, kfRunOf, kfSizeOf, setKfSize, kfSplitOpenOf, kfSplitSel,
@@ -1294,7 +1312,7 @@ const Gen = createGen({
   shotPolishOf,
   updateBanner, setStatus, hasRealCandidate, projOf: () => proj, wsOf: () => WS, regOf: () => REG,
   setForceMid: v => setForceMid(v), setSelectedCandidate,
-  renderSoft, addKeyframeToRefs, kfModelOf, Panel, BoardAssetsOf: () => BoardAssets,
+  renderSoft, kfModelOf, Panel, BoardAssetsOf: () => BoardAssets,
 });
 /* Gen 建好了：把 Mid 用的等待文案转发口接到它上面。 */
 genAllWaitOf = Gen.genAllWaitOf;

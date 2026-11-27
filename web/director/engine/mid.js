@@ -180,6 +180,16 @@ function renderMid() {
       else if (pm && oldPl && oldPl.getAttribute('src') === pm.src) { keepBox = old2; old2.remove(); }
       else if (midEditTrimOf() && old2.querySelector('#playerStill') && Play.plan.length) { keepBox = old2; old2.remove(); }
     }
+    /* 候选媒体与播放器同理由：整列重画不能把已经解码好的小图 / 正在抽帧的节点换掉。
+       按候选号 + 媒体身份配对，顺序变化不影响复用；新缓存已出 <img> 时优先用新图。 */
+    const keepCand = new Map();
+    if (!midEditTrimOf()) body.querySelectorAll('#candThumbs .cand-thumb[data-vid]').forEach(t => {
+      const c = cands.find(x => String(x.vid) === t.dataset.vid);
+      const media = t.querySelector('video, img');
+      if (c && c.url && media) keepCand.set(String(c.vid), {
+        media, key: thumbKey(c), ready: t.classList.contains('ready'),
+      });
+    });
     body.innerHTML = `
       <div class="mid-head">
         <span class="no">${String(idx).padStart(2, '0')}</span>
@@ -219,6 +229,22 @@ function renderMid() {
       const nb = col.querySelector('.player-box');
       if (nb) nb.replaceWith(keepBox);
     }
+    if (keepCand.size) {
+      const tiles = new Map([...col.querySelectorAll('#candThumbs .cand-thumb[data-vid]')]
+        .map(t => [t.dataset.vid, t]));
+      keepCand.forEach((kept, vid) => {
+        const tile = tiles.get(vid), fresh = tile && tile.querySelector('video, img');
+        const c = cands.find(x => String(x.vid) === vid);
+        if (!tile || !fresh || !c || thumbKey(c) !== kept.key) return;
+        if (kept.media.tagName === 'VIDEO' && fresh.tagName === 'IMG') return;
+        fresh.replaceWith(kept.media);
+        if (kept.ready) {
+          tile.classList.add('ready');
+          const ph = tile.querySelector('.tph');
+          if (ph) ph.remove();
+        }
+      });
+    }
     // 事件
     col.querySelector('.sname').oninput = e => { sh.name = e.target.value; renderScenesSoon(); scheduleSave('改镜头名'); };
     /* 切镜走左栏的分镜列表，撤销 / 重做走 Ctrl+Z / Ctrl+Y 与剪辑态左栏的「历史编辑记录」。
@@ -229,7 +255,7 @@ function renderMid() {
     if (cands.length && cPrevEl && cNextEl) {
       cPrevEl.onclick = () => { selectCandidate(Math.max(0, projOf().curCand - 1)); scrollCurThumbIntoView(); };
       cNextEl.onclick = () => { selectCandidate(Math.min(cands.length - 1, projOf().curCand + 1)); scrollCurThumbIntoView(); };
-      // 缩略图不再靠「换回旧节点」防闪：命中的首帧缓存由 Wb.thumbs.mediaHTML 直接出 <img>
+      // 媒体节点按候选身份复用；没有可复用节点时再由公共层从缓存取小图。
       bindCandActs(col);
     }
     // 导入入口跟着这一排走（每一轮重建都要重绑）

@@ -239,9 +239,10 @@ function shotPolishOf(sh, original) {
     const picked = await prep();
     if (ctl && ctl.note && picked.note) ctl.note(picked.note);
     else if (picked.note) setStatus('<span class="meta">' + window.esc(picked.note) + '</span>');
+    /* `opt.extra`：批量润色那一路额外交代的几段（整批连续性设定 / 相邻镜头），排在素材与回答之后。 */
     const sys = TextAI.polishSys(shotSysNow(), TextAI.polishExtra({
       media: media, text: text, answers: answers, note: opt.note,
-    }));
+    }).concat((opt.extra || []).filter(Boolean)));
     const user = TextAI.polishUser(POLISH_SHOT_WORD, text);
     const parts = await AiStream.bi(regOf(), sys, user, {
       media: media, ctl: ctl, host: opt.host || $('polishInline'),

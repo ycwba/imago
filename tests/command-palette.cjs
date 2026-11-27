@@ -120,9 +120,9 @@ ok(/<script src="web\/ui\/command\.js"><\/script>/.test(shell), 'shell.html 没�
 ok(shell.indexOf('web/ui/command.js') > shell.indexOf('web/core/routes.js'), '命令面板排在路由表之前（求值期拿不到页面清单）');
 const css = read('web/styles/ui.css');
 ok(/\.cmd-palette \{/.test(css) && /\.cmd-item\.is-sel \{/.test(css), 'ui.css 里没有面板样式');
-const block = css.slice(css.indexOf('.cmd-palette {'));
-ok(!/\d+px/.test(block), '面板样式里写了裸 px（没走令牌）');
-ok(!/#[0-9a-fA-F]{3,8}\b/.test(block), '面板样式里写了裸色值');
+const block = [...css.matchAll(/(?:^|\n)\s*\.cmd[^{}]*\{[^{}]*\}/g)].map(m => m[0]).join('\n');
+ok(block && !/\d+px/.test(block), '面板样式里写了裸 px（没走令牌）');
+ok(block && !/#[0-9a-fA-F]{3,8}\b/.test(block), '面板样式里写了裸色值');
 
 console.log(bad ? '\n✗ 全局命令面板：' + bad + ' / ' + n + ' 条对不上'
   : '\n✓ 全局命令面板：' + n + ' 条判据通过');

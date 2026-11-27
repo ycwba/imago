@@ -817,6 +817,14 @@
   .asset-slot .chain-ops { display: flex; gap: var(--sp-4); margin-top: var(--sp-4); }
   .asset-slot .chain-ops .mini { padding: var(--sp-2) var(--sp-8); font-size: var(--fs-11); }
   .hint { font-size: var(--fs-11); color: var(--sub); margin-top: var(--sp-8); }
+  /* 已生成候选 = 配置快照：整栏只读。原生控件由脚本 disabled，这里只补视觉置灰与
+     div 空格子的禁用态；折叠头、已填素材的灯箱仍可点，看的动作不改配置。 */
+  #edCol.locked .ed-body textarea,
+  #edCol.locked .ed-body input,
+  #edCol.locked .ed-body select { opacity: var(--a-55); cursor: not-allowed; }
+  #edCol.locked .ed-body .asset-slot[data-slot] { opacity: var(--a-55); cursor: not-allowed; }
+  #edCol.locked .ed-body .chain-row { cursor: default; }
+  #edCol.locked .ed-body .lock-note { color: var(--warn); }
   /* 导出拆分按钮：主钮（导出成片）+ 尾部 chevron，点开列其余去向
      （FCPXML / 媒体包 / 工程目录）。浮层挂在按钮组自己的 absolute 容器里（不是 body）：
      页头是常驻 DOM，不会被重建冲掉。

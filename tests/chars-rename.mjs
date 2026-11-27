@@ -143,5 +143,12 @@ const projOf = shots => [{ id: 'p1', scenes: [{ id: 's1', shots }] }];
     'n=' + n + ' shot=' + JSON.stringify(sh.refMeta) + ' c0=' + JSON.stringify(c0) + ' c1=' + JSON.stringify(c1));
 }
 
+/* ⑩ 素材类型中文名共用一份 */
+{
+  ok('素材类型中文名：角色 / 场景 / 道具；未知类型沿用角色兜底',
+    Chars.libKindZh({ kind: 'actor' }) === '角色' && Chars.libKindZh({ kind: 'scene' }) === '场景'
+    && Chars.libKindZh({ kind: 'prop' }) === '道具' && Chars.libKindZh({ kind: 'unknown' }) === '角色');
+}
+
 console.log(bad ? '\n' + bad + ' 项未通过' : '\n全部通过');
 process.exit(bad ? 1 : 0);

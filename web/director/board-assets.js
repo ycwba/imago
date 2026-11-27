@@ -227,10 +227,10 @@ export function createBoardAssets(ctx) {
     /* 这一步只做「哪些主体该新建」的本地判定，不挂联网搜索：素材命名不靠外部事实，
        真需要资料的创作环节由助手的 web_search 负责。
        递了 streamChat（导演台的 AiStream.text）就走流式并把面板画在 c.host 上，逐字吐原文。 */
-    const ask = () => c.streamChat
+    const askNew = () => c.streamChat
       ? c.streamChat(reg, sys, text, { host: c.host, noTools: true, title: '正在看哪些主体要新建素材…' })
       : chat(reg, sys, text);
-    const j = c.parseJsonLoose ? c.parseJsonLoose(await ask()) : null;
+    const j = c.parseJsonLoose ? c.parseJsonLoose(await askNew()) : null;
     const raw = (j && (j.newAssets || j.assets || j.new)) || [];
     const r = plan(Array.isArray(raw) ? raw : [], shots, existing);
     return { raw: Array.isArray(raw) ? raw : [], plan: r.plan, skipped: r.skipped };

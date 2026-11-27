@@ -135,6 +135,46 @@ const LISTENER_PROBE = () => {
     must(step.after.open, '翻页后灯箱还开着');
     must(step.closed, 'Escape 关不掉灯箱');
 
+    /* ①b 灯箱节点被模态宿主带走之后还能再打开：`dlg.close()` 紧跟 `dlg.remove()`
+       是现成调用形状，节点跟着宿主一起没了；以前 show() 直接写 #lbStage，
+       那一下就是一条未处理 Promise。 */
+    const rehome = await page.eval(async () => {
+      const W = window.Wb;
+      const dlg = document.createElement('dialog');
+      document.body.appendChild(dlg);
+      dlg.showModal();
+      W.lightbox._adoptModal();
+      const inside = dlg.contains(document.getElementById('lightbox'));
+      dlg.close();
+      dlg.remove();
+      let back = false;
+      for (let i = 0; i < 25 && !back; i++) {
+        await new Promise(r => setTimeout(r, 20));
+        const lb = document.getElementById('lightbox');
+        back = !!lb && !!document.getElementById('lbStage') && !lb.closest('dialog');
+      }
+      /* 第二张不走 close 就直接摘掉：下一次 open 必须自己把节点接回来 */
+      const d2 = document.createElement('dialog');
+      document.body.appendChild(d2);
+      d2.showModal();
+      W.lightbox._adoptModal();
+      d2.remove();
+      const gone = !document.getElementById('lbStage');
+      W.lightbox.open({ src: '', title: 'x', kind: 'task' }, [{ src: '', title: 'x', kind: 'task' }]);
+      await new Promise(r => setTimeout(r, 150));
+      const lb = document.getElementById('lightbox');
+      const prev = document.getElementById('lbPrev');
+      return {
+        inside, back, gone,
+        open: !!lb && !!document.getElementById('lbStage') && W.lightbox.isOpen(),
+        wired: !!prev && typeof prev.onclick === 'function' && !!document.getElementById('lbSave'),
+      };
+    });
+    must(rehome.inside, '灯箱应当搬进模态宿主');
+    must(rehome.back, '宿主关闭之后灯箱应当搬回 body');
+    must(rehome.gone, '探针要先把灯箱节点弄丢，后面的自愈才算数');
+    must(rehome.open && rehome.wired, '节点被宿主带走后再次打开应当自愈：' + JSON.stringify(rehome));
+
     /* ---------- ② 404 图源不撞 CSP，且真被占位替掉 ---------- */
     const csp = await page.eval(async () => {
       const viol = [];

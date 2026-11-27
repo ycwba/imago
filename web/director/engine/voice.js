@@ -584,11 +584,24 @@ async function generateShotLine(sh) {
     .slice(0, 60).map(c => '- ' + String((c && c.name) || '').trim()
       + (c && (c.look || c.desc) ? '：' + String(c.look || c.desc).slice(0, 80) : '')).filter(x => x !== '- ').join('\n')
     || '（素材库还没有角色）';
+  /* 前后镜：上一镜 / 下一镜的画面与台词（接话用）；画面里出现的人物：提示词里 @ 到的库条目。 */
+  const all = allShots();
+  const at = all.indexOf(sh);
+  const nb = (x, tag) => x ? tag + '「' + (x.name || '未命名镜头') + '」画面：' + String(cfg(x).prompt || '').replace(/\s+/g, ' ').slice(0, 160)
+    + '；台词：' + (String(x.line || '').trim() ? (x.lineWho ? x.lineWho + '：' : '') + String(x.line).trim() : '（无）') : '';
+  const neighbors = [nb(at > 0 ? all[at - 1] : null, '上一镜'), nb(at >= 0 && at < all.length - 1 ? all[at + 1] : null, '下一镜')]
+    .filter(Boolean).join('\n') || '（没有相邻镜头）';
+  const lib = (window.Chars && Chars.Lib && Chars.Lib.list()) || [];
+  const onscreen = lib.filter(c => c && c.name && prompt.indexOf('@' + String(c.name).trim()) >= 0
+    && !(Chars.libKindOf && /scene|prop/.test(Chars.libKindOf(c))))
+    .map(c => '- ' + String(c.name).trim() + (c.look ? '：' + String(c.look).slice(0, 60) : '')).join('\n') || '（提示词里没有 @ 到人物）';
   const sys = TextAI.prompt('line_write', undefined, {
     prompt: prompt,
     duration: cfg(sh).dur ? cfg(sh).dur + ' 秒' : '未声明（按内容估，宁短勿长）',
     cast: cast,
     line: String(sh.line || ''),
+    neighbors: neighbors,
+    onscreen: onscreen,
   });
   host.hidden = false;
   try {

@@ -90,6 +90,17 @@ const wsOf = () => ({ projects: [{ id: 'pr_land', name: '未命名短片', curSc
       ] });
       T.chatStream = async (reg, sys, user, opts, onDelta) => {
         window.__LAND.calls.push(String(sys || ''));
+        /* 生图提示词的后台润色也走同一条流式通道：按「请写出这张图的提示词。」直接回。 */
+        if (String(user || '') === '请写出这张图的提示词。') {
+          const asset = window.__LAND.assets.find(a => String(sys || '').includes(a.look));
+          if (!asset) throw new Error('提示词缺少原素材描述');
+          return '最终出图提示词：' + asset.name + '，精细质感与柔和光线，无文字无水印';
+        }
+        /* 素材判定轮：它问的是「哪些主体要新建」，直接回那一份，
+           不要再停一次（这一轮的停点只有拆分方案那一次）。 */
+        if (String(sys || '').indexOf('你是美术指导') >= 0) {
+          return JSON.stringify({ newAssets: window.__LAND.assets });
+        }
         const txt = plan;
         if (onDelta) { try { onDelta(txt.slice(0, 30), 'content'); } catch (e) {} }
         await new Promise(resolve => { window.__LAND.releasePlan = resolve; });
@@ -126,6 +137,14 @@ const wsOf = () => ({ projects: [{ id: 'pr_land', name: '未命名短片', curSc
         const dlg = document.querySelector('dialog.ui-dlg[open]');
         if (!dlg) throw new Error('没有打开的拆分弹窗');
         const box = dlg.getBoundingClientRect();
+        /* 上限用 CSS 实际解出来的 94vw / 88dvh（视口单位与 innerWidth 不一定相等），不按 innerWidth 手算。 */
+        const vwProbe = document.createElement('div');
+        vwProbe.style.cssText = 'position:fixed;left:-9999px;top:0;width:94vw;height:88dvh';
+        document.body.appendChild(vwProbe);
+        const vw94 = vwProbe.getBoundingClientRect().width;
+        const dvh88 = vwProbe.getBoundingClientRect().height;
+        vwProbe.remove();
+        const cardW = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sz-card')) || 268;
         const head = dlg.querySelector('.pf-head, .pr-head'), foot = dlg.querySelector('.pf-foot, .pr-foot');
         const body = dlg.querySelector('.pf-body, .pr-body');
         const h = head.getBoundingClientRect(), f = foot.getBoundingClientRect(), b = body.getBoundingClientRect();
@@ -146,7 +165,9 @@ const wsOf = () => ({ projects: [{ id: 'pr_land', name: '未命名短片', curSc
         }
         return {
           workflow: dlg.classList.contains('ui-dlg-workflow'), width: box.width, height: box.height,
-          expectedWidth: Math.min(804, innerWidth * 0.94), expectedHeight: Math.min(704, innerHeight * 0.88),
+          /* 窄窗（≤760）弹窗是贴满屏宽的底部抽屉，不再是 94vw 的居中卡。 */
+          expectedWidth: matchMedia('(max-width: 760px)').matches ? innerWidth : Math.min(cardW * 3, vw94),
+          expectedHeight: Math.min(704, dvh88),
           contained: box.left >= -1 && box.right <= innerWidth + 1 && box.top >= -1 && box.bottom <= innerHeight + 1
             && h.top >= box.top && f.bottom <= box.bottom && f.left >= box.left && f.right <= box.right
             && b.height > 0 && b.top >= h.bottom - 1 && b.bottom <= f.top + 1
@@ -308,6 +329,8 @@ const wsOf = () => ({ projects: [{ id: 'pr_land', name: '未命名短片', curSc
     const partial = await page.eval(async () => {
       let n = 0;
       window.TextAI.chat = async () => '部分成功提示词 ' + (++n);
+      /* 生图提示词的后台润色走的是流式通道，两处一起打桩。 */
+      window.TextAI.chatStream = async () => '部分成功提示词 ' + (++n);
       window.AiGen.image = async o => {
         if (o.prompt.endsWith('1')) throw new Error('第一张失败');
         return { src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' };
@@ -399,7 +422,9 @@ const wsOf = () => ({ projects: [{ id: 'pr_land', name: '未命名短片', curSc
         window.TextAI.askPolish = async () => ({ need: true, questions: Array.from({ length: 8 }, (_, i) =>
           ({ q: '第 ' + (i + 1) + ' 段画风？', options: ['写实', '水彩'] })) });
         window.TextAI.chat = async () => JSON.stringify({ newAssets: [] });
-        window.TextAI.chatStream = async (_reg, _sys, _user, _opts, onDelta) => {
+        window.TextAI.chatStream = async (_reg, sys, _user, _opts, onDelta) => {
+          /* 素材判定轮走同一条通道：直接回空，别占掉这一轮的停点。 */
+          if (String(sys || '').indexOf('你是美术指导') >= 0) return JSON.stringify({ newAssets: [] });
           onDelta(plan.slice(0, 30), 'content');
           window.__LAND.layoutMore = () => onDelta(plan.slice(30), 'content');
           await new Promise(resolve => { window.__LAND.layoutRelease = resolve; });

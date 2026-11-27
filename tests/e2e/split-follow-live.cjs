@@ -97,25 +97,25 @@ const wsOf = () => ({ projects: [{ id: 'pr_sf', name: '按句再改探针', curS
 
     /* ① 审阅清单出现在屏上（弹窗里 .pr-row 分镜行） */
     await page.waitFor(() => {
-      const d = Array.from(document.querySelectorAll('dialog')).find(x => /确认后写入项目/.test(x.textContent || ''));
+      const d = Array.from(document.querySelectorAll('dialog')).find(x => /分镜方案/.test(x.textContent || ''));
       return d && d.querySelectorAll('.pr-row').length >= 2;
     }, 60000, 300);
     let rows = await page.eval(() => {
-      const d = Array.from(document.querySelectorAll('dialog')).find(x => /确认后写入项目/.test(x.textContent || ''));
+      const d = Array.from(document.querySelectorAll('dialog')).find(x => /分镜方案/.test(x.textContent || ''));
       return d.querySelectorAll('.pr-row').length;
     });
     if (rows < 2) throw new Error('审阅清单行数不对：' + rows);
 
     /* 手改第一行的正文（onFollow 的 current 必须带着这一版） */
     await page.eval(() => {
-      const d = Array.from(document.querySelectorAll('dialog')).find(x => /确认后写入项目/.test(x.textContent || ''));
+      const d = Array.from(document.querySelectorAll('dialog')).find(x => /分镜方案/.test(x.textContent || ''));
       const ta = d.querySelector('.pr-row textarea, .pr-row .pb-text');
       if (ta) { ta.value = '手改过的提示词'; ta.dispatchEvent(new Event('input', { bubbles: true })); }
     });
 
     /* ② 点「按这句再改」→ 流式面板就地出现（桩内量：同步返回时面板只在 push 那一瞬存在） */
     await page.eval(() => {
-      const d = Array.from(document.querySelectorAll('dialog')).find(x => /确认后写入项目/.test(x.textContent || ''));
+      const d = Array.from(document.querySelectorAll('dialog')).find(x => /分镜方案/.test(x.textContent || ''));
       const inp = d.querySelector('.pr-followin');
       inp.value = '把第一镜再短一点';
       const b = d.querySelector('.pr-followbtn');
@@ -124,11 +124,11 @@ const wsOf = () => ({ projects: [{ id: 'pr_sf', name: '按句再改探针', curS
 
     /* ③④ 跑完：清单换新、对话记录一轮、fnote 说「已按你这句话改过一版」 */
     await page.waitFor(() => {
-      const d = Array.from(document.querySelectorAll('dialog')).find(x => /确认后写入项目/.test(x.textContent || ''));
+      const d = Array.from(document.querySelectorAll('dialog')).find(x => /分镜方案/.test(x.textContent || ''));
       return d && /已按你这句话改过一版/.test(d.textContent || '');
     }, 30000, 250);
     const st = await page.eval(() => {
-      const d = Array.from(document.querySelectorAll('dialog')).find(x => /确认后写入项目/.test(x.textContent || ''));
+      const d = Array.from(document.querySelectorAll('dialog')).find(x => /分镜方案/.test(x.textContent || ''));
       return {
         rows: d.querySelectorAll('.pr-row').length,
         turns: d.querySelectorAll('.pr-turn').length,
@@ -154,7 +154,7 @@ const wsOf = () => ({ projects: [{ id: 'pr_sf', name: '按句再改探针', curS
     }
     /* 收尾：取消审阅，不写回 */
     await page.eval(() => {
-      const d = Array.from(document.querySelectorAll('dialog')).find(x => /确认后写入项目/.test(x.textContent || ''));
+      const d = Array.from(document.querySelectorAll('dialog')).find(x => /分镜方案/.test(x.textContent || ''));
       const b = d.querySelector('#prCancel');
       if (b) b.click();
     });

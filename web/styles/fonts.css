@@ -1,0 +1,6 @@
+/* Geist / Geist Mono（Vercel，SIL Open Font License 1.1）：可变字重，本地托管（CSP 是 font-src 'self'）。
+   只覆盖拉丁字母、数字与常用符号 —— 中文由 --font-ui 后面的系统黑体接上。 */
+@font-face { font-family: "Geist"; src: url("../vendor/geist/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("../vendor/geist/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900; font-style: normal; font-display: swap; }

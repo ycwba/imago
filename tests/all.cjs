@@ -252,11 +252,13 @@ run('tests/ui-catalog.cjs', process.execPath, ['tests/ui-catalog.cjs']);
 /* 文字 AI 的多模态：图片 / 声音 / 视频三类能力判定（设置 > 接口 > 声明）、
    content part 形状、编号说明、润色提示与 prepareMedia 的逐条放行 / 拒绝。 */
 run('tests/text-ai-media.mjs', process.execPath, ['tests/text-ai-media.mjs']);
+/* 全站文字 AI 流式收口：有流式接口时逐片回调并攒全文，无宿主也不退回整包。 */
+run('tests/aistream-text.mjs', process.execPath, ['tests/aistream-text.mjs']);
 /* 型号偏好里的「这个型号能收哪些输入」：按型号记、auto 删覆盖、不抹掉 typed/off/got。 */
 run('tests/model-prefs.mjs', process.execPath, ['tests/model-prefs.mjs']);
 /* 提示词 @素材的纯件（工作台与导演台共用）：@ 判定、插入位置、素材 token、同一条的图册。 */
 run('tests/asset-mention.mjs', process.execPath, ['tests/asset-mention.mjs']);
-/* Skill 正文副本构建期生成：12 份 DEF == skills/<id>/SKILL.md；9 份导演台共用 {glossary}。 */
+/* Skill 正文副本构建期生成：16 份 DEF == skills/<id>/SKILL.md；导演台共用 {glossary}。 */
 run('tests/skill-sync.cjs', process.execPath, ['tests/skill-sync.cjs']);
 run('tests/editor-media.mjs', process.execPath, ['tests/editor-media.mjs']);
 run('tests/local-edit.cjs', process.execPath, ['tests/local-edit.cjs']);
@@ -345,6 +347,8 @@ run('tests/routes-smoke.cjs', process.execPath, ['tests/routes-smoke.cjs']);
    裸 #RRGGBB、页面侧碰 Dropdowns 私有物、裸 localStorage、第二处 createElement('link')、
    同一条 CSS 规则写两遍。存量违例登记在案，只许减不许增。 */
 run('tests/static-guards.cjs', process.execPath, ['tests/static-guards.cjs']);
+/* 界面统一：页面样式不重写公共胶囊 / 弹窗圆角 / 禁用态，样例页覆盖公共组件。 */
+run('tests/ui-guards.cjs', process.execPath, ['tests/ui-guards.cjs']);
 /* 文档契约： 那份设计规范（令牌名 / 主题分段 / 两种外壳 / 公共类 /
    断点档 / 判据条数 / 画面档数）必须与代码一致 —— 文档不许说谎，
    代码改了而文档没改，下一个人就照着过期文档写。 */
@@ -404,6 +408,9 @@ run('tests/static-encoding.cjs', process.execPath, ['tests/static-encoding.cjs',
      进剪辑态 6 秒内全部格子非斜纹、缩放一档后同样；容差合一 + busy 看门狗的回归闸。 */
   run('tests/e2e/director-strip-paint.cjs', process.execPath, ['tests/e2e/director-strip-paint.cjs'], { tier: 'browser' });
   run('tests/e2e/chat-actions.cjs', process.execPath, ['tests/e2e/chat-actions.cjs'], { tier: 'browser' });
+  /* 流式节流：300 片连灌时画面等于整篇渲染、渲染次数远低于片数、无 >100ms 长任务、最长帧 <400ms；
+     InlinePolish.live 收尾 / 失败都同步拿到最后一屏。 */
+  run('tests/e2e/stream-smooth.cjs', process.execPath, ['tests/e2e/stream-smooth.cjs'], { tier: 'browser' });
   /* 接续链逐级自动生成：镜 1 出画面后接上一镜尾帧的镜 2 才提交、镜 2 成了镜 3 跟上；
      提交体带上一镜尾帧（dataURL）；上一镜失败 → 级联不发且收尾说清「另有几镜没提交」。 */
   run('tests/e2e/director-chain-auto.cjs', process.execPath, ['tests/e2e/director-chain-auto.cjs'], { tier: 'browser' });

@@ -234,11 +234,14 @@
       const work = (async () => {
       const vt = await input.getPrimaryVideoTrack();
       if (!vt || !(await vt.canDecode())) return null;
-      const dur = Number(await input.computeDuration());
+      /* 缩略图固定取 0.1s：求时长会让远程视频先扫完整段，白白多等一次整包下载。
+         只有接近片尾的定点取帧才需要时长夹算；首屏取帧解到目标包即可返回。 */
+      const early = atSeconds != null && Number.isFinite(Number(atSeconds)) && Number(atSeconds) >= 0 && Number(atSeconds) <= 1;
+      const dur = early ? 0 : Number(await input.computeDuration());
       let t;
       if (atSeconds != null) {
-        if (!Number.isFinite(dur) || dur <= 0) return null;   // 时长读不出来：交 <video> 兜底
-        t = Math.max(0, Math.min(Number(atSeconds), Math.max(0, dur - 0.05)));
+        if (!early && (!Number.isFinite(dur) || dur <= 0)) return null;   // 时长读不出来：交 <video> 兜底
+        t = early ? Number(atSeconds) : Math.max(0, Math.min(Number(atSeconds), Math.max(0, dur - 0.05)));
       } else if (first) t = 0.26;                  // 避开首 GOP 合成黑帧，取回后归一回 0
       else {
         /* 「最后一帧」不能直接拿 dur-0.05：采样器只收时间戳 ≥ 请求点的样本，
