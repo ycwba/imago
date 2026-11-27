@@ -287,3 +287,6 @@
   .chars-page .mcard, .chars-page .rail-row, .chars-page .mthumb img,
   .chars-page .mhover, .chars-page .pane-sec-h .chev { transition: none; }
 }
+
+/* 视口外的素材卡跳过布局与绘制（与资产库网格同一条做法） */
+.chars-page .mat-grid > .mcard { content-visibility: auto; contain-intrinsic-size: auto 240px; }

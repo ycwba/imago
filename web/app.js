@@ -121,7 +121,19 @@ function schedulePrefetch() {
 if (document.readyState === 'complete') setTimeout(schedulePrefetch, 600);
 else window.addEventListener('load', () => setTimeout(schedulePrefetch, 600), { once: true });
 
-/* ---------- KeepAlive 里的页面宿主：记 / 还原滚动位置 ---------- */
+/* ---------- KeepAlive 里的页面宿主：记 / 还原滚动位置 ----------
+   位置由**滚动事件**顺手记下（每条滚动 O(1)，只记当前前台页的容器），
+   离开页面那一刻只做登记薄的搬运，一个布局读都不做 ——
+   逐节点读 scrollTop 那一趟在布局刚被切页动过的时刻是几百 ms 的强制连环回流（实测）。 */
+const scrollOwner = { host: null };   // 当前前台页的宿主（PageFrame 激活时挂上）
+const scrollPos = new Map();          // 元素 → 最近一次滚动事件记下的位置
+window.addEventListener('scroll', e => {
+  const t = e.target;
+  if (!t || t.nodeType !== 1 || !scrollOwner.host || !scrollOwner.host.contains(t)) return;
+  if (t.scrollTop || t.scrollLeft) scrollPos.set(t, { t: t.scrollTop, l: t.scrollLeft });
+  else scrollPos.delete(t);
+}, { capture: true, passive: true });
+
 const PageFrame = {
   props: ['view'],
   setup(props) {
@@ -129,32 +141,23 @@ const PageFrame = {
     const saved = new Map();
     const save = () => {
       const box = host.value;
-      if (!box || !box.isConnected) return;
-      /* TreeWalker 惰性遍历：原来 [firstElementChild, ...querySelectorAll('*')] 会一次性建出
-         整页几千个节点的数组再 spread 一遍（切页那一刻的同步长任务），保存滚动位置其实
-         只看 scrollTop/scrollLeft 非零的那些。walk 不分配数组，逐个过。 */
-      const saveScrollOf = el => {
-        if (el.scrollTop || el.scrollLeft) saved.set(el, { t: el.scrollTop, l: el.scrollLeft });
-        /* 回到 0 的容器要把旧账清掉：0 是 falsy，只跳过不删的话，上一次离开时记下的
-           位置会永远赖着 —— 用户明明滚回了顶部，再进来还是被拽回老地方（看起来就是
-           「每次打开都自动跳到最底下」）。 */
-        else if (saved.has(el)) saved.delete(el);
-      };
-      if (box.firstElementChild) saveScrollOf(box.firstElementChild);
-      const w = document.createTreeWalker(box, NodeFilter.SHOW_ELEMENT);
-      let n = w.nextNode();
-      while (n) { saveScrollOf(n); n = w.nextNode(); }
+      if (!box) return;
+      for (const [el, v] of scrollPos) {
+        if (box.contains(el)) saved.set(el, v);
+        else if (!el.isConnected) scrollPos.delete(el);   // 本页重画换掉的容器：不会再连回来
+      }
     };
     onDeactivated(save);
     /* KeepAlive 的 deactivated 可能在 DOM 已移走之后才跑，外壳换页前先发一声。 */
     window.addEventListener('spa:before-leave', save);
     onActivated(() => {
+      scrollOwner.host = host.value;
       /* 用 setTimeout，不用 rAF：后台标签页里 rAF 根本不跑。 */
       setTimeout(() => {
         for (const [el, v] of saved) {
           /* 已经脱离文档的容器顺手删掉：Map 强引用 DOM 节点，只增不删的话
              页面每次重画丢掉的那批滚动容器都被这一页一直拽着（KeepAlive 页面不销毁，永远不会回收）。 */
-          if (!el.isConnected) { saved.delete(el); continue; }
+          if (!el.isConnected) { saved.delete(el); scrollPos.delete(el); continue; }
           el.scrollTop = v.t;
           el.scrollLeft = v.l;
         }

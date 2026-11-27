@@ -87,3 +87,6 @@ body.drop { outline: var(--hair-2) dashed var(--acc); outline-offset: calc(-1 * 
 /* 紧凑档里格子不展开：展开的内容落在行下面那条带子上（.band）。 */
 .fav-page .grid.view-compact .card .exp { display: none; }
 .fav-page .grid.view-compact .card.is-open { border-color: var(--acc); }
+
+/* 收藏网格：视口外的卡跳过布局与绘制（与资产库网格同一条做法） */
+.fav-page .grid .fav-card { content-visibility: auto; contain-intrinsic-size: auto 200px; }

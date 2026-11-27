@@ -1526,7 +1526,9 @@
             this._note(job, this.RUN_TEXT);
             this._extract(job).then(v => this._finish(job, v), () => this._finish(job, '')).finally(() => {
               this._active[cls]--;
-              this._pump();
+              /* 任务之间隔一个宏任务再取下一条：解码 / canvas 编码都是主线程的活，
+                 背靠背连跑时排队的点击要等整批抽完才有反应。 */
+              setTimeout(() => this._pump(), 0);
             });
           }
           this._queue.length = w;

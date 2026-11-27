@@ -139,3 +139,6 @@
 .studio-page [data-r="inputArea"] .asset-slot.is-pending > .sub { color: var(--acc); }
 .studio-page .fill-video-row { display: flex; align-items: center; gap: var(--sp-8);
   margin-top: var(--sp-8); font-size: var(--fs-12); color: var(--sub); cursor: pointer; }
+
+/* 视口外的历史卡跳过布局与绘制：右栏几百张卡时，切页与轮询重画的 style/layout 不再全量跑（与资产库网格同一条做法） */
+.studio-page.wb .col-right #result > .task { content-visibility: auto; contain-intrinsic-size: auto 180px; }

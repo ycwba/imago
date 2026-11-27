@@ -3843,7 +3843,10 @@
   }
   function syncHere() {
     if (el.here) el.here.textContent = '在 ' + pageZh();
-    if (el.body) paint();
+    /* 只有空会话才重画：开场白的问句随页换（每页不一样）。有对话时整层重画
+       （几十条消息 × markdown）在布局刚被切页动过的时刻是一大笔强制回流，
+       而对话内容与「现在在哪一页」无关 —— 任务卡的新状态由轮询与完成回调自己画。 */
+    if (el.body && !msgs.length) paint();
   }
 
   /* ---------- 快捷键：Ctrl/⌘ + / 开合（在输入框里不抢按键）；Esc 收抽屉 ---------- */
