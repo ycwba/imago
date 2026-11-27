@@ -55,6 +55,21 @@
       return await r.json();
     });
   }
+  /* 一次请求写多键：服务端只落一次盘（state.json 11MB，逐把写就是逐把整包重写 + fsync）。
+     与 putData 同样过 data 写锁，避免和单键写交叉。键名按落盘口径 sanitize。 */
+  async function putBatch(items) {
+    if (!items || !items.length) return 0;
+    return withDataLock(async () => {
+      const r = await window.Net.fetch('/data/batch', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: items.map(x => ({ key: sanitize(x.key), body: x.body })) }),
+        timeout: 15000, retry: 0,
+      });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      return Number(j && j.written) || 0;
+    });
+  }
   async function delData(key) {
     return withDataLock(async () => {
       const r = await window.Net.fetch('/data/' + encodeURIComponent(sanitize(key)), { method: 'DELETE', timeout: 15000, retry: 0 });
@@ -222,22 +237,34 @@
       const jobs = [...pending.entries()];
       pending.clear();
       let n = 0;
+      /* 一次性 flush 里常有几把键同时到期（用量 / 余额 / 任务账 / 云状态各写各的）。
+         有值的键攒成一批走 /data/batch —— 服务端对整批只留一次快照、只整包重写一次 state.json；
+         逐把 putData 会让 11MB 的文件重写 N 遍，正是「不操作也周期性卡一下」的一笔大头。 */
+      const batch = [];
+      const dels = [];
       for (const [key, job] of jobs) {
         if (job.t) clearTimeout(job.t);
         /* 队列里的内容已经不是本机当前值了（期间用户又写过，或者 boot 刚从服务器拉回更新的一份）
            → 这条任务过期，直接丢掉：再发会把较旧的内容盖到较新的上面（云端那份还会被顶掉）。
            判据同样走 diverged（workspace 那类本机没有值的键要放行，见那里的说明）。 */
         if (diverged(job.key || key, job.body)) continue;
+        if (job.body == null) dels.push([key, job]);
+        else batch.push([key, job]);
+      }
+      if (batch.length) {
         try {
-          /* 待删除的键走删除接口：以前只对有值的键 put，删除任务被静默丢弃，
-             服务器上的文件还在，下次 boot 会把已经删掉的数据拉回来。 */
-          if (job.body == null) { await delData(key); n++; }
-          else { await putData(key, job.body); n++; }
+          n += await putBatch(batch.map(([key, job]) => ({ key, body: job.body })));
         } catch (e) {
-          /* 还是没送出去：重新入队（再走一遍退避重试），不要只留一句注释「交给 pushAll」。
-             pushAll 只推「本地有值」的键，删除类任务它不会补，于是那条删除永远停在内存里。 */
-          queue(key, job.body);
+          /* 批量端点不可用（老代理 / 网络抖）：逐把退回单键写，别让这批修改丢在本地。 */
+          for (const [key, job] of batch) {
+            try { await putData(key, job.body); n++; }
+            catch (e2) { queue(job.key || key, job.body); }
+          }
         }
+      }
+      for (const [key, job] of dels) {
+        try { await delData(key); n++; }
+        catch (e) { queue(job.key || key, job.body); }
       }
       return n;
     },

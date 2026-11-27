@@ -294,6 +294,30 @@ function sliceFail(key, t) {
    注意它比 frameCache 活得久：内存里的帧表被 LRU 淘汰不代表盘上那份也要跟着少。 */
 const slicePersist = new Map();
 const sliceCacheQ = new Map();        // 素材键 → 队尾 Promise（同一素材的 PUT 串行）
+/* 首帧回填公共缩略图缓存：导演台这一趟 WebCodecs 解码出来的帧，任务卡 / 素材卡
+   本来要再开一只解码器解第二遍（同一文件两次解码 = 用户点名的「导演台取过、任务卡又取」）。
+   sliceKey 与 Wb.thumbs.keyOf 是同一把尺，所以这里解出的帧可直接回填公共缓存；
+   putFrame 只在缓存为空时写（已有的是 512px 正经缩略图，切片帧只有 SLICE_W 宽，不覆盖）。
+   每素材只回填一次（拿 t 最小的那张当首帧），Blob→dataURL 是异步的、不挡解码队列。 */
+const firstFrameBackfilled = new Set();
+function backfillFirstFrame(key, made) {
+  if (!made || !made.length || firstFrameBackfilled.has(key)) return;
+  if (!window.Wb || !Wb.thumbs || !Wb.thumbs.putFrame || Wb.thumbs.get(key)) return;
+  let first = null;
+  for (const f of made) {
+    if (!f || !f.blob) continue;
+    const t = Number(f.t);
+    if (!Number.isFinite(t) || (first && !(t < first.t))) continue;
+    first = f;
+  }
+  if (!first) return;
+  firstFrameBackfilled.add(key);
+  try {
+    const rd = new FileReader();
+    rd.onload = () => { if (typeof rd.result === 'string' && rd.result) Wb.thumbs.putFrame(key, rd.result); };
+    rd.readAsDataURL(first.blob);
+  } catch (e) { /* 回填失败不影响切片本身：那条路本来也能独立出图 */ }
+}
 /* 写不进缓存不挡取帧，但也不能静默吞掉：打包格式与代理的 32MB 上限任一处对不上，
    界面看起来只是「下次打开又解码一遍」，没有第二处能看出来。同一次会话只报一声。 */
 let sliceCacheWarned = false;
@@ -525,6 +549,7 @@ async function indexPass(job) {
     noteSliceFail(job.key, planned.filter(t => !job.hit.has(t)));
   }
   putMade();
+  backfillFirstFrame(job.key, made);
   return true;
 }
 /* 兜底链：<video> 池逐块 seek（mediabunny 解不动的容器 / 远程且包数装不下的走这条）。

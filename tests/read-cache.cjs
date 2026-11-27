@@ -412,6 +412,23 @@ const findRow = async id => JSON.parse((await call('GET', '/prompts/find?id=' + 
       && diskAfterSync.some(e => e.key === CKEY('exit')),
     JSON.stringify({ syncFlushed, syncWrite: c('writeFileSync'), indexAsyncWrite: c(IDX_WRITE), 盘上: diskAfterSync.length }));
 
+  /* 按 keys 批量取放在最后：首屏只需要当前页那几十条，不该把整表几千条全读一遍。
+     形状与整表一致（k/v/ts），未命中的 key 跳过，读盘次数 = 命中条数。
+     放在所有「索引落盘次数」判据之后，免得这一次读改了 in-memory 的 at 影响那些窗口。 */
+  reset();
+  /* CKEY(3) 已被上面的 DELETE 摘掉、CKEY(7) 因字节没了被摘掉，这里挑还活着的几把。 */
+  const wantKeys = [CKEY(1), CKEY(9), 'https://cdn.example.com/图片/不存在.jpeg?sig=0', CKEY(11)];
+  const batchUrl = '/cache/thumbs?keys=' + wantKeys.map(encodeURIComponent).join(',');
+  const batch = JSON.parse((await ccall('GET', batchUrl)).body);
+  ok('批量取按 keys 命中并返回，形状与整表一致（k/v/ts）',
+    batch.items.length === 3 && batch.items.every(x => typeof x.k === 'string'
+      && /^dataURL-\d+$/.test(x.v) && typeof x.ts === 'number')
+      && batch.items.map(x => x.k).sort().join('|') === [CKEY(1), CKEY(9), CKEY(11)].sort().join('|'),
+    '批量取回 ' + batch.items.length + ' 条');
+  ok('批量取只按命中条数读盘，不整表拉回',
+    c('p.readFile') === 3 && c('readFileSync') === 0,
+    'p.readFile=' + c('p.readFile') + '（应 3）');
+
   stopWatch();
   try { fs.rmSync(tmpA, { recursive: true, force: true }); } catch (e) {}
   try { fs.rmSync(tmpP, { recursive: true, force: true }); } catch (e) {}

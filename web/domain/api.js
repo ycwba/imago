@@ -1593,6 +1593,15 @@ function topBoolValue(decl, on) {
         .then(r => (r.ok ? r.json() : { ok: false }))
         .catch(() => ({ ok: false }));
     },
+    /* 按一批 key 取（首屏只拉当前页用到的那几十条，不整表）：GET ?keys=k1,k2 → { items } */
+    cacheGetMany(t, keys) {
+      const list = (Array.isArray(keys) ? keys : []).filter(Boolean).slice(0, 500);
+      if (!list.length) return Promise.resolve([]);
+      return fetch('/cache/' + t + '?keys=' + list.map(encodeURIComponent).join(','), { credentials: 'same-origin' })
+        .then(r => (r.ok ? r.json() : { items: [] }))
+        .then(j => (Array.isArray(j && j.items) ? j.items : []))
+        .catch(() => []);
+    },
     /* 整表拉回（暖启动）：GET 不带 key → { items: [{k, v, ts}] } */
     cacheAll(t) {
       return fetch('/cache/' + t, { credentials: 'same-origin' })

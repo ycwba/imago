@@ -1118,6 +1118,35 @@
         try { if (window.Api && Api.cacheClear) await Api.cacheClear(this._store); } catch (e) {}
         return n;
       },
+      /* 把代理读回的 {k,v,ts} 行并进内存表；返回新读回的条数。hydrate 与 hydrateKeys 共用。 */
+      _ingest(rows) {
+        let n = 0;
+        (rows || []).filter(r => r && r.k && typeof r.v === 'string' && r.v)
+          .sort((a, b) => (b.ts || 0) - (a.ts || 0)).forEach(r => {
+            const key = this.keyOf(r.k);
+            if (!this._map.has(key)) { this._map.set(key, r.v); n++; }
+            if (key !== r.k) { this._aliases.set(r.k, key); this._dirty.add(key); }
+          });
+        if (n) this._flush();
+        return n;
+      },
+      /* 只拉指定 key 的缓存（首屏已知当前页要用哪几十条时走这条，别整表拉回几十 MB）。
+         返回新读回条数；已整表 hydrate 过就没必要再拉。 */
+      async hydrateKeys(keys) {
+        if (!this._lifecycle) {
+          this._lifecycle = true;
+          window.addEventListener('pagehide', () => { this._flush(); });
+          document.addEventListener('visibilitychange', () => { if (document.hidden) this._flush(); });
+        }
+        if (this._loaded) return 0;
+        const want = (Array.isArray(keys) ? keys : []).map(k => this.keyOf(k)).filter(Boolean)
+          .filter(k => !this._map.has(k));
+        if (!want.length) return 0;
+        try {
+          const rows = (window.Api && Api.cacheGetMany) ? await Api.cacheGetMany(this._store, want) : [];
+          return this._ingest(rows);
+        } catch (e) { return 0; }
+      },
       /* bind 等待 hydrate 后原地换图；返回「这次读回了多少条」——
          页面拿它决定要不要整表重画（0 条就不用动）。 */
       async hydrate() {
@@ -1131,17 +1160,16 @@
           let n = 0;
           try {
             const rows = (window.Api && Api.cacheAll) ? await Api.cacheAll(this._store) : [];
-            (rows || []).filter(r => r && r.k && typeof r.v === 'string' && r.v)
-              .sort((a, b) => (b.ts || 0) - (a.ts || 0)).forEach(r => {
-                const key = this.keyOf(r.k);
-                if (!this._map.has(key)) { this._map.set(key, r.v); n++; }
-                if (key !== r.k) { this._aliases.set(r.k, key); this._dirty.add(key); }
-              });
+            n = this._ingest(rows);
           } catch (e) { console.warn('[Wb] 缩略图缓存读取失败（不影响播放）：', e && e.message); }
-          this._flush();
           return n;
         })();
         return this._loaded;
+      },
+      _flushT: 0,
+      _flushSoon() {
+        if (this._flushT) return;
+        this._flushT = setTimeout(() => { this._flushT = 0; this._flush(); }, 200);
       },
       _save(k, v) {
         const key = this.keyOf(k);
@@ -1150,9 +1178,29 @@
         if (!key || !v || v.length > this.MAXBYTES) return;
         this._map.set(key, v);
         this._dirty.add(key);
-        this._flush();                    // 不 debounce：提帧后马上提交，快速切页也尽早落盘
+        /* 200ms 合并：一批缩略图接连出图时逐条 PUT 会把代理刷爆（每次 PUT 都改内存索引 +
+           满表时重排），而内存表已经即时更新，晚 200ms 落盘不影响同页命中。
+           切页 / 关标签的 visibilitychange 会调 _flush 立刻补发（见 hydrate 里那一份监听）。 */
+        this._flushSoon();
+      },
+      /* 别处已经解码出同一份素材的首帧时（导演台切片那一趟 WebCodecs 解码），把这张图回填
+         公共缓存：之后任务卡 / 素材卡 / 任何用 Wb.thumbs 的地方直接命中，不必再开一只解码器
+         解第二遍。键走 keyOf 归一化，与导演台 sliceKey 是同一把尺（见 frames.js）。
+         only-if-empty：已经有图就不覆盖（已有的是 512px 的正经缩略图，切片帧只有 160px）；
+         同时把在途的抽帧任务认成已完成，避免回填后队列里那只旧任务又解一遍。 */
+      putFrame(src, dataUrl) {
+        const key = this.keyOf(src);
+        if (!key || !dataUrl || this.get(key)) return false;
+        this._save(key, dataUrl);
+        const job = this._jobs.get(key);
+        if (job && job.running) {
+          job.running = false;
+          try { this._finish(job, dataUrl); } catch (e) {}
+        }
+        return true;
       },
       _flush() {
+        if (this._flushT) { clearTimeout(this._flushT); this._flushT = 0; }
         if (this._saving) return this._saving;
         const batch = new Map([...this._dirty].map(k => [k, this._map.get(k)]).filter(([, v]) => v));
         if (!batch.size) return Promise.resolve(true);

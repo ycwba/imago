@@ -158,6 +158,32 @@ function createCacheRoutes(ctx) {
 
     if (req.method === 'GET') {
       const s = tableState(t);
+      /* 按一批 key 取（?keys=k1,k2,...，每个 key 自身已 encodeURIComponent）：
+         首屏只需要当前页用到的那几十条缩略图，整表拉回会把几千条（几十 MB）全读一遍。
+         命中一条写一条，跳过没命中的；按现有单 key 的取法复用同一份内存索引。 */
+      const keysParam = urlObj.searchParams.get('keys');
+      if (keysParam) {
+        const wanted = keysParam.split(',').filter(Boolean).slice(0, 500);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        const writePart = c => new Promise(resolve => {
+          if (res.write(c) === false) { res.once('drain', resolve); res.once('close', resolve); } else resolve();
+        });
+        await writePart('{"items":[');
+        let first = true;
+        for (const k of wanted) {
+          if (res.destroyed) break;
+          const e = s.byKey.get(k);
+          if (!e) continue;
+          let buf;
+          try { buf = await fs.promises.readFile(binOf(t, e.id)); } catch (err) { continue; }
+          e.at = Date.now();
+          await writePart((first ? '' : ',') + JSON.stringify({ k: e.key, v: buf.toString('utf8'), ts: e.at }));
+          first = false;
+        }
+        await writePart(']}');
+        res.end();
+        return true;
+      }
       if (!key) {
         /* slices 存的是二进制帧（packFrames 排布表），按文本整表吐出去 = 魔数对不上、
            读回来全部静默丢帧 —— 只许 thumbs 走整表 hydrate，slices 要哪张按 key 取。 */

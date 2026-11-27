@@ -127,20 +127,23 @@ const PageFrame = {
   setup(props) {
     const host = ref(null);
     const saved = new Map();
-    const roots = () => {
-      const box = host.value;
-      if (!box) return [];
-      return [box.firstElementChild, ...box.querySelectorAll('*')].filter(Boolean);
-    };
     const save = () => {
-      if (!host.value || !host.value.isConnected) return;
-      for (const el of roots()) {
+      const box = host.value;
+      if (!box || !box.isConnected) return;
+      /* TreeWalker 惰性遍历：原来 [firstElementChild, ...querySelectorAll('*')] 会一次性建出
+         整页几千个节点的数组再 spread 一遍（切页那一刻的同步长任务），保存滚动位置其实
+         只看 scrollTop/scrollLeft 非零的那些。walk 不分配数组，逐个过。 */
+      const saveScrollOf = el => {
         if (el.scrollTop || el.scrollLeft) saved.set(el, { t: el.scrollTop, l: el.scrollLeft });
         /* 回到 0 的容器要把旧账清掉：0 是 falsy，只跳过不删的话，上一次离开时记下的
            位置会永远赖着 —— 用户明明滚回了顶部，再进来还是被拽回老地方（看起来就是
            「每次打开都自动跳到最底下」）。 */
         else if (saved.has(el)) saved.delete(el);
-      }
+      };
+      if (box.firstElementChild) saveScrollOf(box.firstElementChild);
+      const w = document.createTreeWalker(box, NodeFilter.SHOW_ELEMENT);
+      let n = w.nextNode();
+      while (n) { saveScrollOf(n); n = w.nextNode(); }
     };
     onDeactivated(save);
     /* KeepAlive 的 deactivated 可能在 DOM 已移走之后才跑，外壳换页前先发一声。 */

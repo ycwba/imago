@@ -224,6 +224,14 @@ const write = (p, body) => { fs.mkdirSync(path.dirname(p), { recursive: true });
     const pack = hub.backupStore.exportPack();
     ok(pack.version === 2 && typeof pack.checksum === 'string' && pack.state && pack.prompts,
       '整包导出没带齐版本 / 校验和 / 业务键 / 归档');
+    /* 流式摘要必须与老公式 sha256(JSON.stringify(body)) 逐字节一致：
+       快照 verify / 恢复 / 整包导入都按老公式重算 checksum，摘要一漂老快照全都拒绝恢复。 */
+    /* exportPack 的 checksum 是对 collectSnapshotBody 那份 body 算的（version / ts / checksum
+       是包外层加的），所以比对对象要去掉这三把外层键。 */
+    const packBody = Object.assign({}, pack);
+    delete packBody.version; delete packBody.ts; delete packBody.checksum;
+    ok(pack.checksum === require('crypto').createHash('sha256').update(JSON.stringify(packBody)).digest('hex'),
+      '快照 checksum 与老公式 sha256(JSON.stringify(body)) 逐字节一致');
     hub.writeKey('k', 'again');
     hub.backupStore.restorePack(pack);
     ok(hub.readKey('k') === 'original', '整包导入没把业务键写回来');
@@ -374,6 +382,45 @@ const write = (p, body) => { fs.mkdirSync(path.dirname(p), { recursive: true });
     const after = JSON.parse(fs.readFileSync(statePath, 'utf8'));
     ok(after.keys['123'].body === '变了的内容' && after.checksum === legacyChecksum(after.keys),
       '真变更照常落盘，checksum 与老公式仍然一致');
+  }
+
+  /* ---------- 批量写：多键一次落盘，checksum 仍逐字节兼容 ----------
+     DataSync 的 flush 把突发窗口里几把键攒成一次 /data/batch；服务端对整批只留一份快照、
+     只整包重写一次 state.json。判据验三件事：整批都进盘、checksum 与老公式一致、
+     同内容再整批写不落盘（mtime 不变）。 */
+  {
+    const dir = mkDir('batch');
+    const hub = hubOf(dir).hub;
+    const statePath = path.join(dir, '.data', 'state.json');
+    const legacyChecksum = keys => require('crypto').createHash('sha256')
+      .update(JSON.stringify(Object.keys(keys).sort().map(k => [k, keys[k].body]))).digest('hex');
+    const batch = [
+      { key: 'sk_bal_a', body: '余额甲' },
+      { key: 'sk_bal_b', body: '余额乙' },
+      { key: 'usage', body: JSON.stringify({ n: 3 }) },
+    ];
+    const r = hub.writeKeys(batch);
+    ok(r.written === 3 && r.results.length === 3, '批量写回报三把键都写了');
+    const raw = fs.readFileSync(statePath, 'utf8');
+    const parsed = JSON.parse(raw);
+    ok(batch.every(x => parsed.keys[x.key] && parsed.keys[x.key].body === x.body),
+      '批量写的三把键都进了 state.json');
+    ok(parsed.checksum === legacyChecksum(parsed.keys), '批量写的 checksum 与老公式逐字节一致');
+    const mt1 = fs.statSync(statePath).mtimeMs;
+    const r2 = hub.writeKeys(batch.map(x => ({ key: x.key, body: x.body })));
+    ok(r2.written === 0, '同内容整批再写：written 为 0');
+    ok(fs.statSync(statePath).mtimeMs === mt1 && fs.readFileSync(statePath, 'utf8') === raw,
+      '同内容整批再写：state.json 一个字节都没重写');
+    /* 非法键整批拒绝，不写半批。 */
+    let refused = '';
+    try { hub.writeKeys([{ key: 'good_key', body: 'v' }, { key: 'bad/key', body: 'v' }]); }
+    catch (e) { refused = e.message; }
+    ok(/非法/.test(refused), '批量写遇到非法键整批拒绝');
+    ok(!JSON.parse(fs.readFileSync(statePath, 'utf8')).keys.good_key, '非法批没有写入半批');
+    /* /data/batch 端点：走 hub.handleData，键在 body 里。 */
+    const ep = await call(hub.handleData, { method: 'POST', url: '/data/batch', headers: {}, probeBody: JSON.stringify({ items: [{ key: 'batch_ep', body: 'via-endpoint' }] }) });
+    ok(ep.status === 200 && ep.json && ep.json.ok === true && ep.json.written === 1, '/data/batch 端点返回 ok');
+    ok(hub.readKey('batch_ep') === 'via-endpoint', '/data/batch 端点真的把键写进状态仓');
   }
 
   /* 收尾：还原环境变量、删掉整棵探针目录 */

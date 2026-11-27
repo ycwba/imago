@@ -65,11 +65,27 @@
   document.documentElement.dataset.mobileTabs = '1';
   const start = () => {
     scan();
-    /* 页面是按需挂载的（KeepAlive）：盯着 #app，新页面挂上来就补一条 */
+    /* 页面是按需挂载的（KeepAlive）：盯着 #app，新页面挂上来就补一条。
+       只看「有没有新页面根节点进来」才 scan —— 之前页面内任何重画（导演台每拖一下、
+       列表翻页都整块 innerHTML）都会触发 MO → scan() 遍历所有页签名，白做一遍。
+       KeepAlive 的页面是整棵子树一次性插进来的，新增节点里一定能找到 .director-page
+       或 .studio-page；找不到就说明这次变动只是页面内部，无需 scan。 */
     const app = document.getElementById('app') || document.body;
+    const PAGE_SEL = PAGES.map(p => p.root).join(',');
     let t = 0;
-    new MutationObserver(() => { if (!t) t = requestAnimationFrame(() => { t = 0; scan(); }); })
-      .observe(app, { childList: true, subtree: true });
+    new MutationObserver(ms => {
+      let fresh = false;
+      for (const m of ms) {
+        if (!m.addedNodes || !m.addedNodes.length) continue;
+        for (const node of m.addedNodes) {
+          if (node.nodeType !== 1) continue;
+          if ((node.matches && node.matches(PAGE_SEL)) || node.querySelector(PAGE_SEL)) { fresh = true; break; }
+        }
+        if (fresh) break;
+      }
+      if (!fresh) return;
+      if (!t) t = requestAnimationFrame(() => { t = 0; scan(); });
+    }).observe(app, { childList: true, subtree: true });
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

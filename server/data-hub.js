@@ -140,10 +140,24 @@ function bodyFragsOf(k, body) {
   }
   return hit;
 }
-const checksumOf = keys => sha256('[' + Object.keys(keys).sort().map(k => {
-  const f = bodyFragsOf(k, keys[k].body);
-  return '[' + f.keyFrag + ',' + f.bodyFrag + ']';
-}).join(',') + ']');
+/* 校验和：逐片段喂给 sha256，不再先拼一整份 11MB 字符串再算 —— 那一份中间串每次写键
+   都要构造一遍（join 几十个键的转义片段 + 顶层括号），是周期性卡顿的一笔固定开销。
+   **输出必须与老公式逐字节一致**：老公式是
+     sha256('[' + sortedKeys.map(k => '[' + keyFrag + ',' + bodyFrag + ']').join(',') + ']')
+   下面按同一顺序 update 同一批字节，摘要必然相同（hash.update 分段与一次喂入等价），
+   tests/data-hub.cjs 的 legacyChecksum 逐字节对照与云同步指纹因此都不受影响。 */
+const checksumOf = keys => {
+  const h = crypto.createHash('sha256');
+  h.update('[');
+  const sorted = Object.keys(keys).sort();
+  for (let i = 0; i < sorted.length; i++) {
+    if (i) h.update(',');
+    const f = bodyFragsOf(sorted[i], keys[sorted[i]].body);
+    h.update('['); h.update(f.keyFrag); h.update(','); h.update(f.bodyFrag); h.update(']');
+  }
+  h.update(']');
+  return h.digest('hex');
+};
 /* 整包文本的唯一拼装口（persist / restoreKeys / migrate 三处共用）：
    输出与 JSON.stringify({ version, updatedAt, checksum, keys }) 逐字节一致。 */
 const serializeState = next => '{"version":' + JSON.stringify(next.version)
@@ -240,6 +254,45 @@ function createStateStore(opts) {
     s.keys[k] = { body: text, size: Buffer.byteLength(text), mtime: Date.now() };
     persist();
     return { key: k, size: s.keys[k].size, mtime: s.keys[k].mtime };
+  }
+  /* 一次改多键、只落一次盘。DataSync 突发窗口里常有几把键同时到期（用量、余额、
+     任务账、skills 各写各的），逐把走 writeKey 就是逐把 11MB 原子重写 + 逐把快照。
+     这里把「改内存表 → 留快照 → persist」三步对整批只做一次；语义与逐把写一致：
+       · 同内容键跳过（不改 mtime、不留快照）；
+       · 非法的 / 空的 / 带 NUL 的键整批拒绝（不写半批）；
+       · 快照 reason 按覆盖记一次（不带单键名，快照正文是整包，本来也与单键无关）。 */
+  function writeKeys(entries) {
+    const list = Array.isArray(entries) ? entries : [];
+    if (!list.length) return { written: 0, results: [] };
+    const s = load();
+    if (degraded) throw new Error(degraded);
+    const staged = [];
+    for (const e of list) {
+      const k = String((e && e.key) || '');
+      if (!DATA_KEY_RE.test(k)) throw new Error('非法的数据键名：' + k);
+      const text = Buffer.isBuffer(e.body) ? e.body.toString('utf8') : String(e.body == null ? '' : e.body);
+      if (!text.length) throw new Error('内容是空的：' + k);
+      if (text.includes(String.fromCharCode(0))) throw new Error('内容含 NUL 字节，拒绝写入：' + k);
+      staged.push({ k, text });
+    }
+    const now = Date.now();
+    const changed = staged.filter(({ k, text }) => {
+      const old = s.keys[k];
+      return !old || old.body !== text;
+    });
+    if (!changed.length) {
+      return { written: 0, results: staged.map(({ k }) => {
+        const o = s.keys[k];
+        return { key: k, size: o.size, mtime: o.mtime };
+      }) };
+    }
+    noteSnapshot('before-batch-overwrite', { keys: changed.map(x => x.k) });
+    for (const { k, text } of changed) s.keys[k] = { body: text, size: Buffer.byteLength(text), mtime: now };
+    persist();
+    return {
+      written: changed.length,
+      results: staged.map(({ k }) => ({ key: k, size: s.keys[k].size, mtime: s.keys[k].mtime })),
+    };
   }
   function deleteKey(key, noBak) {
     const k = String(key);
@@ -344,6 +397,31 @@ function createStateStore(opts) {
       return true;
     }
     if (!req.url.startsWith('/data/')) return false;
+    /* 批量写：突发窗口里到期的几把键一次落盘。键在 body 里，不在路径上。 */
+    if (dataPath === '/data/batch' && req.method === 'POST') {
+      readBody(req, res, 32 * 1024 * 1024).then(buf => {
+        if (buf == null) return;
+        try {
+          const j = JSON.parse(buf.toString('utf8') || '{}');
+          const items = Array.isArray(j && j.items) ? j.items : [];
+          const r = writeKeys(items.map(it => ({ key: it && it.key, body: it && it.body })));
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: true, written: r.written, results: r.results }));
+        } catch (e) {
+          log('[data] 批量写入失败：' + e.message);
+          if (!res.headersSent) {
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: { message: '批量写入数据文件失败：' + e.message } }));
+          } else try { res.end(); } catch {}
+        }
+      }).catch(e => {
+        if (!res.headersSent) {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: { message: '读取批量请求失败：' + e.message } }));
+        }
+      });
+      return true;
+    }
     const key = safeDecode(req.url.slice('/data/'.length).split('?')[0]);
     if (!DATA_KEY_RE.test(key)) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -403,7 +481,7 @@ function createStateStore(opts) {
 
   load();
   return {
-    dataDirPath, dataFileOf, dataList, dataWriteRaw, readKey, writeKey, deleteKey, restoreKeys,
+    dataDirPath, dataFileOf, dataList, dataWriteRaw, readKey, writeKey, writeKeys, deleteKey, restoreKeys,
     handleData, statePath,
     get state() { return load(); },
     get degraded() { return degraded; },
@@ -499,7 +577,35 @@ function createBackupStore(opts) {
       key: (extra && extra.key) || '',
     };
   }
-  const checksumOfSnapshot = body => sha256(JSON.stringify(body));
+  /* 快照校验和：逐片段喂 JSON 字节给 sha256，不再先 JSON.stringify 出整份 58MB 字符串。
+     键序必须与 JSON.stringify 逐字节一致：整数样键在前（升序）、其余按插入序，数组按下标。
+     摘要相同才不会让老快照的 checksum 对不上（verify / restore / 整包导入都按老公式重算）。 */
+  function hashJsonValue(h, v) {
+    if (v === null || typeof v !== 'object') { h.update(JSON.stringify(v)); return; }
+    if (Array.isArray(v)) {
+      h.update('[');
+      for (let i = 0; i < v.length; i++) { if (i) h.update(','); hashJsonValue(h, v[i]); }
+      h.update(']');
+      return;
+    }
+    h.update('{');
+    /* 与 Object.keys 的枚举序一致：类整数键先升序，再其余插入序。 */
+    const keys = Object.keys(v);
+    const ints = keys.filter(k => /^(0|[1-9]\d*)$/.test(k) && Number(k) <= 4294967294).sort((a, b) => Number(a) - Number(b));
+    const rest = keys.filter(k => ints.indexOf(k) < 0);
+    let first = true;
+    for (const k of ints.concat(rest)) {
+      if (!first) h.update(',');
+      first = false;
+      h.update(JSON.stringify(k)); h.update(':'); hashJsonValue(h, v[k]);
+    }
+    h.update('}');
+  }
+  const checksumOfSnapshot = body => {
+    const h = crypto.createHash('sha256');
+    hashJsonValue(h, body);
+    return h.digest('hex');
+  };
   function createSnapshot(reason, extra) {
     const c = load();
     if (degraded) throw new Error(degraded);
@@ -2522,7 +2628,7 @@ function createDataHub(opts) {
   return {
     dataDirPath: stateStore.dataDirPath, dataFileOf: stateStore.dataFileOf,
     dataList: stateStore.dataList, dataWriteRaw: stateStore.dataWriteRaw,
-    readKey: stateStore.readKey, writeKey: stateStore.writeKey,
+    readKey: stateStore.readKey, writeKey: stateStore.writeKey, writeKeys: stateStore.writeKeys,
     deleteKey: stateStore.deleteKey, restoreKeys: stateStore.restoreKeys,
     handleData: stateStore.handleData, handleCloud: cloud.handleCloud,
     handlePrompts: prompts.handlePrompts, handleBackup: backup.handleBackup,
