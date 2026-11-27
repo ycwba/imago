@@ -500,9 +500,9 @@ function topBoolValue(decl, on) {
   /* 旧代理没有这一条 → 404 当「没读到」（返回 null），**不许当 0 字节**：
      「数不到」与「盘上是空的」是两件事，说成后者会让人以为产物丢了。
      `retry: 0`：这是一次真扫盘（可能读到几百 MB），重一次就把用户的盘再翻一遍。 */
-  async function assetsUsage() {
+  async function assetsUsage(fresh) {
     try {
-      return await rawFetch('/assets-usage', { method: 'GET', cache: 'no-store', retry: 0, timeout: 60000 });
+      return await rawFetch('/assets-usage' + (fresh ? '?fresh=1' : ''), { method: 'GET', cache: 'no-store', retry: 0, timeout: 60000 });
     } catch (e) {
       if (e && e.status === 404) return null;
       throw e;

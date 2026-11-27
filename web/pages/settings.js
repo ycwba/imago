@@ -2587,7 +2587,8 @@ const SettingsView = {
         .concat(Api.usageLines(u)).join('\n');
     }
     function syncUsageCopyBtn() { usageCopyDisabled.value = !lastUsage; }
-    async function refreshUsage() {
+    async function refreshUsage(fresh) {
+      /* fresh = 「重新数一遍」那一档：绕过代理侧 30s 的用量报告缓存 */
       /* 这一格三条出口都整块 innerHTML 重来（读不到 / 代理太旧 / 真读数，高度差很多）：
          「重新数一遍」那一下用户就站在这张卡上，所以点名这一页在滚的那条文档还视口。 */
       const writeRows = html => {
@@ -2595,7 +2596,7 @@ const SettingsView = {
       };
       usageInfo.value = '';
       let u = null;
-      try { u = await Api.assetsUsage(); }
+      try { u = await Api.assetsUsage(fresh); }
       catch (e) {
         lastUsage = null; syncUsageCopyBtn();
         writeRows('<div class="ui-note err">数不出本机资产库：' + window.esc(errText(e)) + '</div>');
@@ -2619,7 +2620,8 @@ const SettingsView = {
     async function recountUsage() {
       if (usageBusy.value) return;
       usageBusy.value = true;
-      try { await refreshUsage(); } finally { usageBusy.value = false; }
+      /* 「重新数一遍」点名 fresh：代理侧 30s 的用量缓存对这一下不生效 */
+      try { await refreshUsage(true); } finally { usageBusy.value = false; }
     }
     async function copyUsage() {
       if (!lastUsage) { Toast.status('现在没有可复制的读数：先点「重新数一遍」', 'err'); return; }

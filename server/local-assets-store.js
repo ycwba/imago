@@ -1186,6 +1186,11 @@ function createLocalAssetsStore(deps) {
     if (!clean) return null;
     const missAt = repairMiss.get(clean);
     if (missAt && Date.now() - missAt < REPAIR_MISS_TTL) return null;
+    /* 过期项顺手扫掉：负缓存只进不出的话长跑只增不减（键都是被轮询过的号）。 */
+    if (repairMiss.size) {
+      const now = Date.now();
+      for (const [k, at] of repairMiss) { if (now - at >= REPAIR_MISS_TTL) repairMiss.delete(k); }
+    }
     /* 判据只有 `adoptBodyByHint` 一份：按名里的可移植尾标找文件、同号旧行在原行上改
        （保住 upstream / detail）、文件已归给别的账时只挂别名不重开账 —— 全在那一枚里。
        这里只多两件事：负缓存（不存在的号 60 秒内不再扫库根）与「把真账行交回去」。
@@ -1242,8 +1247,15 @@ function createLocalAssetsStore(deps) {
     if (!Number.isFinite(t) || t <= 0) return mtimeMs || 0;
     return t;
   }
-  async function localUsageScan() {
+  /* 用量体检报告缓存：键 = 库根 + 账本版本 + 30 秒。设置页每开一次都强制全库重扫
+     （dirScan(true) 绕过 30s TTL），账没动时那趟全走是白付的；账一变（写 / 删 / 重绑）
+     indexStore 的 rev 就变，缓存自然失效。 */
+  let usageScanMemo = null;   // { at, root, rev, report }
+  const USAGE_SCAN_TTL = 30 * 1000;
+  async function localUsageScan(fresh) {
     const dir = DIR();
+    if (!fresh && usageScanMemo && usageScanMemo.root === dir && usageScanMemo.rev === indexStore.version()
+      && Date.now() - usageScanMemo.at < USAGE_SCAN_TTL) return usageScanMemo.report;
     let 目录 = { 路径: dir, 状态: '可写' };
     try {
       const st = fs.statSync(dir);
@@ -1378,7 +1390,7 @@ function createLocalAssetsStore(deps) {
       ? 多出份 ? '压了 ' + 多出份 + ' 份重复' : '没有重复'
       : '还没有产物';
 
-    return {
+    const report = {
       at: Date.now(),
       目录, 档: cls, 芯片: chip, 因由,
       总: { 字节: 总字节, 文件数: files.length, 索引条数: idxList.length, 上限: LOCAL_INDEX_MAX, 顶到上限 },
@@ -1392,6 +1404,8 @@ function createLocalAssetsStore(deps) {
       最大, 最旧,
       几条: USAGE_TOP,
     };
+    usageScanMemo = { at: report.at, root: dir, rev: indexStore.version(), report };
+    return report;
   }
   /* 本地文件读取：支持 Range（播放器可拖动进度），带长缓存（同一 id 内容恒定） */
   /* 文件流 → 响应：读流出错（文件被删、被别的进程占用、磁盘读失败）时 pipe 只会抛一个没人接的 error，

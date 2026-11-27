@@ -1785,6 +1785,11 @@ function createPromptsStore(opts) {
     const mk = dir + '' + id;
     const missAt = promptMiss.get(mk);
     if (missAt && Date.now() - missAt < PROMPT_MISS_MS) return [];
+    /* 过期项顺手扫掉：负缓存只进不出的话长跑只增不减。 */
+    if (promptMiss.size) {
+      const now = Date.now();
+      for (const [k, at] of promptMiss) { if (now - at >= PROMPT_MISS_MS) promptMiss.delete(k); }
+    }
     let meta;
     try { meta = readDirMetaRows(dir); } catch { return []; }
     const out = [];
