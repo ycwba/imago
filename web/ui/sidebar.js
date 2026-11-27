@@ -212,6 +212,7 @@
      收起 / 展开时那张卡从藏到显（或反过来），换场之后要重新量一次卡列表的高度；
      气泡是贴着压缩块摆的，压缩块没了（展开）它就该收掉 —— 不然会停在一条已经变宽的侧栏旁边。 */
   let sbOpenLast = null;
+  let lastShape = '';
   function apply() {
     const m = mode();
     const o = m === 'open';
@@ -236,8 +237,16 @@
     document.documentElement.style.setProperty('--sbw', n ? '0px' : o ? w + 'px' : (m === 'slim' ? SLIM_W + 'px' : '0px'));
     /* 收起 ↔ 展开改的是左边那一条带的宽度，而悬浮球只有 z=56、侧栏 90 —— 球停在被让出/占掉的那一条里
        就点不到了（等于把助手弄丢）。发一个通知，ai-chat.js 监听后按新的 --sbw 重新摆一次。
-       放在 apply() 末尾：点 logo、启动、窗口 resize 三条路径都走这里，不用在每处各发一遍。 */
-    window.dispatchEvent(new CustomEvent('sb:toggle'));
+       放在 apply() 末尾：点 logo、启动、窗口 resize 三条路径都走这里，不用在每处各发一遍。
+       形态没变就不发：resize 链上每个事件都广播一遍的话，球与浮窗要跟着做 2~4 轮
+       「读布局 → 写样式 → 再读布局」。启动那一次（lastShape 为空）照发，球总得摆一次。 */
+    /* 球避让的是**生效宽度**：收起 / 窄形态下 w 根本不显示，键按 --sbw 实际值算 */
+    const effW = n ? '0' : o ? String(w) : (m === 'slim' ? String(SLIM_W) : '0');
+    const shapeKey = m + '|' + effW;
+    if (shapeKey !== lastShape) {
+      lastShape = shapeKey;
+      window.dispatchEvent(new CustomEvent('sb:toggle'));
+    }
   }
   /* 侧栏里有几处「看着是按钮、其实是 span/div」：鼠标能点，键盘 Tab 不到、Enter 也不动。
      与其把它们换成 <button type="button">（会带进 UA 样式、把侧栏那一排对齐重排一遍），
@@ -369,7 +378,12 @@
      栏宽、收起态、悬浮球避让全在 apply() 里算，所以把这个钩子递出去（和 __themeApply 同一类）。 */
   window.__sbApplyOpen = () => { mem.mode = null; apply(); };
   window.__sbThemePaint();
-  window.addEventListener('resize', apply);
+  /* resize 上一次事件链要读好几处布局（球、浮窗都在监听），rAF 合帧：拖窗沿时一帧只重排一次 */
+  let applyRaf = 0;
+  window.addEventListener('resize', () => {
+    if (applyRaf) return;
+    applyRaf = window.requestAnimationFrame(() => { applyRaf = 0; apply(); });
+  });
   /* 跨过手机断点时：抽屉先收起，再按新的宽度重排 */
   if (MOBILE_Q) {
     const onBp = () => { mem.mobOpen = false; apply(); if (curFile && window.__sbSetActive) window.__sbSetActive(curFile); };

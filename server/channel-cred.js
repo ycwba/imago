@@ -24,8 +24,13 @@ function providerOf(ctx, id) {
    「用渠道那把密钥」永远读不到设置页里填的那把，设置页明明显示「已填密钥」。 */
 function mirrored(ctx, kind, kid) {
   if (!kid) return '';
+  /* 渠道密钥早就搬进状态仓了（sk_key_* 是 state.json 里的一把键）：读它走 readKey。
+     原来这里按 `dataFileOf(key).json` 读盘 —— 那个路径只是给读数报位置用的虚拟名，
+     迁移后文件根本不在；ASR 那一侧的 ctx 甚至没注入 dataFileOf（直接抛被 catch 成空）。
+     两边都读到空，设置页里填的渠道密钥在这两条通道上永远「没填」，静默退回 .env。 */
   let raw = '';
-  try { raw = fs.readFileSync(ctx.dataFileOf(kind + kid), 'utf8'); } catch { return ''; }
+  try { raw = ctx.readKey(kind + kid); } catch { return ''; }
+  if (raw == null) return '';                        // 状态仓里没有这一键（readKey 回 null）
   const text = String(raw).trim();
   if (!text) return '';
   if (text.startsWith('{')) {

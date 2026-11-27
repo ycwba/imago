@@ -4178,7 +4178,9 @@ const StudioView = {
         }
         loadAudioTasks();
         paintLeft();
-        Wb.thumbs.hydrate().then(n => { if (n && !bootStopped) { try { renderAll(); } catch (e) {} } }).catch(() => {});
+        /* 全表 hydrate 退到空闲时（首屏缩略图走 bind 的按需批量取数） */
+        const runStudioThumbFull = () => { Wb.thumbs.hydrate().then(n => { if (n && !bootStopped) { try { renderAll(); } catch (e) {} } }).catch(() => {}); };
+        if (window.requestIdleCallback) window.requestIdleCallback(runStudioThumbFull, { timeout: 4000 }); else setTimeout(runStudioThumbFull, 1200);
         loadServer(1).then(() => { if (!bootStopped && PAGE_MODE === 'more') setTimeout(autoLoadMore, 60); })
           .catch(() => {})
           .then(() => { if (!bootStopped) tally.run(); });

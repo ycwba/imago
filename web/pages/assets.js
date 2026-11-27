@@ -1465,7 +1465,10 @@ export default {
       if (window.fillIcons) window.fillIcons(pageEl.value);
       try { await load(); } catch (e) { console.warn('[assets] 加载失败：', e); }
       await followRouteQuery();
-      window.Wb.thumbs.hydrate().then(n => { if (n && started) renderGrid(); }).catch(() => {});
+      /* 全表 hydrate 退到空闲时：首屏的缩略图由 bind 的按需批量取数（?keys=）承担，
+         整表那几十 MB 不再跟首屏抢带宽（挂树直读 _map 的那几处靠它补全）。 */
+      const runAssetsThumbFull = () => { window.Wb.thumbs.hydrate().then(n => { if (n && started) renderGrid(); }).catch(() => {}); };
+      if (window.requestIdleCallback) window.requestIdleCallback(runAssetsThumbFull, { timeout: 4000 }); else setTimeout(runAssetsThumbFull, 1200);
     });
 
     onBeforeUnmount(() => {

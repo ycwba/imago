@@ -182,12 +182,24 @@ function createOutboundRoutes(ctx) {
       };
       const target = await takeOutboundUrl(req, res, '/fetch?url=', 'fetch', localFallback);
       if (!target) return;
+      /* 与 /getv 对齐：Range 透传 + 连接复用 + 成功给缓存 —— /fetch 不只是下载通道，
+         text-ai 取图与媒体兜底地址也走它：重复取图每次重建 TLS、浏览器零缓存的账
+         一次一次付。dl=1 的下载那一路仍 no-store（下载不进 HTTP 缓存）。 */
+      const upHeaders = { 'user-agent': 'local-workbench' };
+      if (req.headers.range) upHeaders.range = req.headers.range;
       let attempt = 0;
       const go = () => {
         attempt++;
-        const up = upRequest(target, { headers: { 'user-agent': 'local-workbench', connection: 'close' } }, ur => {
+        const up = upRequest(target, { method: req.method === 'HEAD' ? 'HEAD' : 'GET', keepAlive: true, headers: upHeaders }, ur => {
           if (ur.statusCode >= 400 && localFallback()) { ur.resume(); return; }
-          res.writeHead(ur.statusCode, { 'content-type': ur.headers['content-type'] || 'application/octet-stream', 'cache-control': 'no-store' });
+          /* 失败响应绝不缓存、Range 要原样透出、状态码不许压成 200 —— 判据在 passthroughHeaders（与 /getv 同一份）。 */
+          const { st, h } = passthroughHeaders(ur.headers, {
+            status: ur.statusCode,
+            okType: ur.headers['content-type'] || 'application/octet-stream',
+            cacheOk: q.get('dl') ? 'no-store' : 'public, max-age=3600',
+            cors: true,
+          });
+          res.writeHead(st, h);
           pipeUpstream(ur, res, 'fetch');
         });
         up.on('error', e => {

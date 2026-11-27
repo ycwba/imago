@@ -806,7 +806,9 @@ export default {
       window.addEventListener('resize', onFavResize);
       document.addEventListener('keydown', onFavKey);
       await render();
-      Wb.thumbs.hydrate().then(n => { if (n) render(); }).catch(() => {});
+      /* 全表 hydrate 退到空闲时（首屏缩略图走 bind 的按需批量取数） */
+      const runFavThumbFull = () => { Wb.thumbs.hydrate().then(n => { if (n) render(); }).catch(() => {}); };
+      if (window.requestIdleCallback) window.requestIdleCallback(runFavThumbFull, { timeout: 4000 }); else setTimeout(runFavThumbFull, 1200);
       Fav.refillPrompts(() => {
         /* 提示词补全只换卡片上那一行标题，不整表重画（正在敲的备注框不能被打断）。 */
         const map = new Map(Fav.list().map(x => [x.key, x]));

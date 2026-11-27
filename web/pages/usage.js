@@ -574,13 +574,18 @@ export default {
       aiModelRows.value = [...byModel.entries()]
         .sort((a, b) => (b[1].pt + b[1].ct) - (a[1].pt + a[1].ct))
         .map(([model, v]) => ({ model, ...v }));
-      const byDay = new Map();
-      usage.forEach(u => { const k = window.dayKey(u.at); byDay.set(k, (byDay.get(k) || 0) + (u.pt || 0) + (u.ct || 0)); });
+      /* 先按天分组一次（天数与笔数一起数），不再对最近 10 天每天全量 filter 一遍 */
+      const byDay = new Map(), byDayN = new Map();
+      usage.forEach(u => {
+        const k = window.dayKey(u.at);
+        byDay.set(k, (byDay.get(k) || 0) + (u.pt || 0) + (u.ct || 0));
+        byDayN.set(k, (byDayN.get(k) || 0) + 1);
+      });
       const days = [...byDay.entries()].sort((a, b) => b[0].localeCompare(a[0])).slice(0, 10);
       aiDailyRows.value = days.map(([day, tokens]) => ({
         day,
         tokens,
-        calls: usage.filter(u => window.dayKey(u.at) === day).length,
+        calls: byDayN.get(day) || 0,
       }));
       aiLoaded.value = true;
     }

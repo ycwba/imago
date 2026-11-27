@@ -85,6 +85,15 @@ export function createTimeline(E, document, window) {
   const qs = sel => (host ? host.querySelector(sel) : null);
   const qsa = sel => (host ? Array.prototype.slice.call(host.querySelectorAll(sel)) : []);
   const filmNow = () => filmOf();
+  /* deriveTimeline 缓存（与 play.js 同一纪律）：按 clips 数组引用缓存。
+     编辑唯一写入口 commit → writeFilm 整表换新，引用一换表就重算；
+     播放期 paintReadout / geometry 每个 UI 节拍各问一次，几百段时不再每次全量重算。 */
+  let tlMemo = null;
+  function tlOf() {
+    const clips = filmNow().clips || [];
+    if (!tlMemo || tlMemo.ref !== clips) tlMemo = { ref: clips, tl: deriveTimeline(clips) };
+    return tlMemo.tl;
+  }
 
   /* 轨道要画多长：成片（含尾垫）与钉在成片秒最右的那一枚（配音 / 字幕 / 标记）取远的那一个。
      三处（针的夹算、几何、内容层定宽）都走它，不然尺、网格、行底色的右沿跟针能到的最右一秒各说一套。 */
@@ -93,7 +102,7 @@ export function createTimeline(E, document, window) {
   /* ---------------- 播放头几何 ---------------- */
   const lineEl = () => qs('#tlPlayhead');
   const headEl = () => qs('#tlRulerHead');
-  const navTotalNow = () => navSpanOf(deriveTimeline(filmNow().clips).total, filmNow());
+  const navTotalNow = () => navSpanOf(tlOf().total, filmNow());
   const clampPlayhead = t => Math.max(0, Math.min(navTotalNow(), num(t)));
   function playheadX(t, pps = ppsNow()) {
     return tlXOfTime(Math.max(0, num(t)), pps);
@@ -141,7 +150,7 @@ export function createTimeline(E, document, window) {
     const t0 = qs('#tlT0');
     if (t0) t0.textContent = secText(t);
     const t1 = qs('#tlT1');
-    if (t1) t1.textContent = secText(deriveTimeline(filmNow().clips).total);
+    if (t1) t1.textContent = secText(tlOf().total);
     paintBack();
     /* 插针落位后只有右栏那一行读数跟着换（不重画整栏）；订阅者自己要判「这一格画着没有」。 */
     if (onPlayhead) onPlayhead(t);
@@ -150,7 +159,7 @@ export function createTimeline(E, document, window) {
   /* ---------------- 行表（标签列与轨道列共用的一张） ---------------- */
   /* 行键与 film.tracks 的键一致：`image` / `voice` / `voice-N` / `caption` / `caption-N`。 */
   function rowsOf(film) {
-    const tl = deriveTimeline(film.clips);
+    const tl = tlOf();
     const imageLanes = [];
     tl.rows.forEach(row => {
       const lane = Math.max(0, Math.round(num(row.clip && row.clip.ln)));
@@ -188,7 +197,7 @@ export function createTimeline(E, document, window) {
   function ppsNow() { return tlPxPerSec(viewportWidth(), zoom); }
   function geometry() {
     const film = filmNow();
-    const tl = deriveTimeline(film.clips);
+    const tl = tlOf();
     const width = viewportWidth();
     const navTotal = navSpanOf(tl.total, film);
     return {
@@ -380,16 +389,24 @@ export function createTimeline(E, document, window) {
   const flashUntil = new Map();
   let flashTimer = 0;
   const flashClsOf = id => ((flashUntil.get(String(id)) || 0) > Date.now() ? ' flash' : '');
+  /* 闪哪几块：数据记在 flashUntil（重画时 flashClsOf 会补上），节点上**就地** toggle——
+     不再为加 / 摘一个 class 各做一次整板 innerHTML 重建（长片几百段时一次 render()
+     是全量派生 + 全量拼串 + 全量 strip 重排活）。到期那一下把现挂树上的节点摘干净；
+     中途被重画换掉的新节点自带 class（flashClsOf 按到期时刻补），同样摘得到。 */
   function flashBlocks(ids) {
     const until = Date.now() + 2400;
-    (Array.isArray(ids) ? ids : [ids]).forEach(id => { if (id) flashUntil.set(String(id), until); });
-    render();
+    const wanted = (Array.isArray(ids) ? ids : [ids]).map(id => id && String(id)).filter(Boolean);
+    wanted.forEach(id => flashUntil.set(id, until));
+    const pick = root => wanted.map(id => root.querySelectorAll(`[data-clip="${id}"],[data-voice="${id}"],[data-cap="${id}"]`));
+    pick(document).forEach(list => list.forEach(n => n.classList.add('flash')));
     clearTimeout(flashTimer);
     flashTimer = setTimeout(() => {
       const now = Date.now();
-      let hit = false;
-      flashUntil.forEach((t, k) => { if (t <= now) { flashUntil.delete(k); hit = true; } });
-      if (hit) render();
+      const gone = [];
+      flashUntil.forEach((t, k) => { if (t <= now) { flashUntil.delete(k); gone.push(k); } });
+      if (!gone.length) return;
+      gone.forEach(id => document.querySelectorAll(`[data-clip="${id}"],[data-voice="${id}"],[data-cap="${id}"]`)
+        .forEach(n => n.classList.remove('flash')));
     }, 2500);
     return flashUntil.size;
   }
@@ -720,7 +737,7 @@ export function createTimeline(E, document, window) {
 
   /* ---------------- 缩放 ---------------- */
   function zoomBounds() {
-    return { min: Math.max(TL_ZOOM_MIN, tlZoomFloor(deriveTimeline(filmNow().clips).total)), max: TL_ZOOM_MAX };
+    return { min: Math.max(TL_ZOOM_MIN, tlZoomFloor(tlOf().total)), max: TL_ZOOM_MAX };
   }
   function applyZoom(nextZoom, anchorClientX) {
     const bounds = zoomBounds();
@@ -743,6 +760,21 @@ export function createTimeline(E, document, window) {
     syncScroll();
     scheduleStrip();
   }
+  /* 捏合缩放是一连串 wheel 事件：每格都 layoutBoard（全部块逐个写 left/width）+ paintRuler
+     （整把刻度 innerHTML 重建）是连续事件流里最贵的一笔。rAF 合帧 —— 连续捏合只在帧边界
+     落一次最终档位（锚点取最后那次指针位置）；按钮缩放是离散动作，保持直调。 */
+  let zoomRaf = 0;
+  let zoomPend = null;
+  function applyZoomSoon(next, anchorClientX) {
+    zoomPend = { next, anchorClientX };
+    if (zoomRaf) return;
+    zoomRaf = window.requestAnimationFrame(() => {
+      zoomRaf = 0;
+      const p = zoomPend;
+      zoomPend = null;
+      if (p) applyZoom(p.next, p.anchorClientX);
+    });
+  }
   /* 缩放停下来之后才重算帧数（每滚一格都重排一遍胶片的代价太大，而且会满屏闪烁）。
      落定那一下也是用户的重试信号：格子宽度换了、采样点跟着换，原来记的「这一刻取不到帧」
      不再作数（frames.js 的退避放行一次，取不到的当场重新排活）。 */
@@ -761,7 +793,7 @@ export function createTimeline(E, document, window) {
   function zoomIn() { applyZoom(zoom * ZOOM_STEP); }
   function zoomOut() { applyZoom(zoom / ZOOM_STEP); }
   function zoomFit() {
-    applyZoom(tlFitZoom(deriveTimeline(filmNow().clips).total));
+    applyZoom(tlFitZoom(tlOf().total));
     if (scrollEl) scrollEl.scrollLeft = 0;
     syncScroll();
   }
@@ -955,9 +987,12 @@ export function createTimeline(E, document, window) {
        · 两指横滑（deltaX）与普通竖向滚动（deltaY）→ **都当横向滚动**：这条时间线本来就是横的，
          两指上下搓一下看到后面的镜头，比「一不小心把比例尺缩到最小」顺手得多；
        · 竖着翻行仍走 Alt / 把指针放到左边标签列（上面那两条分支）。 */
-    if (e.ctrlKey || e.metaKey) { applyZoom(tlZoomByWheel(zoom, e.deltaY), e.clientX); return; }
+    if (e.ctrlKey || e.metaKey) { applyZoomSoon(tlZoomByWheel(zoom, e.deltaY), e.clientX); return; }
     const dx = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-    if (scrollEl && dx) { scrollEl.scrollLeft += dx; syncScroll(); paintRuler(); }
+    /* 横滚只滚（+尺子的 translateX 同步）；刻度补画交给 handleScroll 的「滚出四分之一
+       视野才重画」阈值 —— 这里无条件 paintRuler 的话，触控板连续横滑每秒几十次整把
+       innerHTML 重建，还把 25% 阈值那一路彻底架空。 */
+    if (scrollEl && dx) { scrollEl.scrollLeft += dx; syncScroll(); }
   }
 
   function onPopInput(e) {

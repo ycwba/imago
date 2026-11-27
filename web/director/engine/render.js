@@ -525,7 +525,13 @@ function saveScheduleSlow() { clearTimeout(softSlowTimer); softSlowTimer = setTi
    自己的离屏 video），重画时命中缓存就直接出 <img>，复用旧节点反而会把已经画好的
    那一帧换回空白节点。 */
 function hydrateThumbFrames() {
-  return Wb.thumbs.hydrate().then(n => { if (n) { try { renderScenes(); } catch { /* 缩略图补齐后的重画失败就留着旧画面 */ } } });
+  /* 全表 hydrate 退到空闲时：首屏的缩略图由 bind 的按需批量取数（?keys=）承担；
+     返回一个立刻 resolve 的 promise 保住调用方的 await 形状。 */
+  return Promise.resolve().then(() => {
+    const run = () => Wb.thumbs.hydrate().then(n => { if (n) { try { renderScenes(); } catch { /* 缩略图补齐后的重画失败就留着旧画面 */ } } });
+    if (window.requestIdleCallback) window.requestIdleCallback(() => { run().catch(() => {}); }, { timeout: 4000 });
+    else setTimeout(() => { run().catch(() => {}); }, 1200);
+  });
 }
 /* 工作区里存着的镜头地址是平台产物的**签名外链**（VGENV 的 OSS 地址只管一天）。
    放着不管，第二天这些镜头就是「缩略图永远加载不出来、点开只回一句 Format error」，

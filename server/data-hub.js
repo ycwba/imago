@@ -183,6 +183,9 @@ function createStateStore(opts) {
   let snapshotHook = null;
   let snapshotsPaused = false;
   let migrationLegacy = null;
+  /* 状态表修订号：每次真改内存表 +1。快照的「内容没变」判断只看它，
+     不必每次都把全库读一遍才知道有没有变。 */
+  let rev = 0;
 
   function load() {
     if (state) return state;
@@ -211,6 +214,7 @@ function createStateStore(opts) {
     const next = { version: STATE_VERSION, updatedAt: Date.now(), checksum: checksumOf(state.keys), keys: state.keys };
     const { fsyncWhy } = atomicWrite(statePath(), serializeState(next));
     state = next;
+    rev++;
     if (fsyncWhy) { fsyncDegraded = fsyncWhy; log('[data] state.json 落盘同步退化：' + fsyncWhy); }
     return next;
   }
@@ -319,6 +323,7 @@ function createStateStore(opts) {
     }
     state = { version: STATE_VERSION, updatedAt: Date.now(), checksum: checksumOf(keys), keys };
     const { fsyncWhy } = atomicWrite(statePath(), serializeState(state));
+    rev++;
     if (fsyncWhy) { fsyncDegraded = fsyncWhy; log('[data] 恢复落盘同步退化：' + fsyncWhy); }
     return written;
   }
@@ -352,6 +357,7 @@ function createStateStore(opts) {
     }
     state = { version: STATE_VERSION, updatedAt: Date.now(), checksum: checksumOf(keys), keys };
     atomicWrite(statePath(), serializeState(state));
+    rev++;
     let back;
     try { back = JSON.parse(fs.readFileSync(statePath(), 'utf8')); }
     catch (e) { throw new Error('迁移回读 state.json 失败：' + e.message); }
@@ -491,6 +497,7 @@ function createStateStore(opts) {
     get migrationLegacy() { return migrationLegacy; },
     setSnapshotHook(fn) { snapshotHook = fn; },
     pauseSnapshots(fn) { snapshotsPaused = true; try { return fn(); } finally { snapshotsPaused = false; } },
+    revision() { return rev; },
     CLOUD_STATE_KEY, CLOUD_BASE_KEY,
   };
 }
@@ -551,6 +558,33 @@ function createBackupStore(opts) {
   }
   /* 名字带语义：合并进来的几个模块里本来就有 collect / find / status / reply 这些通用短名，
      同一个大文件里撞上别处的同名定义会被「重复实现」判据当成新长出第二份。 */
+  /* 变更令牌：判断「快照正文会不会变」的廉价指纹。状态表问修订号（逐键带大小与 mtime 兜底），
+     资产索引与提示词归档问盘上 stat；正文里唯一的外部变数 extra.key 一并入令。
+     令牌没变 = 上次收集的那份正文原样有效，跳过「读全部归档文件 + 全包哈希」。 */
+  function snapshotToken(extra) {
+    const keys = stateStore.state.keys;
+    let fp = 'r' + stateStore.revision();
+    for (const k of Object.keys(keys).sort()) {
+      fp += '\u0001' + k + '\u0002' + keys[k].size + '\u0003' + keys[k].mtime;
+    }
+    let aidx = '-';
+    try {
+      const st = fs.statSync(path.join(dataDirPath(), 'local-assets', 'index.json'));
+      aidx = st.size + '\u0002' + Math.round(st.mtimeMs);
+    } catch { /* 还没建过资产索引：不是错误 */ }
+    let pfp = '';
+    try {
+      for (const f of prompts.promptFileList(prompts.promptsDefaultDir())) {
+        pfp += f.name + '\u0002' + f.size + '\u0003' + Math.round(f.mtime) + '\u0001';
+      }
+    } catch { /* 归档目录还没建：不是错误 */ }
+    return fp + '|a' + aidx + '|p' + pfp
+      + '|x' + ((extra && extra.key) || '')
+      + '|l' + ((extra && extra.legacyBaks) ? '1' : '0');
+  }
+  let snapMemo = null;   /* { token, body, checksum }：令牌没变就复用的整包正文 */
+  let snapRev = 0;       /* 快照账变了就 +1（verify 结果随之失效） */
+  let verifyMemo = null; /* { forCache, atRev, result }：账没动就不重算五份 sha256 */
   function collectSnapshotBody(extra) {
     const keys = stateStore.state.keys;
     const state = {};
@@ -610,19 +644,31 @@ function createBackupStore(opts) {
     const c = load();
     if (degraded) throw new Error(degraded);
     const force = !!(extra && extra.force) || FORCED_SNAPSHOT_REASONS.has(String(reason));
-    const body = collectSnapshotBody(extra);
-    const checksum = checksumOfSnapshot(body);
     const latest = c.snapshots[0];
-    if (latest && latest.checksum === checksum && !force) return { created: false, id: latest.id, why: '内容没变' };
+    /* 10 分钟窗口先判：窗口内的覆盖本来就不落新快照（最新那份就是撤销点），
+       这一步只看账面上的时间与原因，不碰正文 —— 写入突发期不必每次都读全部归档 + 全包哈希。 */
     if (!force && latest && Date.now() - latest.ts < BAK_KEEP_MS && String(latest.reason).startsWith('before-')) {
       return { created: false, id: latest.id, why: '10 分钟内已有一份' };
     }
+    const token = snapshotToken(extra);
+    let body, checksum;
+    if (!force && snapMemo && snapMemo.token === token) {
+      body = snapMemo.body;
+      checksum = snapMemo.checksum;
+    } else {
+      body = collectSnapshotBody(extra);
+      checksum = checksumOfSnapshot(body);
+      /* 强制类正文带 legacyBaks 这类令牌外的变数，别让它进缓存。 */
+      if (!force) snapMemo = { token, body, checksum };
+    }
+    if (latest && latest.checksum === checksum && !force) return { created: false, id: latest.id, why: '内容没变' };
     const snap = {
       id: 'snap-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
       ts: Date.now(), reason: String(reason || 'auto'), checksum, body,
     };
     c.snapshots.unshift(snap);
     if (c.snapshots.length > MAX_SNAPSHOTS) c.snapshots.length = MAX_SNAPSHOTS;
+    snapRev++;
     persist();
     lastAutoAt = Date.now();
     log('[backup] 已留快照 ' + snap.id + '（' + snap.reason + '，' + Object.keys(body.state).length + ' 个键）');
@@ -634,11 +680,16 @@ function createBackupStore(opts) {
   }
   function verify() {
     const c = load();
+    /* 账没动过（cache 同一份、快照数没变）就直接回上一次结论：
+       设置页每次打开都问一次 status，五份整包 sha256 不必每次重算。 */
+    if (verifyMemo && verifyMemo.forCache === c && verifyMemo.atRev === snapRev) return verifyMemo.result;
     const bad = [];
     for (const s of c.snapshots) {
       if (!s || !s.body || s.checksum !== checksumOfSnapshot(s.body)) bad.push(s && s.id);
     }
-    return { ok: bad.length === 0, bad, count: c.snapshots.length, degraded };
+    const result = { ok: bad.length === 0, bad, count: c.snapshots.length, degraded };
+    verifyMemo = { forCache: c, atRev: snapRev, result };
+    return result;
   }
   function list() {
     return load().snapshots.map(s => ({
@@ -873,6 +924,9 @@ function createAsrStore(opts) {
      同内容不留、一份备份至少留 10 分钟、备份没成就不覆盖（会抛，调用方照实回错）；
      tmp → fsync → rename，被杀软/同步盘占住时退避重试。这里不再自己拼一份。 */
   const atomic = (p, obj) => writeKey(path.basename(p, '.json'), JSON.stringify(obj, null, 2));
+  /* 任务账是 MB 级大键（分段时间轴 + SRT 文本），转写进行中每次进度都整账重写：
+     pretty print 的缩进白占字节与转义时间，落盘走紧凑串。设置那份小，保留可读缩进。 */
+  const atomicJobs = obj => writeKey('asr-jobs', JSON.stringify(obj));
 
   const loadSettings = () => {
     if (settings) return settings;
@@ -1005,7 +1059,7 @@ function createAsrStore(opts) {
     const keep = {};
     for (const j of all.slice(0, JOB_KEEP)) keep[j.id] = j;
     jobs = keep;
-    atomic(jobsPath, { revision: 1, items: keep });
+    atomicJobs({ revision: 1, items: keep });
   };
   const getJob = id => loadJobs()[String(id || '')] || null;
   const putJob = job => {

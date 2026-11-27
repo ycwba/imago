@@ -66,7 +66,20 @@ export default {
       });
       const docProxy = new Proxy(doc, {
         get(t, p) {
-          if (p === 'getElementById') return id => host.value.querySelector('#' + (window.CSS && CSS.escape ? CSS.escape(id) : id));
+          if (p === 'getElementById') {
+            /* 岛内 id 查询带挂树校验的缓存：播放期每个 UI 节拍都要查好几个 id（配音位置、
+               状态行…），每次全子树 querySelector 是播放态最密的一笔 DOM 扫描。
+               重画换掉的节点 contains 不上了就重查（一趟只有树的深度），不会拿旧节点。 */
+            const idCache = new Map();
+            return id => {
+              const key = String(id || '');
+              const hit = idCache.get(key);
+              if (hit && host.value.contains(hit)) return hit;
+              const node = host.value.querySelector('#' + (window.CSS && CSS.escape ? CSS.escape(key) : key));
+              if (node) idCache.set(key, node); else idCache.delete(key);
+              return node;
+            };
+          }
           if (p === 'querySelector') return sel => host.value.querySelector(sel);
           if (p === 'querySelectorAll') return sel => host.value.querySelectorAll(sel);
           if (p === 'addEventListener') return (type, fn, opts) => add(doc, type, fn, opts);

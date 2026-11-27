@@ -92,7 +92,7 @@
   }
 
   /* 兜底取一帧 → { blob, w, h }（PNG）。which: 'first'|'start'|'last'|undefined + atSeconds 覆盖 */
-  async function grabByVideo(src, which, atSeconds) {
+  async function grabByVideo(src, which, atSeconds, opts) {
     const first = which === 'first' || which === 'start';
     /* File / Blob 不能直接塞给 <video>：给它一枚临时对象地址，收尾一起放掉。 */
     const tmpUrl = isBlobSrc(src) ? URL.createObjectURL(src) : '';
@@ -116,12 +116,22 @@
       }
       const w = v.videoWidth, h = v.videoHeight;
       if (!w || !h) throw new Error('视频里没有可用画面（可能是纯音频或已损坏的文件）');
+      /* 缩略图链（opts.w）：画布直接缩到目标宽 + JPEG 一次编码；
+         缺省仍是全分辨率 PNG（素材库的首/尾帧入库要原图）。 */
+      let cw = w, ch = h, type = 'image/png', q;
+      if (opts && opts.w) {
+        const scale = Math.min(1, (Number(opts.w) || 512) / Math.max(w, h));
+        cw = Math.max(1, Math.round(w * scale));
+        ch = Math.max(1, Math.round(h * scale));
+        type = 'image/jpeg';
+        q = Math.min(1, Math.max(0.3, Number(opts.q) || 0.82));
+      }
       const c = document.createElement('canvas');
-      c.width = w; c.height = h;
-      c.getContext('2d').drawImage(v, 0, 0, w, h);
-      const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+      c.width = cw; c.height = ch;
+      c.getContext('2d').drawImage(v, 0, 0, cw, ch);
+      const blob = await new Promise(r => c.toBlob(r, type, q));
       if (!blob || !blob.size) throw new Error('抓帧失败（画面为空）');
-      return { blob, w, h };
+      return { blob, w: cw, h: ch };
     } finally {
       releaseVideo(v);
       if (tmpUrl) { try { URL.revokeObjectURL(tmpUrl); } catch (e) { /* 放不掉就跟着页面走 */ } }
@@ -223,7 +233,7 @@
      整个解码包在 12 秒 race 里跑：输掉的那一只原本会带着 Input 挂死在解码器上（下面的「一直等
      下一个包」），缩略图轮询反复触发、同一个文件每试一次攒一只 —— 超时即 dispose，work 侧收到
      中断错误后走自己的收尾，调用方照旧退 <video> 兜底。 */
-  async function grabByMb(src, which, atSeconds) {
+  async function grabByMb(src, which, atSeconds, opts) {
     const M = await loadM();
     if (!M) return null;
     const first = which === 'first' || which === 'start';
@@ -257,13 +267,28 @@
         } catch (e) { /* 帧率拿不到就按 0.05 兜底 */ }
         t = Math.max(0, dur - back);
       }
-      const sink = new M.CanvasSink(vt);
+      /* 缩略图链（opts.w）：与 framesByMb 同一套口径——CanvasSink 解码侧直接出目标宽度
+         的小画布，JPEG 一次编码。原来全分辨率解码 → 全分辨率 PNG（4K 一帧 8MP 编码 +
+         33MB 画布）→ 再解码再缩再 JPEG，双重编码两头都占。量不到源宽就退全尺寸 PNG。 */
+      let sinkOpts = null, encQ = 0;
+      if (opts && opts.w) {
+        let stats = null;
+        try { stats = await vt.computePacketStats(1); } catch (e) { stats = null; }
+        const vw = (stats && stats.width) || 0, vh = (stats && stats.height) || 0;
+        encQ = Math.min(1, Math.max(0.3, Number(opts.q) || 0.82));
+        const tw = Math.max(16, Math.min(Number(opts.w) || 512, vw || Number(opts.w) || 512));
+        const th = vw > 0 && vh > 0 ? Math.max(1, Math.round(tw * vh / vw)) : Math.round(tw * 9 / 16);
+        if (vw) sinkOpts = { width: tw, height: th, fit: 'fill' };
+      }
+      const sink = new M.CanvasSink(vt, sinkOpts || undefined);
       let canvas;
       try { canvas = await canvasAt(sink, t); } catch (e) { return null; }
       if (!canvas) return null;
       const w = canvas.width, h = canvas.height;
       if (!w || !h) return null;
-      const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+      const blob = sinkOpts
+        ? await new Promise(r => { try { canvas.toBlob(r, 'image/jpeg', encQ); } catch (e) { r(null); } })
+        : await new Promise(r => canvas.toBlob(r, 'image/png'));
       if (!blob || !blob.size) return null;
       return { blob, w, h };
       })();
@@ -585,57 +610,49 @@
       catch (e) { throw e; }
     },
 
-    /* 取一帧 → { blob, w, h }（PNG）。主档 mediabunny → 兜底 <video>。
+    /* 取一帧 → { blob, w, h }。缺省全分辨率 PNG（素材库首/尾帧入库要原图）；
+       opts = { w, q } 时走缩略图链：解码侧直接出目标宽度、JPEG 一次编码。
+       主档 mediabunny → 兜底 <video>。
        which: 'first'|'start'|'last'|undefined；atSeconds 有值时截该时刻。
        主档必须有超时：mediabunny 遇到「算出来的时长比真实视频长一点」的文件时，
        canvasesAtTimestamps 会一直等下一个包、永远不返回（界面表现就是「一直在取尾帧，
        取不出来」）。超时即退 <video> 兜底 —— 那一条自带 20s / 15s 上限，整条链才有界。 */
-    async grab(src, which, atSeconds) {
+    async grab(src, which, atSeconds, opts) {
       let got = null, to = 0;
       try {
         got = await Promise.race([
-          grabByMb(src, which, atSeconds),
+          grabByMb(src, which, atSeconds, opts),
           new Promise((_, rej) => { to = setTimeout(() => rej(new Error('主档取帧超时')), 12000); }),
         ]);
       } catch (e) { got = null; }
       finally { clearTimeout(to); }
       if (got) return got;
-      return grabByVideo(src, which, atSeconds);
+      return grabByVideo(src, which, atSeconds, opts);
     },
 
     /* 批量取帧（切片预览主链）：一个 Input 一趟解完。见 framesByMb 的注释。
        mode='fallback' = mediabunny 解不动，调用方退 <video> 分块。 */
     frames(src, opts) { return framesByMb(src, opts); },
 
-    /* 取一帧并缩到最长边 maxSide 的 JPEG dataURL（首帧槽位 / 尾帧接龙用） */
+    /* 取一帧并缩到最长边 maxSide 的 JPEG dataURL（首帧槽位 / 尾帧接龙用）：
+       grab 的缩略图链直接给出编码好的小图，FileReader 转串即可——
+       不再「PNG 整包解码 → 缩放 → 再编一次 JPEG」。 */
     async dataURL(src, which, atSeconds, maxSide) {
-      const { blob, w, h } = await this.grab(src, which, atSeconds);
-      const img = await this._decode(blob);
-      const scale = Math.min(1, (maxSide > 0 ? maxSide : 1600) / Math.max(w, h));
-      const cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
-      const c = document.createElement('canvas');
-      c.width = cw; c.height = ch;
-      c.getContext('2d').drawImage(img, 0, 0, cw, ch);
-      return c.toDataURL('image/jpeg', 0.9);
+      const { blob } = await this.grab(src, which, atSeconds, { w: maxSide > 0 ? maxSide : 1600, q: 0.9 });
+      return blobToDataURL(blob);
     },
 
     /* 顺序逐格定位（MediaExport 的兜底链）：times = 源秒数组 */
     async seekIter(src, times) { return seekIterByVideo(src, Array.isArray(times) ? times : []); },
 
-    /* 缩略图尺寸的取帧（Wb.thumbs._extract 用）：512px JPEG dataURL */
+    /* 缩略图尺寸的取帧（Wb.thumbs._extract 用）：w=512 的 JPEG dataURL ——
+       grab 的缩略图链一次编码到位，不再双重编码。 */
     async frame(src, opts) {
       const o = opts || {};
       const at = o.at != null ? o.at : 0.1;
       try {
-        const r = await this.grab(src, null, at);
-        const img = await this._decode(r.blob);
-        const maxSide = o.w || 512;
-        const scale = Math.min(1, maxSide / Math.max(r.w, r.h));
-        const cw = Math.max(1, Math.round(r.w * scale)), ch = Math.max(1, Math.round(r.h * scale));
-        const c = document.createElement('canvas');
-        c.width = cw; c.height = ch;
-        c.getContext('2d').drawImage(img, 0, 0, cw, ch);
-        return c.toDataURL('image/jpeg', o.quality || 0.82);
+        const r = await this.grab(src, null, at, { w: o.w || 512, q: o.quality || 0.82 });
+        return await blobToDataURL(r.blob);
       } catch (e) { return ''; }
     },
 
@@ -654,5 +671,14 @@
     _video: { el: videoEl, release: releaseVideo, meta: videoMeta, seek: videoSeek, sameSrc },
   };
 
+  /* Blob → dataURL 串：缩略图链已经编码好的 JPEG 不必再过画布。 */
+  function blobToDataURL(blob) {
+    return new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onload = () => res(String(fr.result));
+      fr.onerror = () => rej(new Error('帧编码读不出来'));
+      fr.readAsDataURL(blob);
+    });
+  }
   window.MediaBackend = MediaBackend;
 })();

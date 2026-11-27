@@ -169,17 +169,25 @@ function createCacheRoutes(ctx) {
           if (res.write(c) === false) { res.once('drain', resolve); res.once('close', resolve); } else resolve();
         });
         await writePart('{"items":[');
+        /* 盘上的字节限 8 路并发读：几十条缩略图逐条 await 是把首屏的批处理拖成排队。
+           命中一条写一条（写盘互斥由 writePart 的 await 保证），条目顺序无所谓。 */
         let first = true;
-        for (const k of wanted) {
-          if (res.destroyed) break;
-          const e = s.byKey.get(k);
-          if (!e) continue;
-          let buf;
-          try { buf = await fs.promises.readFile(binOf(t, e.id)); } catch (err) { continue; }
-          e.at = Date.now();
-          await writePart((first ? '' : ',') + JSON.stringify({ k: e.key, v: buf.toString('utf8'), ts: e.at }));
-          first = false;
-        }
+        let cursor = 0;
+        const keysReader = async () => {
+          for (;;) {
+            const i = cursor++;
+            if (i >= wanted.length || res.destroyed) return;
+            const k = wanted[i];
+            const e = s.byKey.get(k);
+            if (!e) continue;
+            let buf;
+            try { buf = await fs.promises.readFile(binOf(t, e.id)); } catch (err) { continue; }
+            e.at = Date.now();
+            await writePart((first ? '' : ',') + JSON.stringify({ k: e.key, v: buf.toString('utf8'), ts: e.at }));
+            first = false;
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(8, wanted.length) }, keysReader));
         await writePart(']}');
         res.end();
         return true;

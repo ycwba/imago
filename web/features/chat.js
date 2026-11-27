@@ -742,6 +742,20 @@
     }
     Store.write(KEY, { v: SESS.v, cur: SESS.cur, list: SESS.list.map(slimSession) }, { label: 'AI 助手对话' });
   }
+  /* save 的尾沿防抖：一轮 10 个工具的问答里，每道工序 save 一回、每条消息 push 又 save 一回
+     —— 全是「40 会话 × 60 条」的全量序列化。热路径攒 400ms 合成一次；
+     结构性变化（换会话 / 新建 / 删除 / 关层）仍走立即的 save()，关层前强制冲一次。 */
+  let saveTimer = 0;
+  function saveSoon() {
+    if (saveTimer) return;
+    saveTimer = setTimeout(() => { saveTimer = 0; save(); }, 400);
+  }
+  function saveFlush() {
+    if (!saveTimer) return;
+    clearTimeout(saveTimer);
+    saveTimer = 0;
+    save();
+  }
   function push(kind, text, extra, more) {
     /* more 是给气泡挂的「行为按钮」（如失败后的「重发」），与消息本体分开走：
        它不进 t（正文）也不进 fs（附件快照），只是让这一条能自己带一个出口。
@@ -749,7 +763,7 @@
     const m = Object.assign({ r: kind, t: String(text == null ? '' : text), at: Date.now() }, extra || {}, more || {});
     msgs.push(m);
     msgs = msgs.slice(-CAP);
-    save();
+    saveSoon();
     paint();
     return m;
   }
@@ -1149,11 +1163,11 @@
     return out;
   }
   let refRects = [];                     // 每个标记矩形的层内坐标（现算，不缓存）
-  function paintRefMarks() {
+  function paintRefMarks(ranges) {
     const layer = el.refLayer, ta = el.ta, mirror = el.refMirror;
     if (!layer || !ta || !mirror) return;
     const text = ta.value || '';
-    const ranges = markerRanges(text);
+    if (!ranges) ranges = markerRanges(text);
     mirror.textContent = text;
     mirror.style.left = ta.offsetLeft + 'px';
     mirror.style.top = ta.offsetTop + 'px';
@@ -1202,8 +1216,27 @@
      那段引用文字被改过或删掉了，这条引用就作废（队列里那条一起删掉，这一轮不再发给模型）。
      以前是「只说一句、引用还留着、模型这一轮照样拿到」：用户看着高亮没了，以为没带它，
      其实模型这一轮还是拿到了（还白花一轮 tokens 看图）。 */
+  /* input / scroll / resize / 字体就绪都会触发重画。一次击键过去要算两遍 markerRanges
+     （refTextChanged 一遍、paintRefMarks 又一遍）外加全层重建 —— rAF 合帧，
+     文本没算完的下一帧只算一次，算完的结果直接传给重画。 */
+  let refRaf = 0;
+  function refTextChangedSoon() {
+    if (refRaf) return;
+    refRaf = window.requestAnimationFrame(() => {
+      refRaf = 0;
+      refTextChanged();
+    });
+  }
+  function paintRefMarksSoon() {
+    if (refRaf) return;
+    refRaf = window.requestAnimationFrame(() => {
+      refRaf = 0;
+      paintRefMarks();
+    });
+  }
   function refTextChanged() {
-    const now = new Set(markerRanges(el.ta ? el.ta.value || '' : '').filter(x => x.idx >= 0).map(x => x.idx));
+    const ranges = markerRanges(el.ta ? el.ta.value || '' : '');
+    const now = new Set(ranges.filter(x => x.idx >= 0).map(x => x.idx));
     const lost = [];
     const keep = [];
     refs.forEach((r, i) => { if (now.has(i)) keep.push(r); else lost.push(refLabel(r)); });
@@ -1211,7 +1244,7 @@
       refs = keep;
       saveRefs();
     }
-    paintRefMarks();
+    paintRefMarks(ranges);
     if (lost.length) {
       note('引用文字被改过，这条引用已去掉：'
         + lost.join('、'), 'warn');
@@ -1638,7 +1671,7 @@
      切去后台只把节奏换档 —— 重新排一次，别让旧的那颗 12 秒定时器留下来继续跑。 */
   if (typeof document !== 'undefined' && document.addEventListener) {
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) { if (wread().items.length) startWatch(); return; }
+      if (document.hidden) { saveFlush(); if (wread().items.length) startWatch(); return; }
       if (!wread().items.length) return;
       stopWatch();
       watchTick();
@@ -2233,6 +2266,46 @@
        · 动过手（查了 / 写了 / 提交了 / 产出了）→ **一张工单卡**（左缘一条状态色带）
      消息存储格式一个字没动（还是那串扁平的 msgs）—— 只是画的时候按轮归堆。
      怎么分轮：以「你发出去的那条」为界，它后面到下一条之前的块都归这一轮。 */
+  /* 回合级重画缓存：工具循环里每条 push 都触发整屏重画，60 条消息 × 每条一次 DOMParser
+     是那口最深的锅。回合一旦被更新的回合接上就不再变，签名没变的回合把节点**原样**
+     挂回去（搬动节点不重建，里面的按钮 / 选择框状态原样保留）。签名要盖住渲染会读的
+     全部可变字段：st / out / pick / changedIds / qs，与 turn 卡的 status 和每道工序的状态。 */
+  const turnCache = new Map();   // 回合首条消息对象 → { sig, el }
+  function turnSigOf(me, parts) {
+    let s = me ? String(me.at) + ',' + (me.st || '') + ',' + String(me.t || '').length : '';
+    for (const m of parts) {
+      s += '|' + String(m.at) + ',' + m.r + ',' + (m.st || '') + ',' + String(m.out || '')
+        + ',' + (m.pick ? JSON.stringify(m.pick) : '')
+        + ',' + (m.changedIds ? m.changedIds.length : 0)
+        + ',' + (Array.isArray(m.qs) ? m.qs.length : 0);
+      if (m.r === 'turn') {
+        const t = turnOf(m.turnId);
+        if (t) {
+          /* 工单卡读的每一处可变字段都在这：状态 / 错误 / 每道工序的状态·错因·体积·
+             参数摘要·起止（时长）·来源清单。漏一处就是「卡画着旧样子」。 */
+          s += ',' + (t.status || '') + ',' + (t.error || '');
+          const tools = Array.isArray(t.tools) ? t.tools : [];
+          for (const x of tools) {
+            s += ',' + (x.state || '') + ',' + (x.error || '') + ',' + (x.size || 0)
+              + ',' + String(x.argsDigest || '') + ',' + (x.startedAt || 0) + ',' + (x.endedAt || 0);
+          }
+          const src = Array.isArray(t.sources) ? t.sources : [];
+          for (const x of src) s += ',' + String((x && x.url) || '');
+        }
+      }
+    }
+    return s;
+  }
+  function cachedTurnEl(me, parts) {
+    const key = me || parts[0];
+    const sig = turnSigOf(me, parts);
+    const hit = turnCache.get(key);
+    if (hit && hit.sig === sig) return hit.el;
+    const el = turnEl(me, parts);
+    turnCache.set(key, { sig, el });
+    while (turnCache.size > 48) turnCache.delete(turnCache.keys().next().value);
+    return el;
+  }
   function turnsEl() {
     const wrap = document.createElement('div');
     wrap.className = 'ac-turns';
@@ -2240,7 +2313,7 @@
     let parts = [];           // 这一轮助手的块
     const closeTurn = () => {
       if (!me && !parts.length) return;
-      wrap.appendChild(turnEl(me, parts));
+      wrap.appendChild(cachedTurnEl(me, parts));
       me = null; parts = [];
     };
     msgs.forEach(m => {
@@ -2727,7 +2800,7 @@
              以前 `el.ta.value=''` 是在发请求**之前**清的，失败后只剩一行原因文字，
              想再问一遍得把原话重新打一遍 —— 而同一个 App 里的「AI 润色」面板是有「重新润色」的。 */
           const tip = got ? got + '\n\n（这次写到这儿断了：' + m + '）' : m;
-          turn.status = 'error'; turn.error = cap(m, 400); save();
+          turn.status = 'error'; turn.error = cap(m, 400); saveSoon();
           push(got ? 'ai' : 'err', tip, null, { again: q, files: shot });
           try { el.ta.value = q; } catch (e2) {}
           return;
@@ -2738,12 +2811,12 @@
           const body = stripInstr(out);
           /* 整段正文只是上游的一条拦截通知时，**别当助手的回答显示**（见 safetyBlockText）。 */
           const blocked = safetyBlockText(body);
-          if (blocked) { turn.status = 'error'; turn.error = blocked; save(); push('err', blocked); return; }
+          if (blocked) { turn.status = 'error'; turn.error = blocked; saveSoon(); push('err', blocked); return; }
           /* 空正文要分开说：一句「只写了查询」是给错的原因 —— 它可能一个字都没回（型号不对 / 上游抽风），
              也可能被指令行占满。原因不一样，用户下一步该做的事也不一样。 */
-          if (body) { turn.assistant.text = body; save(); push('ai', body + (att.note ? '\n\n（' + att.note + '）' : '')); }
+          if (body) { turn.assistant.text = body; saveSoon(); push('ai', body + (att.note ? '\n\n（' + att.note + '）' : '')); }
           else {
-            turn.status = 'error'; turn.error = '没有正文'; save();
+            turn.status = 'error'; turn.error = '没有正文'; saveSoon();
             push('err', /^\s*(CALL|RUN|ASK)/i.test(out)
               ? '它这次只写了' + (/^\s*RUN/i.test(out) ? '提交' : /^\s*ASK/i.test(out) ? '反问' : '查询') + '、没给正文。把要求说具体一点，或换个型号再问。'
               : '这一家一个字也没回，换个型号再问一次。');
@@ -2762,7 +2835,7 @@
           }
           push('ask', '', { qs: qs, turnId: turn.id });
           turn.assistant.text = ins.rest || '';
-          save();
+          saveSoon();
           return;
         }
         const isAct = ins.tag === 'RUN';
@@ -2776,7 +2849,7 @@
           if (!isAct) return false;
           rejHit = rkey === rejKey ? rejHit + 1 : 1; rejKey = rkey;
           if (rejHit < 2) return false;
-          turn.status = 'error'; turn.error = '同一条指令连着被拒两次'; save();
+          turn.status = 'error'; turn.error = '同一条指令连着被拒两次'; saveSoon();
           push('err', '这一条「' + ins.name + '」本机连着拒了两次，这一轮就到这里：'
             + '把缺的那一项照实告诉用户。');
           return true;
@@ -2903,7 +2976,7 @@
         ti.resultId = resultId;
         ti.size = raw.length;
         ti.error = res && res.错误 ? cap(String(res.错误), 200) : '';
-        save();
+        saveSoon();
         /* 一行说清「查了什么 + 拿到多大一份」：查询名与结果大小是同一条事实的两半，不分成两条 */
         push('step', '查了 ' + ins.name + '(' + cap(JSON.stringify(ins.arg || {}), 120) + ') → ' + raw.length + ' 字'
           + (resultId ? ' · 长结果 ' + resultId : '')
@@ -2920,7 +2993,7 @@
       /* roundFiles **故意不清**：它就是「助手这一头现在能看到的附件」。
          清了的话下一轮追问「第二张里是什么」就没得答、生成卡片上的附件序号也会指空。
          下一轮 send() 会用新的快照顶掉它。 */
-      save();
+      saveFlush();                    // 一轮收尾：把攒着的几次 save 冲成一次，落盘停在回合边界
       pushReceipt(ctx);
       pushTurnCard(turn);
     }
@@ -3281,7 +3354,13 @@
       openPanel();
       await addFiles(list);
     });
-    window.addEventListener('resize', placeBall);
+    /* 拖窗沿时 resize 一帧好几个事件，placeBall / applyW·applyH 都要做「读布局 → 写样式」——
+       rAF 合帧，一帧只摆一次；sb:toggle 是离散事件（形态真变才发，见 sidebar.js），保持直接调。 */
+    let ballRaf = 0;
+    window.addEventListener('resize', () => {
+      if (ballRaf) return;
+      ballRaf = window.requestAnimationFrame(() => { ballRaf = 0; placeBall(); });
+    });
     /* 侧栏收起 ↔ 展开改的是 --sbw（56 / 232），而球不会自己动：球原先贴在左边 74px 处，
        一展开就被侧栏（z=90）盖住，点不到 = 助手看着像没了。sidebar.js 每次 apply() 末尾发这一条。 */
     window.addEventListener('sb:toggle', () => { placeBall(); followBall(); });
@@ -3528,8 +3607,23 @@
         e.preventDefault();
       }, true);
     }
-    window.addEventListener('resize', () => { acW = applyW(acW); acH = applyH(acH); paintDockBtn(); });
-    if (el.histQ) el.histQ.oninput = () => paintHist();
+    let floatRaf = 0;
+    window.addEventListener('resize', () => {
+      if (floatRaf) return;
+      floatRaf = window.requestAnimationFrame(() => {
+        floatRaf = 0;
+        acW = applyW(acW); acH = applyH(acH); paintDockBtn();
+      });
+    });
+    /* 历史搜索防抖：每次击键要拼全部会话的正文再整列重建（最多 40 会话 × 60 条），
+       打字路上不需要每个字符都搜一遍。 */
+    if (el.histQ) {
+      let histRaf = 0;
+      el.histQ.oninput = () => {
+        if (histRaf) return;
+        histRaf = window.requestAnimationFrame(() => { histRaf = 0; paintHist(); });
+      };
+    }
     /* 图标只有 ICONS 一份几何：这里写 data-icon，由 ui.js 的 fillIcons 填成 SVG */
     try { window.fillIcons(p); } catch (e) {}
     paintDockBtn();
@@ -3650,8 +3744,8 @@
     };
     /* 引用高亮的重算全在 paintRefMarks 里现量（不缓存尺寸）：
        打字/粘贴/删除、textarea 自己滚动、拉高输入框、窗口缩放、字体加载完成 —— 六处都要重画。 */
-    el.ta.addEventListener('input', refTextChanged);
-    el.ta.addEventListener('scroll', paintRefMarks);
+    el.ta.addEventListener('input', refTextChangedSoon);
+    el.ta.addEventListener('scroll', paintRefMarksSoon);
     el.ta.addEventListener('mouseleave', hideRefTip);
     el.ta.addEventListener('mousemove', e => {
       const hit = refAtPoint(e.clientX, e.clientY);
@@ -3667,9 +3761,9 @@
     /* 以前高亮层上挂着一个 ×（.ac-ref-x）当删除入口，现在**没有**了：
        标记本来就是正文里的文字，键盘选中那段删掉就行 —— 删掉 = 这条引用作废
        （正文是真相，见 refTextChanged）。少一个按钮，也少一处「高亮没了但引用还在」的暗坑。 */
-    window.addEventListener('resize', paintRefMarks);
+    window.addEventListener('resize', paintRefMarksSoon);
     if (window.ResizeObserver) {
-      try { new ResizeObserver(() => paintRefMarks()).observe(el.ta); } catch (e) { /* 挂不上就退到上面那行 resize 事件那一档，高亮晚一点刷新 */ }
+      try { new ResizeObserver(() => paintRefMarksSoon()).observe(el.ta); } catch (e) { /* 挂不上就退到上面那行 resize 事件那一档，高亮晚一点刷新 */ }
     }
     try { if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => paintRefMarks()).catch(() => {}); } catch (e) { /* 字体晚到只影响高亮的贴合度：拿不到就按当前字体画 */ }
     load();
@@ -3690,6 +3784,7 @@
     /* 断开时（关窗口 / 刷新外壳）把已经流出来的字落盘：否则「写了一半」凭空消失，
        用户只能重问一次 —— 而重问一次是白花一轮 tokens 的。 */
     window.addEventListener('pagehide', () => {
+      saveFlush();
       if (!live) return;
       const t = live.text();
       if (!t.trim()) return;

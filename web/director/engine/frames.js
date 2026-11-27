@@ -633,7 +633,13 @@ async function tlClipSrc(c) {
     if (!src || !list.length) return list.map(t => ({ t, url: '' }));
     const hit = frameCache.get(sliceKey(src));
     if (!hit || !hit.size) return list.map(t => ({ t, url: '' }));
-    const keys = Array.from(hit.keys()).filter(Number.isFinite).sort((a, b) => a - b);
+    /* 排好的键表挂在帧表自己身上（按 size 失效）：每次重画 / 每次拖帧都从 1200 个键
+       重新 filter+sort 是白付的；帧写入 / 淘汰都会改 size，覆盖同刻不换键。 */
+    if (!hit.__keys || hit.__keysN !== hit.size) {
+      hit.__keys = Array.from(hit.keys()).filter(Number.isFinite).sort((a, b) => a - b);
+      hit.__keysN = hit.size;
+    }
+    const keys = hit.__keys;
     const limit = Math.max(0.04, Number(tol) || 0.4);
     return list.map(t => {
       if (hit.has(t)) return { t, url: hit.get(t) };

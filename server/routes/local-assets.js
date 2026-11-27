@@ -25,6 +25,7 @@ function createLocalAssets(ctx) {
   const safeOutboundUrl = ctx.safeOutboundUrl;
   const safeDecode = ctx.safeDecode;
   const localUpKey = ctx.localUpKey;
+  const rowUpKeyOf = ctx.rowUpKeyOf;
   const extInUrl = ctx.extInUrl;
   const extOfMime = ctx.extOfMime;
   const withLocalSaveLock = ctx.withLocalSaveLock;
@@ -66,6 +67,15 @@ function createLocalAssets(ctx) {
   /* 内容指纹兜底：只在「算不出 upstream 去重键」时懒算一次（有键的走键判重，零额外开销）。
      全量 sha256 不截断：找同内容要精确相等；索引里懒写（有 upstream 的不写这个字段）。 */
   const sha256Of = buf => { try { return crypto.createHash('sha256').update(buf).digest('hex'); } catch { return ''; } };
+  /* 整份内容指纹走流式：整包 readFileSync 会把大文件整个搬进内存，只为算一个哈希。 */
+  const sha256FileOf = abs => new Promise(resolve => {
+    let h;
+    try { h = crypto.createHash('sha256'); } catch { resolve(''); return; }
+    const s = fs.createReadStream(abs);
+    s.on('data', c => { try { h.update(c); } catch { s.destroy(); } });
+    s.on('error', () => resolve(''));
+    s.on('end', () => resolve(h.digest('hex')));
+  });
 
   /* 一条账缺的字段用新到的那份补上、然后落账 —— 三条复用分支同一句，别各写一遍。 */
   const fillAndSave = (twin, patch) => { if (localFillMissing(twin, patch)) localIndexUpsert(twin); };
@@ -145,7 +155,7 @@ function createLocalAssets(ctx) {
         try {
           const out = await withLocalSaveLock(lockKey, async () => {
             const list0 = localIndexRead();
-            const twin = upKey ? list0.find(x => x && localUpKey(x.upstream) === upKey) : (localId ? list0.find(x => x && x.id === localId) : null);
+            const twin = upKey ? list0.find(x => x && rowUpKeyOf(x) === upKey) : (localId ? list0.find(x => x && x.id === localId) : null);
             /* 账里有同来源的一行，但**文件已经不在了**（用户手动删过 / 盘满只剩账）：
                不能回 reused —— 前端会拿到一个 404，而且以为存过了、再也不会重下。
                这种情况照常落一份新的，**沿用原号**，旧工程里的 /asset/<id> 继续有效。 */
@@ -167,6 +177,7 @@ function createLocalAssets(ctx) {
             const tmp = path.join(dir, id + '.tmp-' + process.pid + '-' + Math.random().toString(36).slice(2, 8));
             let size = 0;
             let itemSha = '';
+            let itemSig = '';
             let place = null;
             try {
               if (localId) {
@@ -184,14 +195,19 @@ function createLocalAssets(ctx) {
                  两类线索合成**一次查表**：采样签名（size + 头尾各 1MB）与懒写的 sha256；
                  只认「两头都没有身份」的那一行 —— 已经有号的可能是同内容的另一份产物，
                  把这一份的身份盖上去会把它那张卡换掉（接错比不接更糟）。 */
-              const itemSig = await localSigOf(tmp, size);
-              /* 内容指纹只在「没有来源、也不是复制本机既有文件」时算：整份读一遍不便宜，
-                 算它是为了认回「以前没记来源就存下的同一份字节」。 */
-              if (!upKey && !localId) itemSha = sha256Of(fs.readFileSync(tmp));
-              const bare = (itemSig || itemSha) ? localIndexRead().find(x => x
+              itemSig = await localSigOf(tmp, size);
+              /* 内容指纹只在「没有来源、也不是复制本机既有文件」时算；且排在采样签名之后：
+                 同一份字节必然同签名，签名认出了就不必再为「同内容」付一遍整文件哈希。 */
+              const bareHit = x => x
                 && ((itemSig && x.sig === itemSig) || (itemSha && x.sha256 === itemSha))
                 && !String(x.upstream || '').trim()
-                && !identityOf(x).assetId && !identityOf(x).taskId) : null;
+                && !identityOf(x).assetId && !identityOf(x).taskId;
+              const list0 = localIndexRead();
+              let bare = itemSig ? list0.find(bareHit) : null;
+              if (!bare && !upKey && !localId) {
+                itemSha = await sha256FileOf(tmp);
+                if (itemSha) bare = list0.find(bareHit);
+              }
               if (bare) {
                 try { fs.unlinkSync(tmp); } catch {}
                 invalidateScan();               // 落点目录里刚多出又少掉一个 .tmp，那份快照不能留给下一轮列表
@@ -229,8 +245,9 @@ function createLocalAssets(ctx) {
                  外链会过期，产物号不会；列表里那一条带的是产物号，本机这一份也必须有。 */
               assetId: ident.assetId, taskId: ident.taskId,
               /* 双身份：fid 挡同卷改名 / 移动，采样签名挡跨盘、跨机、被同步盘重写的那几种。
-                 用户改文件名、把整堆挪到别的盘，下一轮磁盘对账就靠这两个把它认回来。 */
-              fid: fileFidOf(place.abs), sig: await localSigOf(place.abs, size),
+                 用户改文件名、把整堆挪到别的盘，下一轮磁盘对账就靠这两个把它认回来。
+                 签名直接用 tmp 上量出的那一枚：rename / 同卷换名不动字节，再读一遍白付 2MB。 */
+              fid: fileFidOf(place.abs), sig: itemSig || (await localSigOf(place.abs, size)),
               /* 内容指纹（懒写：有 upstream 的不算不写）——下次同内容再来时靠它认出「已经存过了」。 */
               ...(itemSha ? { sha256: itemSha } : {}),
               detail: (meta.detail && typeof meta.detail === 'object') ? Object.assign({}, meta.detail, { bytes: size }) : null,
@@ -293,11 +310,12 @@ function createLocalAssets(ctx) {
              懒算一次 sha256 去索引找同内容的那条，找到就复用不新开。 */
           const up = safeOutboundUrl(String(meta.upstream || '')) || '';
           const upKey = localUpKey(up);
+          /* 直传的 buf 已经整份在内存，sha256 就地算（无 upstream 时它是 twin 的唯一凭据，
+             全量不截断：找同内容要精确相等）。 */
           const sha = upKey ? '' : sha256Of(buf);
-          /* 两个线索至少有一个非空（buf 非空时 sha 一定有），所以这里恒读整表 ——
-             以前写成 `(upKey || sha) ? read() : []`，后半截永远走不到，是句死条件。 */
+          /* 两个线索至少有一个非空（buf 非空时 sha 一定有），所以这里恒读整表。 */
           const list0 = localIndexRead();
-          const twin = upKey ? list0.find(x => x && localUpKey(x.upstream) === upKey)
+          const twin = upKey ? list0.find(x => x && rowUpKeyOf(x) === upKey)
             : (sha ? list0.find(x => x && x.sha256 === sha) : null);
           if (twin) {
             /* 已经有一份了：**不再落第二个文件**。客户端那份镜像键丢了（换端口 / 清浏览器数据 /
@@ -509,7 +527,7 @@ function createLocalAssets(ctx) {
       const seenUp = new Set(), seenSig = new Set();
       let dups = 0;
       for (const x of all) {                               // 顺序就是索引顺序（新→旧）
-        const k = localUpKey(x.upstream);
+        const k = rowUpKeyOf(x);
         const s = String(x.sig || '');
         if ((k && seenUp.has(k)) || (s && seenSig.has(s))) { dups++; continue; }
         if (k) seenUp.add(k);

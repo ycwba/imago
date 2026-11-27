@@ -22,11 +22,17 @@ function createIndexStore(opts) {
   const journalPath = path.join(dir, 'index.jsonl');
   let cache = null;
   let byId = null;
-  /* 上一次真正落盘的条目快照（id → JSON 串）。**不能拿 `cache` 当对照**：
+  /* 上一次真正落盘的条目快照（id → { ref, json }）。**不能拿 `cache` 当对照**：
      `read()` 把内存表原样交给调用方，调用方 `unshift` / 改字段之后再 `write(cache)`，
      这时新旧两份是同一个数组 —— diff 出来零条改动，索引永远不落盘。
-     表现是「资产文件好好在盘上、列表重启后就空了」。 */
+     表现是「资产文件好好在盘上、列表重启后就空了」。
+     `ref` 存行对象本体：全量 diff 只为「write(list) 整表换掉」那条兼容路服务；
+     改一条的原语路（upsert / remove / update）改动点在 putInto / dropFrom 里已经记下，
+     flush 只重序列化动过的那几行，两万行的表不必每次全表 stringify。 */
   let persisted = null;
+  /* putInto / dropFrom 自上次落盘以来动过的 id。约定：**所有**对表行的修改（含就地改字段）
+     都必须经这两枚原语或其包装（upsert / remove / update 回调），flush 才能信这份账。 */
+  let touched = new Set();
   let ops = 0;
   let journalSkipped = 0;
   let lastCompact = Date.now();
@@ -105,7 +111,8 @@ function createIndexStore(opts) {
     if (list.length > max) list = list.slice(0, max);
     cache = list;
     byId = null;
-    persisted = new Map(list.filter(x => x && x.id).map(x => [x.id, JSON.stringify(x)]));
+    persisted = new Map(list.filter(x => x && x.id).map(x => [x.id, { ref: x, json: JSON.stringify(x) }]));
+    touched = new Set();
     /* 有坏行时不压缩：那些行对应的记录已经读不出来，journal 得留在盘上供人工找回，
        压完就再也拼不回来了。 */
     if (ops && !journalSkipped) {
@@ -126,22 +133,49 @@ function createIndexStore(opts) {
   };
   const read = () => load();
   const entry = id => map()[id] || null;
-  /* 落盘的唯一出口：和上一次落盘的表做 diff，只追加 put/del。
+  /* 落盘的唯一出口。两条路：
+     · 原语路（upsert / remove / update 回调经 putInto / dropFrom）：touched 里记着动过的 id，
+       只重序列化那几行，journal 只追加这几条 —— 两万行的表改一条不再全表 stringify；
+     · 整表路（write(list)，opts.full）：改动点无从得知，逐条比对（原行为不变）。
+       整表路**显式指定**，不按 touched 是否为空推断：批量趟改到一半时并发的 write([])
+       若误入原语路，没标到的那部分就漏删了。
      同步执行 —— 中途没有 await，Node 单线程保证两条并发请求不会各拿整表互相覆盖。 */
-  const flush = next => {
-    const nextMap = new Map(next.filter(x => x && x.id).map(x => [x.id, JSON.stringify(x)]));
+  const flush = (next, opts) => {
     const lines = [];
-    for (const [id, json] of nextMap) {
-      if (persisted.get(id) !== json) lines.push('{"op":"put","item":' + json + '}');
+    if (opts && opts.full) {
+      const nextMap = new Map();
+      for (const x of next) {
+        if (!x || !x.id) continue;
+        const json = JSON.stringify(x);
+        nextMap.set(x.id, { ref: x, json });
+        const prev = persisted.get(x.id);
+        if (!prev || prev.json !== json) lines.push('{"op":"put","item":' + json + '}');
+      }
+      for (const id of persisted.keys()) if (!nextMap.has(id)) lines.push(JSON.stringify({ op: 'del', id }));
+      persisted = nextMap;
+    } else if (touched.size) {
+      const nextById = new Map();
+      for (const x of next) if (x && x.id) nextById.set(x.id, x);
+      for (const id of touched) {
+        const row = nextById.get(id);
+        const prev = persisted.get(id);
+        if (row) {
+          const json = JSON.stringify(row);
+          if (!prev || prev.json !== json) lines.push('{"op":"put","item":' + json + '}');
+          persisted.set(id, { ref: row, json });
+        } else {
+          if (prev) lines.push(JSON.stringify({ op: 'del', id }));
+          persisted.delete(id);
+        }
+      }
     }
-    for (const id of persisted.keys()) if (!nextMap.has(id)) lines.push(JSON.stringify({ op: 'del', id }));
+    touched = new Set();
     if (!lines.length) { cache = next; byId = null; return false; }
     try {
       fs.mkdirSync(dir, { recursive: true });
       fs.appendFileSync(journalPath, lines.join('\n') + '\n');
       cache = next;
       byId = null;
-      persisted = nextMap;
       rev++;
       ops += lines.length;
       const need = ops >= COMPACT_EVERY || Date.now() - lastCompact >= COMPACT_MS;
@@ -158,7 +192,7 @@ function createIndexStore(opts) {
   const write = list => {
     load();
     const arr = Array.isArray(list) ? list : [];
-    return flush(arr.slice(0, max));
+    return flush(arr.slice(0, max), { full: true });
   };
   /* 改一条：整表读-改-写的四个入口（from-url / POST / DELETE / 成品入库）以前都会互相覆盖，
      跨 await 的那一段越长撞得越准 —— 表现是「产物在盘上，资产库里少一条」。
@@ -168,15 +202,22 @@ function createIndexStore(opts) {
   const putInto = (list, item) => {
     if (!item || !item.id) throw new Error('索引条目缺少 id');
     const i = list.findIndex(x => x && x.id === item.id);
+    touched.add(item.id);
     if (i >= 0) { list[i] = item; return true; }
     list.unshift(item);
-    if (list.length > max) list.length = max;
+    if (list.length > max) {
+      /* 挤出去的最后一行也记一笔：flush 看它已不在表里，补一条 del。 */
+      const dropped = list[list.length - 1];
+      if (dropped && dropped.id && dropped.id !== item.id) touched.add(dropped.id);
+      list.length = max;
+    }
     return true;
   };
   const dropFrom = (list, id) => {
     const i = list.findIndex(x => x && x.id === id);
     if (i < 0) return false;
     list.splice(i, 1);
+    touched.add(id);
     return true;
   };
   /* 一次改表的唯一执行体：读当前整表 → 交给 fn 同步改 → 落盘。fn 返回 false 表示没东西要写。

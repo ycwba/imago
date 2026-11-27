@@ -55,9 +55,35 @@ export function createPlay(E, document, window) {
   const now = () => window.performance.now();
   const film = () => filmNow();
   const clipsOf = () => film().clips || [];
-  const timelineOf = () => deriveTimeline(clipsOf());
+  /* 派生表缓存：播放期每帧要问 5~7 次「总长 / 落段 / 转场」，每次全量重算 O(段数)
+     （还要新建 rows 数组与闭包），按 clips 数组引用缓存。编辑的唯一写入口
+     commit → writeFilm 整表换新（normalizeFilm 重建对象），拖拽那一族也是先拷贝
+     （{...c}）再改 —— 引用一换表就重算，转场 / 滑移这类字段因此不会停留在旧行上。 */
+  let tlMemo = null;
+  const timelineOf = () => {
+    const clips = clipsOf();
+    if (!tlMemo || tlMemo.ref !== clips) tlMemo = { ref: clips, tl: deriveTimeline(clips) };
+    return tlMemo.tl;
+  };
   const total = () => timelineOf().total;
   const clampT = t => Math.max(0, Math.min(total(), num(t)));
+  /* 行打包缓存：配音 / 字幕的行号每帧、每个 UI 节拍都要问，每次全量 sort + 打包，
+     按数组引用缓存（与派生表同一纪律：编辑整表换新）。 */
+  const laneMemo = { vRef: null, vMap: null, cRef: null, cMap: null };
+  const voiceLanesOf = f => {
+    const list = f.voices || [];
+    if (laneMemo.vRef !== list) {
+      laneMemo.vRef = list; laneMemo.vMap = voiceLaneMap(f);
+    }
+    return laneMemo.vMap;
+  };
+  const capLanesOf = f => {
+    const list = f.captions || [];
+    if (laneMemo.cRef !== list) {
+      laneMemo.cRef = list; laneMemo.cMap = captionLaneMap(f);
+    }
+    return laneMemo.cMap;
+  };
 
   /* ---------------- 播放状态（模块级单例：切页 / 整列重画都接着用） ---------------- */
   let col = null;
@@ -356,7 +382,7 @@ export function createPlay(E, document, window) {
   /* ---------------- 字幕叠层 ---------------- */
   function captionsAt(t) {
     const f = film();
-    const laneOf = captionLaneMap(f);
+    const laneOf = capLanesOf(f);
     return f.captions.filter(c => {
       const dur = Math.max(0, num(c.end) - num(c.start));
       return dur > 0 && coversTime({ start: c.start, duration: dur }, t)
@@ -404,7 +430,7 @@ export function createPlay(E, document, window) {
     const live = new Set(f.voices.map(v => v.id));
     pruneVoices(live);
     if (!f.voices.length) return;
-    const laneOf = voiceLaneMap(f);
+    const laneOf = voiceLanesOf(f);
     f.voices.forEach(v => {
       const src = v.src ? mediaSrc(v.src) : '';
       if (!src) return;

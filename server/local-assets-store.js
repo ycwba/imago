@@ -591,15 +591,35 @@ function createLocalAssetsStore(deps) {
       detail: (h.detail && typeof h.detail === 'object') ? h.detail : null,
     };
   }
-  /* 账里哪一行盖着这个绝对路径（含同内容并进来的 altPaths）。 */
-  function rowCoveringAbs(list, abs) {
+  /* 账里哪一行盖着这个绝对路径（含同内容并进来的 altPaths）。
+     单条认盘直接扫表就够；批量趟（rebindBodies）传 `cover` 活地图进来，
+     行的落点变了跟着改（见 adoptBodyByHint），不再每条线索都全表 find。 */
+  function rowCoveringAbs(list, abs, cover) {
     const k = absKey(abs);
+    if (cover) return cover.get(k) || null;
     return (Array.isArray(list) ? list : []).find(x => x && (
       (x.file && absKey(entryAbsOf(x)) === k)
       || (Array.isArray(x.altPaths) && x.altPaths.some(p =>
         absKey(absInRoot(String(p))) === k))
     )) || null;
   }
+  /* cover 地图的两枚维护件：值取先登记者（与 list.find 的表序优先同向）。 */
+  const coverAdd = (m, x) => {
+    if (!m || !x) return;
+    if (x.file) { const k = absKey(entryAbsOf(x)); if (k && !m.has(k)) m.set(k, x); }
+    for (const p of (Array.isArray(x.altPaths) ? x.altPaths : [])) {
+      const k = absKey(absInRoot(String(p || '')));
+      if (k && !m.has(k)) m.set(k, x);
+    }
+  };
+  const coverDrop = (m, x) => {
+    if (!m || !x) return;
+    if (x.file) { const k = absKey(entryAbsOf(x)); if (m.get(k) === x) m.delete(k); }
+    for (const p of (Array.isArray(x.altPaths) ? x.altPaths : [])) {
+      const k = absKey(absInRoot(String(p || '')));
+      if (m.get(k) === x) m.delete(k);
+    }
+  };
   /* 按线索在磁盘快照里找那一份：号（文件名尾标）→ 落点（相对库根）→ 规范名（+ 字节数）。
      三种线索找到**同一份**才算认准；找到两份不同的东西一律当认不准。 */
   async function bodyByHint(h, sc) {
@@ -663,18 +683,20 @@ function createLocalAssetsStore(deps) {
     const id = String(hint.id || '');
     const patch = hintPatchOf(hint);
     const list = o.list || localIndexRead();
-    /* ① 账里本来就有这一枚号 / 这个来源 / 这个平台产物号，且文件还在 → 只补身份。 */
-    let row = id ? (localIndexEntry(id)
-      || list.find(x => x && Array.isArray(x.aliasIds) && x.aliasIds.indexOf(id) >= 0)) : null;
+    /* ① 账里本来就有这一枚号 / 这个来源 / 这个平台产物号，且文件还在 → 只补身份。
+       三条都走反查索引（账没写盘就不重拼）：导入两千条旧号逐条全表 find 是上亿次迭代。
+       批内新落的行索引里还没有（rev 没动、缓存有效）——那些线索会落到 ②，由 cover
+       活地图认出「这份字节刚被批内别的线索收编了」，殊途同归。 */
+    let row = id ? (localIndexEntry(id) || aliasIndex().get(id) || null) : null;
     const upKey = localUpKey(patch.upstream);
     if (!row && upKey) {
-      for (const x of list) {
-        if (x && localUpKey(x.upstream) === upKey && await localFileFromEntry(x)) { row = x; break; }
+      for (const x of (upstreamIndex().get(upKey) || [])) {
+        if (await localFileFromEntry(x)) { row = x; break; }
       }
     }
     if (!row && patch.assetId) {
-      for (const x of list) {
-        if (x && identityOf(x).assetId === patch.assetId && await localFileFromEntry(x)) { row = x; break; }
+      for (const x of (platformIndex().byAsset.get(patch.assetId) || [])) {
+        if (await localFileFromEntry(x)) { row = x; break; }
       }
     }
     if (row && await localFileFromEntry(row)) {
@@ -683,7 +705,10 @@ function createLocalAssetsStore(deps) {
         row.aliasIds = (Array.isArray(row.aliasIds) ? row.aliasIds : []).concat([id]);
         changed = true;
       }
-      if (changed && !o.batch) { try { indexStore.upsert(row); } catch (e) { log('[local-assets] 只补索引没写成：' + e.message); } }
+      /* 就地改过的行必须过一次 putInto：索引落盘按「原语动过的行」记改动点，
+         批量趟整批最后只落一次盘（write），不标记的话就地补的字段 / 别名就丢了。 */
+      if (changed && o.batch) indexStore.putInto(list, row);
+      else if (changed) { try { indexStore.upsert(row); } catch (e) { log('[local-assets] 只补索引没写成：' + e.message); } }
       return { row: aliasRowOf(Object.assign({}, row, id && row.id !== id ? { id } : {})),
         reused: true, reason: 'index' };
     }
@@ -693,10 +718,10 @@ function createLocalAssetsStore(deps) {
     const f = await bodyByHint(hint, sc);
     if (!f) return null;
     /* 身份冲突：这一份已经归给别的产物号 / 别的来源了，别把新身份盖上去。 */
-    const owner = rowCoveringAbs(list, f.abs);
+    const owner = rowCoveringAbs(list, f.abs, o.cover);
     const want = identityOf(patch);
     if (owner) {
-      const oi = identityOf(owner), ou = localUpKey(owner.upstream);
+      const oi = identityOf(owner), ou = rowUpKeyOf(owner);
       if (oi.assetId && want.assetId && oi.assetId !== want.assetId) return null;
       if (oi.taskId && want.taskId && oi.taskId !== want.taskId) return null;
       if (ou && upKey && ou !== upKey) return null;
@@ -716,8 +741,11 @@ function createLocalAssetsStore(deps) {
        以前这里拿新对象按同 id upsert，旧行的 upstream / detail / 费用全被抹掉 ——
        本机文件再丢一次就再也没有回源那条路了。 */
     let out = owner || ((row && row.id === (id || '')) ? row : null);
-    if (out) Object.assign(out, fresh);
-    else {
+    if (out) {
+      /* 落点要换：先把旧行在 cover 里的登记摘掉，改完再登回去（活地图跟着行走）。 */
+      coverDrop(o.cover, out);
+      Object.assign(out, fresh);
+    } else {
       out = Object.assign({
         id: id || portableIdOfName(f.abs) || mintAssetId(),
         created_at: new Date(f.mtimeMs).toISOString(),
@@ -728,8 +756,10 @@ function createLocalAssetsStore(deps) {
     if (id && out.id !== id && !(Array.isArray(out.aliasIds) && out.aliasIds.indexOf(id) >= 0)) {
       out.aliasIds = (Array.isArray(out.aliasIds) ? out.aliasIds : []).concat([id]);
     }
-    if (o.batch) indexStore.putInto(list, out);   // 整批最后只 write 一次（见 rebindBodies）
-    else {
+    if (o.batch) {
+      coverAdd(o.cover, out);
+      indexStore.putInto(list, out);   // 整批最后只 write 一次（见 rebindBodies）
+    } else {
       try { indexStore.upsert(out); }
       catch (e) {
         /* 文件是真在盘上的，只是账没写成（盘满 / 索引只读）：把这一行交回去让读路径照旧能取字节，
@@ -762,9 +792,14 @@ function createLocalAssetsStore(deps) {
     invalidateScan();
     const sc = await dirScan();
     const table = localIndexRead();
+    /* 「abs → 账行」活地图：批内一次拼成（几千次 Map 赋值），每条线索的认领查询 O(1)。
+       行的落点在批内变了（adoptBodyByHint 里 coverDrop / coverAdd）跟着走；
+       不建图的话 5000 条线索 × 全表 find 是上亿次路径规整。 */
+    const cover = new Map();
+    for (const x of table) if (x) coverAdd(cover, x);
     for (const h of list) {
       let out = null;
-      try { out = await adoptBodyByHint(h, { batch: true, list: table, sc }); }
+      try { out = await adoptBodyByHint(h, { batch: true, list: table, sc, cover }); }
       catch (e) { log('[local-assets] 重绑一条失败：' + e.message); }
       rows.push(out ? out.row : null);
       if (out) bound++;
@@ -905,7 +940,7 @@ function createLocalAssetsStore(deps) {
     if (byUp && byUpRev === rev) return byUp;
     const m = new Map();
     for (const x of localIndexRead()) {
-      const k = localUpKey(x && x.upstream);
+      const k = rowUpKeyOf(x);
       if (!k) continue;
       const a = m.get(k);
       if (a) a.push(x); else m.set(k, [x]);
@@ -935,6 +970,23 @@ function createLocalAssetsStore(deps) {
     byPlat = { byAsset, byTask }; byPlatRev = rev;
     return byPlat;
   }
+  /* 别名反查（la_ 旧号 → 账行）。与 upstreamIndex 同一份缓存纪律：账没写盘就不重拼。
+     项目导入两千条旧号时，逐条全表 find（每行再扫一遍 aliasIds）是上亿次迭代 —— 查表是 O(1)。 */
+  let byAlias = null, byAliasRev = -1;
+  function aliasIndex() {
+    const rev = indexStore.version();
+    if (byAlias && byAliasRev === rev) return byAlias;
+    const m = new Map();
+    for (const x of localIndexRead()) {
+      const ids = Array.isArray(x && x.aliasIds) ? x.aliasIds : [];
+      for (const s of ids) {
+        const k = String(s || '');
+        if (k && !m.has(k)) m.set(k, x);
+      }
+    }
+    byAlias = m; byAliasRev = rev;
+    return m;
+  }
   async function localEntryByPlatformId(id) {
     const s = String(id || '');
     if (!s || /^la_/.test(s)) return null;
@@ -956,7 +1008,7 @@ function createLocalAssetsStore(deps) {
   function aliasRowOf(x) {
     if (!x || !x.id) return null;
     const { assetId, taskId } = identityOf(x);
-    const up = localUpKey(x.upstream);
+    const up = rowUpKeyOf(x);
     /* 没有身份的账行也要交出去：浏览器拿这份快照当「本机有哪些文件」的全集
        （条数 / 字节 / 落点 / 格式）。少掉裸行，资产库统计会比盘上少一截，
        而裸行本身仍要能被 /local-assets/<id> 取到 —— 只是按身份查不到它。 */
@@ -1092,6 +1144,19 @@ function createLocalAssetsStore(deps) {
     let x = null;
     try { x = new URL(s); } catch { return ''; }
     return MediaId.upKeyOf(x);
+  }
+  /* 行级 upKey：同一行的 upstream 不必每次请求都 new URL 一遍。缓存挂在行对象的
+     symbol 位上——JSON.stringify 不带 symbol 位，索引落盘不受污染；raw 对不上
+     （upstream 被补写过）就重算。 */
+  const UPKEY_SYM = Symbol('upKey');
+  function rowUpKeyOf(x) {
+    if (!x || typeof x !== 'object') return '';
+    const raw = String(x.upstream || '');
+    const hit = x[UPKEY_SYM];
+    if (hit && hit.raw === raw) return hit.key;
+    const key = localUpKey(raw);
+    try { Object.defineProperty(x, UPKEY_SYM, { value: { raw, key }, configurable: true }); } catch { /* 冻结的行就现算 */ }
+    return key;
   }
   /* 索引里没有的字段才用新到的那份补上 —— 外链每次镜像的签名参数不同，但提示词 / 任务详情
      是同一件事；把已有非空值覆盖成空值等于「后到的那份把先到的信息弄丢了」。 */
@@ -1432,11 +1497,11 @@ function createLocalAssetsStore(deps) {
      用户看见的就是「删了又回来」。判据与列表那一处同一份（localUpKey 与 sig），不另起一套。 */
   function localAssetSiblings(all, ent) {
     if (!ent || !ent.id) return [];
-    const up = localUpKey(ent.upstream);
+    const up = rowUpKeyOf(ent);
     const sig = String(ent.sig || '');
     return (Array.isArray(all) ? all : []).filter(x => {
       if (!x || !x.id || x.id === ent.id) return false;
-      if (up && localUpKey(x.upstream) === up) return true;
+      if (up && rowUpKeyOf(x) === up) return true;
       return !!sig && String(x.sig || '') === sig;
     });
   }
@@ -1455,7 +1520,7 @@ function createLocalAssetsStore(deps) {
     localIndexRead, localIndexUpsert, localIndexUpdate, localIndexPut, localIndexDrop,
     localAssetEntry, localAssetRepair, localAssetPaths, localMediaType, localAssetWhen,
     localEntryByUpstream, localEntryByPlatformId, localAliases, localLocateBatch,
-    localUpKey, localFillMissing, localFileFromEntry, localAssetFile, localAssetSiblings,
+    localUpKey, rowUpKeyOf, localFillMissing, localFileFromEntry, localAssetFile, localAssetSiblings,
     localUsageScan, serveLocalFile,
     /* 盘上已有字节 → 只补索引：两个写入口与项目文件导入的重绑端点共用这一枚。 */
     adoptBodyByHint, rebindBodies,

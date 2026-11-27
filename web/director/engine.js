@@ -233,9 +233,10 @@ function historyAppend(label, json, kind, target) {
   historyCursor = historyLog.length - 1;      // 指针跟到这条（它就是刚做出来的那一版）
   return e;
 }
-/* 记一步编辑：把「刚开始那一步」定稿；走的是纯保存那一路就追加一条新的。 */
-function historyCommit(label, at) {
-  const json = snapOf();
+/* 记一步编辑：把「刚开始那一步」定稿；走的是纯保存那一路就追加一条新的。
+   `known` 是调用方手里已经有的同状态快照（保存 tick 刚 snapOf 过），有就不再串一遍。 */
+function historyCommit(label, at, known) {
+  const json = known || snapOf();
   if (!json) return false;
   if (json.length > UNDO_MAX_BYTES / 2) {
     /* 单份就超预算一半：不存（避免一份快照把预算吃光） */
@@ -285,15 +286,17 @@ function historyEvict() {
   if (evictWhy) undoSkipWhy = evictWhy;
 }
 /* 把「还没定稿」的那一步按**此刻**的状态定下来（落盘时 / 下一次 beginEdit 之前都要走一次）。 */
+/* 定稿那一格要用的快照原样交回给调用方：紧接着的 beginEdit / settlePendingEdit 压的是
+   **同一个状态**（两次调用之间没有数据变化），MB 级 stringify 不必做两遍。 */
 function historyFinalizePending() {
   const cur = historyLog[historyCursor];
-  if (!cur || !cur.pending) return false;
+  if (!cur || !cur.pending) return '';
   const json = snapOf();
-  if (!json) return false;
+  if (!json) return '';
   historyBytes += json.length - (cur.json || '').length;
   cur.json = json;
   cur.pending = false;
-  return true;
+  return json;
 }
 /* 日志末尾那一条的标签 = 「最近做过的那件事叫什么」（助手回执与面板读的都是它）。
    指针之前的那一条叫「下一次 Ctrl+Z 要退掉的」，两者不是一个东西 —— 以前这里读的是后者，
@@ -304,8 +307,8 @@ function beginEdit(label) {
   /* 名字先记下（**这一步做了什么**：调用方给一句精确描述）。
      记录**当场追加**（状态先记「改动前」那一版，落盘时再换成改完之后的那一版）——
      否则「可撤销 N 步」会晚 500 ms 才加一，用户看着像没记上（也是那两条假话的来源）。 */
-  historyFinalizePending();          // 上一步先按此刻的状态定稿
-  const before = snapOf();
+  const finalized = historyFinalizePending();   // 上一步先按此刻的状态定稿（顺带拿到此刻的快照）
+  const before = finalized || snapOf();          // 定稿拿到的就是这一刻的状态，不再串第二遍
   if (!before) return;
   if (before.length > UNDO_MAX_BYTES / 2) {
     undoSkipWhy = '这一份工作区太大（' + window.fmtBytes(before.length) + '，超过单份上限 '
@@ -326,8 +329,7 @@ function historyGoTo(i, kind, verb) {
      上一步还在 500ms 合并窗口里就让它带着**自己的**状态与名字定稿，
      否则 `pendingEdit` 会一直挂在这儿，恢复之后那一次保存把旧名字盖在一个新状态上
      （表现为：回退之后日志末尾冒出一条念着上一步名字的记录，指针还跟着它跑了）。 */
-  historyFinalizePending();
-  settlePendingEdit();
+  settlePendingEdit(historyFinalizePending());
   const targetIdx = Math.max(-1, Math.min(historyLog.length - 1, i));
   const target = targetIdx >= 0 ? historyLog[targetIdx] : null;
   const want = historyStateAt(targetIdx);
@@ -439,25 +441,26 @@ function editLabelInFlight() { return pendingEdit ? pendingEdit.label : (saveLab
    栈顶要么是空的（回一句「可撤销的已经用完了」的假话），要么是**更早那一步**
    （一次 Ctrl+Z 把刚输入的内容整段丢掉、还额外退掉一步更早的编辑）。
    轮询那一轮的静默保存（saveQuietRound）不算用户编辑，不结算。 */
-function settlePendingEdit() {
+/* `known`：定稿那一步刚 snapOf 过的同状态快照，直接接住，不再重串一次。 */
+function settlePendingEdit(known) {
   try {
     if (!lastSavedJson || saveQuietRound) return;
-    const curSnap = snapOf();
+    const curSnap = known || snapOf();
     if (curSnap === lastSavedJson) { pendingEdit = null; saveLabelNext = ''; return; }
     const label = editLabelInFlight();
     /* 叫不出名字的变化不进日志（见 editLabelInFlight）：但也不能就当没发生 ——
        重新排一次静默保存，把这几行字节落下去。 */
     if (!label) { scheduleSaveQuiet(); return; }
-    if (historyCommit(label, pendingEdit ? pendingEdit.at : Date.now())) { pendingEdit = null; saveLabelNext = ''; }
+    if (historyCommit(label, pendingEdit ? pendingEdit.at : Date.now(), curSnap)) { pendingEdit = null; saveLabelNext = ''; }
   } catch (e) { /* 结算失败不拦撤销本身，按普通路径走 */ }
 }
 /* 撤销一步 = **指针往前挪一条**，并在日志末尾追一条「回退到 xxx」。
    不删任何记录：回退本身也是一次「发生过的事」，日志里留痕（用户点名）。
    指针前面什么都没了（指针 = -1，生效的是起点那版）就是「没有可撤销的操作」。 */
 function undo() {
-  /* 还没定稿的那一步先按此刻的状态定下来（否则退一步会退过头：那一格记的还是「改动前」）。 */
-  historyFinalizePending();
-  settlePendingEdit();
+  /* 还没定稿的那一步先按此刻的状态定下来（否则退一步会退过头：那一格记的还是「改动前」）；
+     定稿拿到的快照原样交给结算，同一状态不串两遍。 */
+  settlePendingEdit(historyFinalizePending());
   if (historyCursor < 0) {
     /* 真·空栈只报一句临时状态（不挂常驻错误横幅）：以前那句带 class="err" 的长文案
        会走 ErrBanner 常驻横幅，「撤销按快了」这一下的分量被放大成一次故障。 */
@@ -475,10 +478,9 @@ function undo() {
 }
 /* 重做一步 = 指针往后挪一条（挪向「刚才回退掉的那一条」），同样追加一条「重做到 xxx」。 */
 function redo() {
-  historyFinalizePending();
-  /* 窗口内还有没结算的编辑 = 一次新编辑：先结算（它会挡住重做），
+  /* 窗口内还有没结算的编辑 = 一次新编辑：先定稿再结算（它会挡住重做），
      否则重做会把一份旧状态盖在刚输入、还没落盘的内容上 —— 与 undo 那一侧同一个坑。 */
-  settlePendingEdit();
+  settlePendingEdit(historyFinalizePending());
   /* 指针后面最近的那一条**编辑记录**（跳过回退 / 重做这类流水记录，它们不是一版状态）。 */
   let next = -1;
   for (let i = historyCursor + 1; i < historyLog.length; i++) {
@@ -823,7 +825,7 @@ function armSaveTimer() {
       /* 记一步 = 往**只追加**的日志末尾追一条（老的记录一条都不动）。
          没名字的那一份只落盘不进日志：重画顺手补的字段（画幅组合 / 时长收正 / 参数默认值）
          不是用户的一次编辑，记进日志就是那句没说清做了什么的话。 */
-      if (label && historyCommit(label, pendingEdit ? pendingEdit.at : Date.now())) pendingEdit = null;
+      if (label && historyCommit(label, pendingEdit ? pendingEdit.at : Date.now(), snap)) pendingEdit = null;
     }
     try {
       const wsRec = { projects: WS.projects, curId: WS.curId, roles: WS.roles, groups: WS.groups, ts: Date.now() };

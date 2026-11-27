@@ -68,6 +68,7 @@ const routes = createLocalAssets({
   safeOutboundUrl,
   safeDecode: s => { try { return decodeURIComponent(s); } catch (e) { return s; } },
   localUpKey: store.localUpKey,
+  rowUpKeyOf: store.rowUpKeyOf,
   extInUrl, extOfMime,
   withLocalSaveLock: (k, fn) => fn(),
   localIndexRead: store.localIndexRead,

@@ -1147,6 +1147,28 @@
           return this._ingest(rows);
         } catch (e) { return 0; }
       },
+      /* bind 驱动的按需取数：一次重画里的几十个 bind 各带一个 key，30ms 窗口里的
+         合并成一次批量端点（?keys=）。不再「第一个 bind 就把整表（几十 MB）拉回」。
+         整表 hydrate() 仍留给明确要全表的场景（挂树直读 _map 的那几处），退到
+         requestIdleCallback 里做，不跟首屏抢带宽。 */
+      _wantT: 0,
+      _wantSet: null,
+      _wantP: null,
+      _want(keys) {
+        if (this._loaded) return this._loaded;
+        if (!this._wantSet) this._wantSet = new Set();
+        (Array.isArray(keys) ? keys : [keys]).forEach(k => this._wantSet.add(k));
+        if (this._wantP) return this._wantP;
+        this._wantP = new Promise(res => {
+          this._wantT = setTimeout(() => {
+            const want = [...this._wantSet];
+            this._wantSet = null;
+            this._wantP = null;
+            this.hydrateKeys(want).then(n => res(n), () => res(0));
+          }, 30);
+        });
+        return this._wantP;
+      },
       /* bind 等待 hydrate 后原地换图；返回「这次读回了多少条」——
          页面拿它决定要不要整表重画（0 条就不用动）。 */
       async hydrate() {
@@ -1480,15 +1502,19 @@
            只在「这个档还有空位」时才去量矩形，档排满时整轮扫是廉价的。 */
         for (let pass = 0; pass < 2; pass++) {
           const vis = pass === 0;
-          for (let i = 0; i < this._queue.length;) {
+          /* 摘除用写入指针原地压实，不逐个 splice：队列几百条时每次 pump 的
+             O(n·k) 摘除是白付的（k = 本轮失效数）。 */
+          let w = 0;
+          for (let i = 0; i < this._queue.length; i++) {
             const job = this._queue[i];
-            if (this._jobs.get(job.key) !== job) { this._queue.splice(i, 1); continue; }
-            if (!this._subsVisible(job)) { i++; continue; }
+            if (this._jobs.get(job.key) !== job) continue;   // 失效单：跳过，压实指针不跟进
+            this._queue[w++] = job;
+            if (!this._subsVisible(job)) continue;
             const cls = this._cls(job);
             const cap = cls === '本机' ? this.LOCAL_CONC : this.CONCURRENCY;
-            if (this._active[cls] >= cap) { i++; continue; }
-            if (vis !== this._jobVisible(job)) { i++; continue; }
-            this._queue.splice(i, 1);
+            if (this._active[cls] >= cap) continue;
+            if (vis !== this._jobVisible(job)) continue;
+            w--;                                             // 这一单出队：压实指针退一格
             const frame = this.get(job.key);
             if (frame) { this._finish(job, frame); continue; }
             job.running = true;
@@ -1503,6 +1529,7 @@
               this._pump();
             });
           }
+          this._queue.length = w;
         }
       },
       /* 提帧器不依附卡片 DOM：滚动 / 重画不会新开同 key 的视频流；结束、失败、超时都卸载。 */
@@ -1566,7 +1593,7 @@
           else ['loadeddata', 'canplay', 'playing', 'timeupdate', 'error'].forEach(ev =>
             media.addEventListener(ev, lit, { once: true }));
         }
-        this.hydrate().then(() => {
+        this._want([key]).then(() => {
           if (!this._valid(b)) return;
           this._sweep();
           const frame = this.get(key);

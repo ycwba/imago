@@ -148,13 +148,24 @@ export function createEdit(E, document, window) {
   }
 
   /* ---------------- 吸附 ---------------- */
+  /* 吸附点表缓存：拖拽的每个 move 都要查一次，每次新建 O(段数+块数) 的数组。
+     键 = 行表引用 + 配音 / 字幕 / 标记引用 + 排除项 + 播放头 —— 拖拽期间全都不变，
+     一次拖拽只建一次表；commit 换表（引用变）才重算。 */
+  let snapMemo = null;
   function snapPoints(excludeId, skipPlayhead) {
     const gg = g(); const f = filmOf();
-    return collectTimelineSnapPoints({
-      total: gg.total, playhead: Timeline.playhead(), rows: gg.tl.rows,
-      voices: f.voices, captions: f.captions, markers: f.markers,
-      exclude: { clipId: excludeId || '', itemId: excludeId || '', skipPlayhead: !!skipPlayhead },
+    const rows = gg.tl.rows, voices = f.voices, captions = f.captions,
+      markers = f.markers, ex = excludeId || '', sp = !!skipPlayhead, ph = Timeline.playhead();
+    if (snapMemo && snapMemo.rows === rows && snapMemo.voices === voices
+      && snapMemo.captions === captions && snapMemo.markers === markers
+      && snapMemo.ex === ex && snapMemo.sp === sp && snapMemo.ph === ph) return snapMemo.pts;
+    const pts = collectTimelineSnapPoints({
+      total: gg.total, playhead: ph, rows,
+      voices, captions, markers,
+      exclude: { clipId: ex, itemId: ex, skipPlayhead: sp },
     });
+    snapMemo = { rows, voices, captions, markers, ex, sp, ph, pts };
+    return pts;
   }
   /* Alt = 旁路吸附（判据只在这一处）。 */
   function snapTime(t, excludeId, alt, skipPlayhead) {

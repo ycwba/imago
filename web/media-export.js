@@ -182,7 +182,11 @@
       const sink = new MB.AudioBufferSink(track);
       const out = [];
       let rate = 48000, ch = 2;
-      for await (const { buffer, timestamp } of sink.buffers()) {
+      /* 只解要用的那一截：AudioBufferSink 支持起止时刻（from 向前留 0.25s 接缝余量，
+         边界错位的那点样本按时间戳摆正时自然裁掉）—— 原来 from 之前的整段照解照丢，
+         9 分钟素材取尾上 10 秒要白解 8 分 50 秒。 */
+      const startAt = Math.max(0, (Number(from) || 0) - 0.25);
+      for await (const { buffer, timestamp } of sink.buffers(startAt, to != null ? Number(to) : undefined)) {
         if (to != null && timestamp >= to) break;
         if (to != null && timestamp + buffer.duration <= from) continue;
         rate = buffer.sampleRate; ch = buffer.numberOfChannels;
@@ -473,12 +477,17 @@
   const stillDrawable = st => (st ? (st.bmp || st.img) : null);
 
   /* 每段一个「顺序取帧器」：主档 CanvasSink.canvasesAtTimestamps（顺序解，快且稳）；
-     解不动退逐格定位（慢但兼容）。没有地址的段不出帧（画面上就是黑底）。 */
+     解不动退逐格定位（慢但兼容）。没有地址的段不出帧（画面上就是黑底）。
+     字节源按类型选（与 media-backend 同一判据）：File / Blob 必须走 BlobSource
+     （blob: 地址交给 UrlSource 会在部分文件上卡死）；http(s) 走 UrlSource **流式** ——
+     原来把整段视频读进内存再解（几百 MB 一段，多段大素材导出内存直接翻几倍）。 */
   async function makeFrameIter(cl, timestamps, MB) {
     if (!cl.src || !timestamps.length) return null;
     try {
-      const blob = await bytesOf(cl.src);
-      const input = new MB.Input({ source: new MB.BlobSource(blob), formats: MB.ALL_FORMATS });
+      const source = (cl.src && typeof cl.src === 'object')
+        ? new MB.BlobSource(cl.src)
+        : new MB.UrlSource(window.Api && Api.mediaSrc ? Api.mediaSrc(cl.src) : String(cl.src));
+      const input = new MB.Input({ source, formats: MB.ALL_FORMATS });
       const track = await input.getPrimaryVideoTrack();
       if (!track || !await track.canDecode()) throw new Error('解不动');
       const sink = new MB.CanvasSink(track, { poolSize: 2, decoderOptions: { optimizeForLatency: true } });

@@ -154,7 +154,7 @@ fs.rmSync(dir, { recursive: true, force: true });
    字符串键必抛、永远返回空，「用渠道那把密钥」永远读不到设置页里填的那把。 */
 const { mirrored } = require('../server/channel-cred.js');
 const mdir = fs.mkdtempSync(path.join(os.tmpdir(), 'aii-chan-'));
-const mctx = { dataFileOf: k => path.join(mdir, k + '.json') };
+const mctx = { readKey: k => { try { return fs.readFileSync(path.join(mdir, k + '.json'), 'utf8'); } catch { return null; } } };
 fs.writeFileSync(path.join(mdir, 'sk_key_probe.json'), 'sk-or-v1-abc123');
 fs.writeFileSync(path.join(mdir, 'sk_base_probe.json'), '{"data":"https://x.example/v1","ts":1}');
 fs.writeFileSync(path.join(mdir, 'sk_key_blank.json'), '   ');

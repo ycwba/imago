@@ -156,6 +156,41 @@ function serveStatic(req, res, full, ext, mime) {
     const base = Object.assign({ 'Content-Type': type, 'Cache-Control': 'no-cache', ETag: etag,
       'Vary': 'Accept-Encoding' }, htmlHeaders(ext));
     if (req.headers['if-none-match'] === etag) { res.writeHead(304, base); res.end(); return; }
+    /* 大块二进制走流式 + Range：不可压缩文件没有压缩缓存可抵，一次真实下载就是把
+       整份文件读成一个大 Buffer（ORT wasm 21MB）；ASR 模型这一族浏览器侧还会带 Range
+       （断点续传 / 边下边用）。有条件缓存 / HEAD / 可压缩档仍走下面的整读路径
+       （它们要量字节算 ETag）。 */
+    if (!want.length && !isHead && st.size > 4 * 1024 * 1024 && !req.headers['if-none-match']) {
+      const streamIt = (start, end, code, extra) => {
+        const h = Object.assign({}, base, { 'Accept-Ranges': 'bytes' }, extra || {});
+        h['Content-Length'] = String(end - start + 1);
+        res.writeHead(code, h);
+        if (res.destroyed) return;
+        const rs = fs.createReadStream(full, { start, end });
+        rs.on('error', () => res.destroy());
+        rs.pipe(res);
+      };
+      const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
+      if (m && (m[1] !== '' || m[2] !== '')) {
+        let start, end;
+        if (m[1] === '') {                    // bytes=-N：末尾 N 字节
+          const n = Math.min(Number(m[2]), st.size);
+          start = st.size - n; end = st.size - 1;
+        } else {
+          start = Number(m[1]);
+          end = m[2] === '' ? st.size - 1 : Math.min(Number(m[2]), st.size - 1);
+        }
+        if (start >= st.size || start > end) {
+          res.writeHead(416, Object.assign({}, base, { 'Content-Range': 'bytes */' + st.size, 'Content-Length': '0' }));
+          res.end();
+          return;
+        }
+        streamIt(start, end, 206, { 'Content-Range': 'bytes ' + start + '-' + end + '/' + st.size });
+        return;
+      }
+      streamIt(0, st.size - 1, 200);
+      return;
+    }
     const respond = (buf, repr) => {
       /* HEAD 与 GET 走同一条算路：报出去的 Content-Length 就是 GET 会发的那一份的字节数，
          以前 HEAD 在压缩分支里填的是原文长度，两个头自相矛盾。

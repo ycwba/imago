@@ -378,13 +378,32 @@ const outWrite = s => {
 for (const st of [process.stdout, process.stderr]) {
   try { st.on('error', () => { if (st === process.stdout) stdoutAlive = false; }); } catch (e) { /* 这条流没有 on 也不影响写文件 */ }
 }
-function writeLog(s) {
-  outWrite(s);
+/* 日志落盘走缓冲：每条 appendFileSync 都按住事件循环一次，relay 重试 / 上传失败密集时
+   一秒能叠几十条。攒进缓冲，2 秒或满 64 行才刷一次；进程退出 / 收到终止信号前冲干净。 */
+let logBuf = [];
+let logTimer = null;
+function flushLog() {
+  if (logTimer) { clearTimeout(logTimer); logTimer = null; }
+  if (!logBuf.length) return;
+  const lines = logBuf;
+  logBuf = [];
   try {
-    fs.appendFileSync(LOG, s + '\n');
-    if (++logLines % 200 === 0) rotateLog();   // 运行中轮转，不再只靠启动那一次
+    fs.appendFileSync(LOG, lines.join('\n') + '\n');
+    logLines += lines.length;
+    if (logLines % 200 < lines.length) rotateLog();   // 攒批后过线就查一次轮转
   } catch {}
 }
+function writeLog(s) {
+  outWrite(s);
+  logBuf.push(s);
+  if (logBuf.length >= 64) { flushLog(); return; }
+  if (!logTimer) {
+    logTimer = setTimeout(flushLog, 2000);
+    if (logTimer.unref) logTimer.unref();
+  }
+}
+/* 退出前冲干净：shutdown 走 process.exit 会触发 exit，缓冲里的最后几行不丢。 */
+process.on('exit', flushLog);
 function log(line) {
   // 本机时间而不是 UTC：启动器窗口把「[启动器]」与 proxy.js 两路输出并排画在同一块里，
   // 两个时钟差 8 小时（实测 23:32 与 15:32 同屏），看着就像日志是昨天的。
@@ -625,7 +644,7 @@ const {
   whyNoSpace, sweepStaleTmp, rebuildBodiesOnce,
   localIndexRead, localIndexUpsert, localIndexUpdate,
   localIndexPut, localAssetEntry, localAssetRepair, localAssetPaths, localMediaType,
-  localAssetWhen, localUpKey, localFillMissing, localFileFromEntry, localAssetFile,
+  localAssetWhen, localUpKey, rowUpKeyOf, localFillMissing, localFileFromEntry, localAssetFile,
   localAssetSiblings, localIndexDrop, localEntryByUpstream, localEntryByPlatformId,
   localAliases, localLocateBatch, localUsageScan, serveLocalFile,
   adoptBodyByHint, rebindBodies,
@@ -995,7 +1014,7 @@ const relayRoutes = createRelayRoutes({
 
 const localAssets = createLocalAssets({
   readBody, log, resolveSrc, downloadTo, keyOf, assetStore, safeOutboundUrl, safeDecode,
-  localUpKey, extInUrl, extOfMime, withLocalSaveLock,
+  localUpKey, rowUpKeyOf, extInUrl, extOfMime, withLocalSaveLock,
   localIndexRead, localIndexUpsert, localIndexUpdate, localIndexPut, localFillMissing,
   localAssetSiblings, localIndexDrop,
   localAliases, localLocateBatch,

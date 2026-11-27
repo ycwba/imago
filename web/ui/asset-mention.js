@@ -131,7 +131,10 @@ export function createAssetMention(o) {
     doc.body.appendChild(peek);
     return peek;
   }
-  function hidePeek() { if (peek) peek.hidden = true; }
+  function hidePeek() {
+    hoverNm = '';
+    if (peek) peek.hidden = true;
+  }
   function hideSub() {
     clearTimeout(subTimer); subTimer = null;
     subRow = null;
@@ -316,6 +319,22 @@ export function createAssetMention(o) {
     return r;
   }
 
+  /* 悬停小卡：mousemove 每像素都来一发 —— rAF 合帧（一帧至多查一次命中），
+     命中的还是同一个 @名字时只更新位置，不重建 innerHTML（img 反复重建会闪，
+     每像素一次「查询 + 布局读 + 写 + 布局读」也白付）。 */
+  let hoverRaf = 0;
+  let hoverEvt = null;
+  let hoverNm = '';
+  function hoverSoon(e) {
+    hoverEvt = e;
+    if (hoverRaf) return;
+    hoverRaf = win.requestAnimationFrame(() => {
+      hoverRaf = 0;
+      const ev = hoverEvt;
+      hoverEvt = null;
+      if (ev) hover(ev);
+    });
+  }
   function hover(e) {
     const back = opt.back ? opt.back() : null;
     if (!back) return hidePeek();
@@ -328,9 +347,12 @@ export function createAssetMention(o) {
     const info = opt.metaOf ? opt.metaOf(nm) : null;
     if (!info) return hidePeek();
     const b = peekEl();
-    b.hidden = false;
-    b.innerHTML = '<span class="pk-t">' + (info.pic ? '<img src="' + escHtml(mediaUrl(info.pic)) + '" alt="">' : iconOf(info.ico || 'image', 15)) + '</span>'
-      + '<span><span class="pk-n">@' + escHtml(nm) + '</span><br><span class="pk-k">' + escHtml(info.meta || '') + '</span></span>';
+    if (b.hidden || nm !== hoverNm) {
+      b.hidden = false;
+      b.innerHTML = '<span class="pk-t">' + (info.pic ? '<img src="' + escHtml(mediaUrl(info.pic)) + '" alt="">' : iconOf(info.ico || 'image', 15)) + '</span>'
+        + '<span><span class="pk-n">@' + escHtml(nm) + '</span><br><span class="pk-k">' + escHtml(info.meta || '') + '</span></span>';
+      hoverNm = nm;
+    }
     const r = hit.getBoundingClientRect();
     const w = b.offsetWidth || 200, h = b.offsetHeight || 52;
     b.style.left = Math.max(8, Math.min(r.left, win.innerWidth - w - 10)) + 'px';
@@ -352,7 +374,7 @@ export function createAssetMention(o) {
       const back = opt.back ? opt.back() : null;
       if (back) back.scrollTop = ta.scrollTop;
     };
-    ta.onmousemove = e => hover(e);
+    ta.onmousemove = e => hoverSoon(e);
     ta.onmouseleave = hidePeek;
     refreshMirror();
   }

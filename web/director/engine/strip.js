@@ -64,10 +64,12 @@ export function createStrip(E, document, window) {
     node.innerHTML = urls.map(cellHTML).join('');
   }
 
-  function paintClip(node, clip, hidden) {
+  function paintClip(node, clip, hidden, widthArg) {
     const zoom = getZoom ? getZoom() : 1;
     const cell = videoCellFor(zoom);
-    const width = node.clientWidth;
+    /* 宽由 paint() 的第一轮读齐传进来（watchdog 自己重画那次现量）：
+       逐块「读宽 → 写样式 → 写 innerHTML」交错是每块一次强制同步布局。 */
+    const width = widthArg == null ? node.clientWidth : widthArg;
     node.style.setProperty('--cell', cell + 'px');
     const count = frameCountFor(width, cell);
     const times = planFrameTimes(clip, count);
@@ -155,11 +157,15 @@ export function createStrip(E, document, window) {
     const clips = Array.isArray(film.clips) ? film.clips : [];
     const byId = new Map(clips.map(c => [c.id, c]));
     const nodes = root.querySelectorAll('[data-strip]');
+    /* 两轮：先把所有块宽读齐，再统一写样式与内容 —— 长片拖动期每帧 O(块数) 次
+       强制同步布局就出在这一读一写交错上。 */
+    const widths = [];
+    for (let i = 0; i < nodes.length; i++) widths.push(nodes[i].clientWidth);
     for (let i = 0; i < nodes.length; i++) {
       const node = nodes[i];
       const clip = byId.get(node.getAttribute('data-strip'));
       if (!clip) continue;
-      paintClip(node, clip, !!node.closest('.tl-lane.is-off'));
+      paintClip(node, clip, !!node.closest('.tl-lane.is-off'), widths[i]);
     }
   }
 
