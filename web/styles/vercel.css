@@ -296,9 +296,10 @@ html .chars-page .rail-row.on .n { color: var(--sub); }
 /* 设置页：分组不再限 1040px，供应商卡片按宽度自动排成 2～4 列 */
 html .settings-page .set-group { max-width: none; }
 /* 素材库：卡片列宽撑满一行，不在右边剩一截 */
-/* 卡片固定宽度：右栏展开 / 收起只改变一行放几张，单张大小不变 */
-html .chars-page .mat-grid { grid-template-columns: repeat(auto-fill, min(100%, var(--card-w)));
-  justify-content: start; column-gap: var(--card-gap); row-gap: var(--card-gap); }
+/* 卡片最小宽度：同一排的卡等宽拉伸到贴满整行（右缘不再留死空间）；
+   右栏展开 / 收起只改变一行放几张，单张大小在 --card-w 起步上随窗口微涨 */
+html .chars-page .mat-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--card-w)), 1fr));
+  column-gap: var(--card-gap); row-gap: var(--card-gap); }
 html .chars-page .mat-grid > .empty { grid-column: 1 / -1; }
 
 
@@ -327,14 +328,14 @@ html .chars-page :is(.gen-bar, .mat-pane .incard) { border-radius: var(--radius-
 html .chars-page .mat-pane .pane-foot { display: flex; align-items: center; gap: var(--sp-12); flex-wrap: wrap; }
 
 /* ---------- 6k. 卡片统一（工作台结果 / 收藏 / 资产库 / 素材库） ----------
-   同一张卡：宽 --card-w（固定，旁边开关面板只改一行几张，不改单张大小）、缝 --card-gap、圆角 8、
+   同一张卡：最小宽 --card-w（同一排的卡等宽拉伸到贴满整行，开关面板只改变一行放几张）、缝 --card-gap、圆角 8、
    1px 细线无投影、悬停只换线色；网格档缩略图统一 2:1 占满卡宽（收藏仍完整显示不裁）。 */
 html:root { --card-w: 248px; --card-gap: var(--sp-16); }
 html .studio-page.wb .col-right #result,
 html .assets-page #grid.view-compact {
-  grid-template-columns: repeat(auto-fill, min(100%, var(--card-w))); justify-content: start; gap: var(--card-gap); }
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--card-w)), 1fr)); gap: var(--card-gap); }
 html .fav-page .grid { gap: var(--card-gap); }
-html .fav-page .grid.view-compact .fav-row { grid-template-columns: repeat(var(--fav-cols), min(100%, var(--card-w))); justify-content: start; gap: var(--card-gap); }
+html .fav-page .grid.view-compact .fav-row { grid-template-columns: repeat(var(--fav-cols), minmax(min(100%, var(--card-w)), 1fr)); gap: var(--card-gap); }
 html :is(.studio-page #result, .assets-page #grid.view-compact) > .task,
 html .fav-page .grid.view-compact .card,
 html .chars-page .mat-grid .mcard {

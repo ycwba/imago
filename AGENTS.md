@@ -147,7 +147,7 @@ frame-ancestors 'none'; worker-src 'self' blob:
 - 页面根恒用 `--bg` 平色；主体与页头铺满内容区，不限宽、不居中。
 - 工作台左栏 = `.wb-body`（滚）+ `.wb-dock`（钉底：估价 / 生成 / 状态）；谁在滚用 `Wb.viewport.host(el)` 现问；原始请求归正文。
 - 素材库与工作台整屏不滚；导演台整页不滚；设置页左目录轨（272px，`--setrail-w`）与右 15 卡文档各滚各的，滚动只走 `scrollToEl`。
-- 卡片列宽只有 `--sz-card`（268px）与 `--sz-card-sm`（200px）；竖排卡等高由网格 stretch 得到，不钉动作区行数。
+- 卡片网格统一走 vercel 卡片主题的 `--card-w`（248px）作**最小列宽**：同一排的卡等宽拉伸到贴满整行（`minmax(min(100%, --card-w), 1fr)`），右缘不留死空间，最后一行天然留一个卡位；`--sz-card`（268px）与 `--sz-card-sm`（200px）仍是部件尺寸档。竖排卡等高由网格 stretch 得到，不钉动作区行数。
 - 翻页行：普通页在页底；工作台并在右栏结果区上方，与搜索同一排。
 - 页面根元素统一 `class="page-main <id>-page <外壳类>"`；页面差异只在 `web/styles/spa-<id>.css` 且挂在该页根类下。
 - 断点：媒体查询不能引用变量，**当前登记的 6 档：340 / 520 / 760 / 900 / 1100 / 1200**；改档位同步 `tests/support.cjs` 的 `BREAKPOINTS` 与本行（G22 / doc-contract）。
