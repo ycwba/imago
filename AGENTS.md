@@ -598,7 +598,7 @@ frame-ancestors 'none'; worker-src 'self' blob:
 - 文件名 kebab-case；经典脚本挂 `window.<Name>`，ESM 用 `export`；公共层只向下依赖。
 
 ## 已知平台事实
-- VGENV：列表 / 详情不返回 `prompt`；上传 camelCase 拒未知字段；参考素材 `{asset_id}`；首尾帧 `frame_images` + `frame_type`；详情 404 空壳，`pollVia:'list'`。
+- VGENV：列表 / 详情不返回 `prompt`；上传 camelCase 拒未知字段；报价接口拒收创建才认的动态布尔（`generate_audio` 等，回 400 `property X should not exist`）——报价体按 400 点名自动摘除重试一次并记会话（QUOTE_REJECT），后续报价先摘再发；参考素材 `{asset_id}`；首尾帧 `frame_images` + `frame_type`；详情 404 空壳，`pollVia:'list'`。
 - SparkCine：上传下划线字段 + `sha256` 必填；详情 `outputs[].asset_id`；创建要求 `Idempotency-Key`；润色是顶层 `optimize_prompt`。
 - MiMo：文字与 TTS 共用 `MIMO_API_KEY`；`/v1/models` 同时列 TTS，文字档用 `modelsExclude:'-tts'`；TTS 同步、`hex` 返回按十六进制解码。
 - MiniMax：`t2a_v2` 的 `data.audio` 是十六进制；字数区间见 `tts.minChars/maxChars`。

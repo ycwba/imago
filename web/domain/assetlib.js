@@ -895,6 +895,10 @@ window.AssetLib.costOf = function (e) {
    不记的话用户每改一次档位/时长都要白打一次请求（一次 15 秒超时），列表和参数区跟着发抖。 */
 const QUOTE_UNAVAILABLE = new Set();
 const QUOTE_INFLIGHT = {};      // 同参数正在飞的报价请求 → 共享同一个 Promise
+/* 平台点名「这个字段不认」的记忆（prov → 字段路径集合）：报价口径是「创建接口的相同参数」，
+   但有些**创建才认**的开关（上游目录动态给的布尔，如生成音频 / 静音参考视频）报价接口不收，
+   上游 400 会把字段名一个个点出来。记下来后同一家后续报价先摘再发，不再每笔都先吃一次 400。 */
+const QUOTE_REJECT = new Map();
 /* 判定要落到本机：以前只在内存里记，于是每次刷新页面都要重新吃一串 404
    （导演台一次重排就给每个分镜估一次价）。记一小时，过期后再探一次，平台真开了报价也不用改代码。 */
 const QUOTE_MARK_KEY = 'sk_quote_unavailable';
@@ -1134,6 +1138,16 @@ window.AssetLib.estimateCost = async function (prov, model, p = {}, opts = {}) {
       if (pr.needDuration !== false && !(Number(p.duration) > 0)) return { ok: false, reason: '没有时长，无法询价' };
       const q = '?duration=' + Number(p.duration) + '&resolution=' + (p.res || '') + '&tier=' + (p.tier || '') + '&aspect_ratio=' + (p.ar || '');
       const full = Api.url(prov, ep) + (method === 'GET' ? q : '');
+      /* 同一家被平台点名过的字段先摘再发（QUOTE_REJECT）：不再每笔都先吃一次 400。 */
+      const provKey = (prov && prov.id) || ep;
+      const rejKnown = QUOTE_REJECT.get(provKey);
+      if (method !== 'GET' && rejKnown) {
+        for (const path of rejKnown) {
+          const seg = String(path).split('.');
+          if (seg.length > 1 && qbody[seg[0]] && typeof qbody[seg[0]] === 'object') delete qbody[seg[0]][seg[seg.length - 1]];
+          else delete qbody[seg[0]];
+        }
+      }
       /* 同参数的并发只发一趟：导演台一次重排会给每个分镜估一次价，参数常常一模一样，
          报价接口又是 15 秒超时的那种 —— 七条一样的请求既白等也打上游。 */
       const ukey = full + (method === 'GET' ? '' : '|' + JSON.stringify(qbody));
@@ -1149,23 +1163,41 @@ window.AssetLib.estimateCost = async function (prov, model, p = {}, opts = {}) {
       if (hit) QUOTE_CACHE.delete(ukey);
       if (QUOTE_INFLIGHT[ukey]) return await QUOTE_INFLIGHT[ukey];
       const one = (async () => {
-        const opt = { headers: Api.headers(prov), timeout: 15000, retry: 0 };
-        if (method !== 'GET') {
-          opt.method = 'POST';
-          opt.headers['Content-Type'] = 'application/json';
-          opt.body = JSON.stringify(qbody);
-        }
-        const r0 = await Net.fetch(full, opt);
-        if (r0.status === 404) { markQuoteDead(qk); return { ok: false, reason: '该平台未开放报价接口' }; }
-        if (r0.status === 400) {
-          /* 上游把「缺哪个字段」写在 message 里（VGENV 回的是数组），照实说给用户，
-             别一律压成「未开放报价接口」—— 那是另一个意思。 */
-          let msg = '';
-          try { const j = await r0.json(); msg = [].concat(j.message || j.error || '').join('；'); } catch (e) {}
-          return { ok: false, reason: msg ? ('报价接口要这些：' + msg.slice(0, 120)) : ('报价接口 HTTP 400') };
-        }
-        if (!r0.ok) return { ok: false, reason: '报价接口 HTTP ' + r0.status };
-        const d = await r0.json();
+        let body = qbody;
+        for (let attempt = 0;; attempt++) {
+          const opt = { headers: Api.headers(prov), timeout: 15000, retry: 0 };
+          if (method !== 'GET') {
+            opt.method = 'POST';
+            opt.headers['Content-Type'] = 'application/json';
+            opt.body = JSON.stringify(body);
+          }
+          const r0 = await Net.fetch(full, opt);
+          if (r0.status === 404) { markQuoteDead(qk); return { ok: false, reason: '该平台未开放报价接口' }; }
+          if (r0.status === 400) {
+            let msgs = [];
+            try { const j = await r0.json(); msgs = [].concat(j.message || j.error || ''); } catch (e) {}
+            const text = msgs.join('；');
+            /* 平台点名「这个字段不认」：从报价体摘掉再试一次，并记进 QUOTE_REJECT 让同一家
+               后续报价先摘再发。报价口径是「创建接口的相同参数」，但创建才认的开关
+               （上游目录动态给的布尔走泛型参数通道进报价体）报价接口不收 ——
+               不摘的话这一档永远 400、永远「未报价」。只重试一次，别跟平台打乒乓球。 */
+            const bad = [];
+            for (const m of text.matchAll(/property\s+([\w.]+)\s+should not exist/gi)) bad.push(m[1]);
+            if (bad.length && attempt === 0) {
+              let rej = QUOTE_REJECT.get(provKey);
+              if (!rej) { rej = new Set(); QUOTE_REJECT.set(provKey, rej); }
+              bad.forEach(k => rej.add(k));
+              for (const path of bad) {
+                const seg = String(path).split('.');
+                if (seg.length > 1 && body[seg[0]] && typeof body[seg[0]] === 'object') delete body[seg[0]][seg[seg.length - 1]];
+                else delete body[seg[0]];
+              }
+              continue;
+            }
+            return { ok: false, reason: text ? ('报价接口要这些：' + text.slice(0, 120)) : ('报价接口 HTTP 400') };
+          }
+          if (!r0.ok) return { ok: false, reason: '报价接口 HTTP ' + r0.status };
+          const d = await r0.json();
         /* 金额字段由声明点名（pricing.amountField）：拾帧回 estimated_cost_cny，**单位是元**，
            不是别家的 amount_micros（除以 1e6 才是元）—— 按错字段会把 ¥0.20 读成 ¥0。
            走点路径读，嵌在 data 里也能取。没声明就维持原来的 micros 口径（别家一字不变）。 */
@@ -1184,6 +1216,7 @@ window.AssetLib.estimateCost = async function (prov, model, p = {}, opts = {}) {
           return { ok: true, amount: each * n, text: '约 ¥' + (each * n).toFixed(2), detail: '¥' + each.toFixed(2) + '/条 × ' + n + ' 条' };
         }
         return { ok: false, reason: d.message || '报价接口未返回价格' };
+        }
       })();
       QUOTE_INFLIGHT[ukey] = one;
       try {

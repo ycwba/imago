@@ -406,6 +406,11 @@ const residentBytes = resident.reduce((a, s) => a + (fs.existsSync(path.join(roo
        `web/domain/chars.js` 的 renameShotRefs 改为逐候选读 `refVideo` / `refAudio` / `keyframes` /
        首尾帧 / 输出身份与 `refMeta`（镜头级那份只作旧数据的兜底）；素材引用扫描与改名都要在
        首屏取数之前就位，两枚都是常驻底座。实跑 30 枚 / 893181 字节（登记上限 896000）。
+     ·  +1.6KB（2026-11-28，报价体按平台 400 点名自愈摘除）：`web/domain/assetlib.js` 的 quote 分支——
+       上游报价接口拒收创建才认的动态布尔（VGENV 的 generate_audio 等，回 400
+       `property X should not exist`），原来这一档永远「未报价」。现在按 400 点名把字段从报价体
+       摘掉重试一次，并记进会话级 QUOTE_REJECT 让同一家后续报价先摘再发。报价是生成前的花钱闸门，
+       必须常驻。实跑 28 枚 / 953973 字节（登记上限 955000）。
      ·  +4.5KB（2026-11-17，拆分镜图片栏收粘贴 / 拖图 / 统一缩略）：`web/ui/forms.js` —— PromptForm
        的 pics 多图栏长出拖图文件进弹窗（dragover 高亮 + drop 落图）与 `onFile` 字节钩子（调用方
        在这里做压缩；粘贴 / 拖入同走它）、空态文案与「按这句再改」的 note 通道 / 空底稿拦截 /
@@ -462,7 +467,7 @@ const residentBytes = resident.reduce((a, s) => a + (fs.existsSync(path.join(roo
        配置认领与报价键都只走 shot-cfg；forms.js / shot-cfg.js 首屏其它页面也直接读，
        没有按需拆载的落点。链.js 那份旧报价键同时删掉。
        实跑 30 枚 / 949040 字节（登记上限 953000）。 */
-const FIRST_SCREEN_MAX_SCRIPTS = 30, FIRST_SCREEN_MAX_BYTES = 953000;
+const FIRST_SCREEN_MAX_SCRIPTS = 30, FIRST_SCREEN_MAX_BYTES = 955000;
 ok(`首屏同步脚本 ${resident.length} 枚 / ${(residentBytes / 1024).toFixed(0)}KB 不超登记（${FIRST_SCREEN_MAX_SCRIPTS} 枚 / ${(FIRST_SCREEN_MAX_BYTES / 1024).toFixed(0)}KB）`,
   resident.length <= FIRST_SCREEN_MAX_SCRIPTS && residentBytes <= FIRST_SCREEN_MAX_BYTES,
   `${resident.length} 枚 / ${residentBytes} 字节 —— 只许减：新挂一枚脚本要连着写下它为什么不能按需`);
