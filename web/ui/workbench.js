@@ -23,6 +23,8 @@
      Wb.vframe.*        浏览器内取视频帧（首帧槽位选视频 / 接上一镜尾帧，共用一份）
    ========================================================================== */
 (function () {
+/* 过期签名任务的共享换新队列（_healJob 用）：攒 800ms 一批，同一素材在途只发一次。 */
+let HEAL_QUEUE = [], HEAL_TIMER = 0, HEAL_WAIT = null;
   const esc = s => window.esc(s);          // 唯一实现在 ui.js
   const kindRank = t => window.mediaKindRank(t);   // 文件类型档位顺序的唯一实现在 ui.js
 
@@ -470,8 +472,13 @@
        所以扫描那一趟只读 `client*` 与 `scroll*`（当前位置），一次 `scrollHeight` 都不碰。 */
     _scrolled(n) {
       if (!n || n.nodeType !== 1) return false;
-      if (n.clientHeight > 0 && n.scrollTop > 0) return true;
-      return n.clientWidth > 0 && n.scrollLeft > 0;
+      /* P2.1：先判 scrollTop / scrollLeft（大多数节点都是 0，直接短路，省掉一次布局读数），
+         再读 client* 确认真能滚动；SVG / <option> 这类叶子节点不可能是滚动容器，先过滤掉。 */
+      const tag = n.nodeName;
+      if (tag === 'SVG' || tag === 'svg' || tag === 'OPTION' || tag === 'PATH' || tag === 'path') return false;
+      if (n.scrollTop > 0) return n.clientHeight > 0;
+      if (n.scrollLeft > 0) return n.clientWidth > 0;
+      return false;
     },
     /* 子节点在父节点里的下标链（不是 CSS 路径）：重画之后按同一条链找回**新**节点。 */
     _pathOf(el, root) {
@@ -636,6 +643,12 @@
        （导演台的 .director-page、整页滚那些页的 .page-shell），不是文档 —— 用 host 找它。 */
     keep(el, fn, opts) {
       const o = opts || {};
+      /* P2.1：避免嵌套 keep 重复扫描——同一只容器正在被外层 keep 记录/还原时，
+         内层再调用 keep(el, ...) 直接跑 fn()，不再重复 _grab/_put 这一整趟扫描
+         （外层收尾时会连带把内层改动后的位置一起还原）。 */
+      if (!this._keeping) this._keeping = new WeakSet();
+      if (el && this._keeping.has(el)) return fn();
+      if (el) this._keeping.add(el);
       /* 从 el 的**上一层**起找：el 自己要是就在滚，_grab 那一趟已经把它算进去了。 */
       const outer = o.outer ? this.host(el && el.parentElement) : null;
       const absolute = !!o.absolute;
@@ -651,6 +664,7 @@
         try {
           if (outer && outer.isConnected) { this._putAxis(outer, oy, 'y'); this._putAxis(outer, ox, 'x'); }
         } catch (e) {}
+        if (el) this._keeping.delete(el);
       }
       return out;
     },
@@ -1536,9 +1550,55 @@
       },
       /* 提帧器不依附卡片 DOM：滚动 / 重画不会新开同 key 的视频流；结束、失败、超时都卸载。 */
       _extract(job) {
+        /* 已知签名过期（mediaExpired 连 60 秒余量都算上）的任务**不发必 403 的请求**：
+           一屏十几张过期卡就是十几趟注定失败的整包请求，控制台一轮 403 刷屏全是它们。
+           改走共享的换新通道（_healJob：同一素材只发一次、攒一批按平台整批回源），
+           换到新地址 job.src 跟着更新重新入队；换不到的走 _finish 的占位文案与退避。 */
+        if (window.Api && Api.mediaExpired && Api.mediaExpired(job.src)) {
+          return this._healJob(job).then(() => '');
+        }
         /* 统一走 MediaBackend.frame（主档 mediabunny → 兜底 <video>）——
            不再自己 createElement('video')：八处取帧点全收在 media-backend.js 一份。 */
         return this._mbFrame(job).then(v => v || '');
+      },
+      /* 过期任务的共享换新队列（模块级 HEAL_*）：同一素材在途只发一次；攒 800ms 合一批
+         （healMedia 内部按平台整批打列表），批内 onFresh 把 job.src 换成新地址重新入队。 */
+      _healJob(job) {
+        const th = this;
+        /* job 上没有 provider：healMedia 那侧会按 src 的域名回查平台（providerByUpstream）。 */
+        const rec = { provider: '', id: job.key, url: job.src };
+        HEAL_QUEUE.push({ job, rec });
+        if (HEAL_TIMER) return HEAL_WAIT;
+        HEAL_WAIT = new Promise(res => {
+          HEAL_TIMER = setTimeout(() => {
+            HEAL_TIMER = 0;
+            const batch = HEAL_QUEUE.splice(0, HEAL_QUEUE.length);
+            const wait = HEAL_WAIT;
+            HEAL_WAIT = null;
+            const finHeal = () => { if (wait) res(); };
+            if (!(window.Api && Api.healMedia)) { finHeal(); return; }
+            Api.healMedia(batch.map(x => x.rec), {
+              limit: 80,
+              onFresh(rec2, next) {
+                for (const x of batch) {
+                  if (String(x.rec.id) !== String(rec2.id)) continue;
+                  x.job.src = next;
+                  x.job.tries = 0;
+                  x.job.running = false;
+                  x.job.timedOut = false;
+                  setTimeout(() => {
+                    if (th._jobs.get(x.job.key) === x.job && x.job.subs.size) {
+                      x.job.queued = false;
+                      th._queue.push(x.job);
+                      th._pump();
+                    }
+                  }, 0);
+                }
+              },
+            }).then(finHeal, finHeal);
+          }, 800);
+        });
+        return HEAL_WAIT;
       },
       async _mbFrame(job) {
         const src = this._source(job.src);
@@ -3034,6 +3094,10 @@
         };
         const shown = n => {
           const t = Math.max(0, Number(n === undefined ? all().length : n) || 0);
+          /* P3.1（修正）：渐进放出只对 localMore（本地全量续拉，如收藏/素材库）生效；
+             没设 localMore 的服务端分页页面（资产库用 sentinel+fetchMore、工作台用
+             bindScroll+fill）靠自己的 fill 逐页拉、拉到的就该全展示——误套上这层截断，
+             会把它们钉在第一批，后面永久拉不出来（服务端 fill 不认 morePages 这个计数）。 */
           return localMore ? Math.min(t, morePages * PAGE_SIZE) : t;
         };
         const more = () => (localMore ? shown() < all().length : !!(o.hasMore && o.hasMore()));
@@ -3153,6 +3217,8 @@
                 if (mode !== 'more' || !more()) return;
                 if (!localMore && !o.fill) return;
                 const g = ++reqSeq;
+                /* P3.1（修正）：只有 localMore（本地全量续拉）才走「内存里先切下一批」；
+                   服务端分页仍是原先那条路——直接调 o.fill() 去拉下一页。 */
                 const step = localMore ? Promise.resolve().then(() => { api.morePage(); })
                   : Promise.resolve(o.fill());
                 return step.then(() => { if (g === reqSeq) paint(); });

@@ -225,6 +225,44 @@ html .settings-page .set-group > .set-group-h { gap: 0; }
 html .sidebar { width: var(--sbw-full); transition: transform var(--dur-180) var(--ease); }
 html.sb-closed .sidebar { transform: translateX(-100%); visibility: hidden;
   transition: transform var(--dur-180) var(--ease), visibility var(--dur-180); }
+/* 收起态标题栏「展开按钮」悬浮预览（sidebar.js 的 peekOn/peekOffSoon）：鼠标移上去时把左栏
+   当浮层亮出来看一眼——只改这一块自己的 transform/visibility/宽度，不碰 --sbw，内容区
+   （#app 的 left/width）照旧不挪位。宽度借现成的 --sbw-full、标签借 html.sb-open 那一族
+   显示规则——但 sidebar.css 里窄形态的 `:not(.sb-open)` 选择器没有改动（改了会连带把
+   sb-slim 的「图标无文字」也破坏掉，见下方说明），所以这里额外复一套「选择器换成
+   html.sb-peek、特异度刻意凑成与被覆盖规则相等」的规则，靠 vercel.css 在加载顺序上
+   排在 sidebar.css 之后来赢；不要图省事直接改 sidebar.css 的窄形态选择器。 */
+html.sb-peek .sidebar { transform: translateX(0); visibility: visible; width: var(--sbw-full);
+  box-shadow: var(--shadow-2); z-index: 96; }
+/* 下面这串专门反转 sidebar.css 里 `html:not(.sb-open) ...` 那串窄形态规则，让悬浮态显示
+   跟「正式展开」一样的全名全标签。每条都刻意配成与被覆盖规则相同的特异度（选择器里
+   类的个数、标签的个数一一对应），不能多也不能少——
+   多了会越权连 html.sb-slim 的「图标无文字」规则也一起压过去（这正是上一版的翻车点：
+   把 sidebar.css 选择器改成 `:not(.sb-open):not(.sb-peek)` 后类数变多，
+   specificity 超过了 vercel.css 里 `html.sb-slim .sidebar nav a :is(.lb, .sh)` 那条，
+   缩略态的两字短标签因此被错误地当成展开态显示出了全名）；
+   少了则赢不了 sidebar.css 里那条窄形态规则，悬浮态还是只看见图标。 */
+html.sb-peek .sidebar .sb-name,
+html.sb-peek .sidebar .sb-sub,
+html.sb-peek .sidebar nav a .lb,
+html.sb-peek .sidebar .sb-set .lb { display: block; }
+html.sb-peek .sidebar nav a .sh { display: none; }
+html.sb-peek .sidebar nav a { flex-direction: row; justify-content: flex-start; gap: var(--sp-8);
+  padding: 0 var(--sp-8) 0 var(--sp-8); }
+html.sb-peek .sidebar nav a .ic { width: 22px; flex: 0 0 22px; height: auto; }
+html.sb-peek .sidebar nav a.active { background: var(--sel-bg); color: var(--acc); font-weight: 600; }
+html.sb-peek .sidebar nav a.active::before { display: block; }
+html.sb-peek .sidebar nav a.active .ic { background: none; color: inherit; border-radius: 0; }
+html.sb-peek .sidebar nav a.active .sh { color: inherit; font-weight: inherit; }
+html.sb-peek .sidebar .sb-brand { padding-right: var(--sp-12); }
+html.sb-peek .sidebar .sb-set { justify-content: flex-start; padding: 0 var(--sp-8); height: var(--sz-ctl-lg); }
+/* 账户余额 + 产物存本机那张卡：sidebar.css 里 `html:not(.sb-open) #sbBalance ...` 那串
+   把它压成缩略态的「家数+状态点+落盘条」摘要；.sb-peek 不带 .sb-open，会被一起压中。
+   这里反转回展开态的样子——同样刻意配成与被覆盖规则相等的特异度（1 个 id + 1 个类/
+   伪类）。子元素 .sb-bal-sum-mirror / .sb-bal-dots / .u 都嵌在 .sb-bal-sum 里，父级一
+   display:none 它们就跟着不可见，不用逐条反转。 */
+html.sb-peek #sbBalance .sb-bal-body { display: flex; }
+html.sb-peek #sbBalance .sb-bal-sum { display: none; }
 html.sb-resizing .sidebar, html.sb-resizing #app { transition: none !important; }
 html.sb-resizing, html.sb-resizing * { cursor: col-resize !important; user-select: none !important; }
 html.sb-will-close .sidebar { opacity: var(--a-55); }
@@ -241,11 +279,15 @@ html .sidebar .sb-brand .sb-name { overflow: hidden; text-overflow: ellipsis; }
 .sidebar .sb-resize::after { content: ''; position: absolute; top: 0; bottom: 0; right: 0; width: 2px; background: transparent; transition: background var(--dur-120); }
 .sidebar .sb-resize:hover::after, html.sb-resizing .sidebar .sb-resize::after { background: var(--line-strong); }
 html.sb-sub .sidebar :is(.sb-resize, .sb-collapse) { pointer-events: auto; }
-/* 展开按钮：只在收起时出现，摆在标题栏（.phead）最左边，标题往右让一格 */
+/* 展开按钮：桌面收起态不再占标题栏一个按钮位——改成鼠标悬浮在页头（.phead，见 sidebar.js
+   的 document 级事件委托）上直接浮出侧栏预览，.phead 保持默认的 --shell-px 边距，不用再给
+   它让位、也不用那条分隔竖线了。按钮本体只留给手机抽屉用（没有 hover，只能点），所以默认
+   display:none，只在 html.sb-mobile.sb-closed 下才显示（见下方 html.sb-mobile 区）。 */
+/* G18 判据不许在样式层写令牌兜底值——现在这颗按钮只在 html.sb-mobile.sb-closed 下出现
+   （见下一行），而移动端那条 html.sb-mobile .sb-expand（见下方 html.sb-mobile 区）总会
+   覆盖掉这里的 left，所以直接写 var(--shell-px) 不影响任何实际显示效果。 */
 .sb-expand { position: fixed; z-index: 92; left: calc(var(--sbw) + var(--shell-px)); top: calc((var(--sz-head) - var(--sz-ctl-sm)) / 2); display: none; }
-html.sb-closed .sb-expand { display: inline-flex; }
-html.sb-closed #app .phead { padding-left: calc(var(--shell-px) + var(--sp-12)); position: relative; }
-html.sb-closed #app .phead::before { content: ''; position: absolute; left: calc(var(--shell-px) + var(--sp-4)); top: 50%; height: var(--sp-16); margin-top: calc(-1 * var(--sp-8)); width: var(--hair); background: var(--line); }
+html.sb-mobile.sb-closed .sb-expand { display: inline-flex; }
 
 /* 图标窄栏（拖窄到一定程度 = 以前的收起态）：图标在上、两字短名在下，当前项图标实心块；
    sidebar.css 里那一族 html:not(.sb-open) 规则负责主体，这里只把 Vercel 层改过的几处还原 */

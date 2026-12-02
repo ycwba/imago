@@ -44,6 +44,7 @@ export function createMid(E, document, window) {
     midEditTrimOf,
     setTrimMode,
     importMedia,
+    importMediaFile,
     curDraftCand,
     Timeline,
     Edit,
@@ -311,6 +312,34 @@ function renderMid() {
    自制控件、播放态换面、剪辑态交播放核、生成态的保留窗约束。 */
 function wireMidPlayer(col, ctx) {
   const { cur, sh, keepPlay, keepBox } = ctx;
+  /* 拖视频进播放区 = 导入本镜候选：与「导入」按钮同一条出口（Import.importMediaFile）。
+     监听挂在 `#playerWrap` 上，节点上用 `__dropBound` 挡重复 —— 整栏重画换新节点要重绑，
+     切候选（selectCandidate 复用同一只 playerWrap）只接一次，不会一层层叠。
+     只收「从窗口外拖进来的文件」（isExternalFileDrag：页面内拖卡片带 text/html，不算）；
+     文件合不合法由 importMediaFile 自己判（类型 / 大小 / 去重都有现成的说明话术）。 */
+  const pw = col.querySelector('#playerWrap');
+  if (pw && !pw.__dropBound) {
+    pw.__dropBound = true;
+    const takesFile = e => !!(window.isExternalFileDrag && window.isExternalFileDrag(e));
+    const overFile = e => {
+      if (!takesFile(e)) return;
+      e.preventDefault(); e.stopPropagation();
+      try { e.dataTransfer.dropEffect = 'copy'; } catch (err) { /* 设不上就按引擎默认效果走 */ }
+      pw.classList.add('drop-on');
+    };
+    pw.addEventListener('dragenter', overFile);
+    pw.addEventListener('dragover', overFile);
+    pw.addEventListener('dragleave', e => {
+      if (!e.relatedTarget || !pw.contains(e.relatedTarget)) pw.classList.remove('drop-on');
+    });
+    pw.addEventListener('drop', async e => {
+      pw.classList.remove('drop-on');
+      if (!takesFile(e)) return;
+      e.preventDefault(); e.stopPropagation();
+      const files = [...((e.dataTransfer && e.dataTransfer.files) || [])];
+      for (const f of files) await importMediaFile(f);
+    });
+  }
   // 自制播放控件：只有播放 / 暂停（原生控件已移除，时间跳转只在剪辑里插针）
   const pl = col.querySelector('#player'), pb = col.querySelector('#pbBtn');
   /* 播到片尾后再次播放：末窗播完会停在末尾，直接 play() 只会重复最后一小段。

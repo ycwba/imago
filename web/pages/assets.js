@@ -7,6 +7,8 @@ import { render } from '../render/assets.js';
 
 const PAGE_MODE = window.pageModeOf('assets');
 const PAGE_SIZE = window.pageSizeOf('assets');
+/* 列表缓存「还算新鲜」的窗口：超出就不拿它先画（见 load 里那一段）。 */
+const CACHE_FRESH_MS = 90 * 1000;
 
 export default {
   name: 'AssetsView',
@@ -313,6 +315,7 @@ export default {
     /* ---------- 加载 ---------- */
     function fetchMore(pages) {
       const gen = loadGen;
+      let batchTimer = 0;
       const run = async () => {
         loadingNow++;
         try {
@@ -323,7 +326,12 @@ export default {
               if (gen !== loadGen) return;
               assets = window.AssetLib.mergeEntries(assets, list);
               refreshProviderChips();
-              renderGrid();
+              /* 各家列表是一批一批回来的：每批都整片重画，整列会在几秒内跳好几次。
+                 攒 120ms 画一次；最后一趟（finally）立即画。 */
+              if (!batchTimer) batchTimer = setTimeout(() => {
+                batchTimer = 0;
+                if (gen === loadGen && started) renderGrid();
+              }, 120);
             },
           });
           if (gen !== loadGen) return;
@@ -346,6 +354,7 @@ export default {
           loadErrors = res.errors || {};
           paintLoadErrors();
         } finally {
+          if (batchTimer) { clearTimeout(batchTimer); batchTimer = 0; }
           loadingNow = Math.max(0, loadingNow - 1);
           if (gen === loadGen) renderGrid();
         }
@@ -1362,7 +1371,12 @@ export default {
       try { if (window.AssetLocal && AssetLocal.ready) await AssetLocal.ready(); } catch (e) { /* 表取不回来就按「本机没有」先画，回头 locate 再补 */ }
       if (!assets.length) {
         const cached = LIST_CACHE.read();
-        if (cached.length) { assets = cached; refreshProviderChips(); renderGrid(); }
+        /* 只在缓存还热的时候先画：冷缓存里的列表可能已经落后（这几分钟里又出了一批），
+           新鲜列表一到就把整列换掉 —— 新条目全在顶上，整屏跟着往下顶（实测 CLS 0.9）。
+           冷缓存干脆等第一趟取数（只慢一两秒），这一页只画一次。 */
+        if (cached.length && LIST_CACHE.ageMs() < CACHE_FRESH_MS) {
+          assets = cached; refreshProviderChips(); renderGrid();
+        }
       }
       /* 首屏要的两页一次取回：以前连发两次 `fetchMore(1)`，等于让每个来源
          分两轮各走一遍列表 + liveKeys，首屏请求数因此翻倍。 */

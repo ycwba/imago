@@ -44,6 +44,72 @@
     const d = await crypto.subtle.digest('SHA-256', buf);
     return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
   }
+
+  /* ---------- 素材超限自动压缩 ----------
+     平台给每个槽位声明了 maxBytes；选进来的文件大了，就在本机先压到装得下再交上去。
+     图片：尽量无损 —— 先同尺寸最高质量重编（WebP → JPEG → PNG，按槽位 accept 收窄），
+     还大就逐步缩尺寸、最后才降质量；视频 / 音频没有无损压法（转码必掉画质音质），
+     如实拒绝，由就近的槽位提示说明，不静默转有损。
+     开关是设置页的 `sk_auto_compress`（缺省开）。 */
+  function autoCompressOn() {
+    try { return !(window.LS && window.LS.get('sk_auto_compress') === 'off'); } catch (e) { return true; }
+  }
+  function canvasToBlob(cv, type, q) {
+    return new Promise(res => cv.toBlob(b => res(b), type, q));
+  }
+  function encodeImg(bmp, w, h, type, q) {
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, w); cv.height = Math.max(1, h);
+    const ctx = cv.getContext('2d');
+    if (type === 'image/jpeg') { ctx.fillStyle = 'white'; ctx.fillRect(0, 0, cv.width, cv.height); }
+    ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
+    return canvasToBlob(cv, type, q);
+  }
+  /* 槽位 accept 里收哪几种图片格式（没声明就按图片 * 处理） */
+  function imgTargetsOf(accept) {
+    const a = String(accept || '').toLowerCase();
+    const any = !a || a.includes('image/*');
+    const out = [];
+    if (any || a.includes('webp')) out.push('image/webp');
+    if (any || a.includes('jpeg') || a.includes('jpg')) out.push('image/jpeg');
+    if (any || a.includes('png')) out.push('image/png');
+    return out.length ? out : ['image/webp', 'image/jpeg', 'image/png'];
+  }
+  async function compressImageToFit(blob, maxBytes, accept) {
+    let bmp = null;
+    try { bmp = await createImageBitmap(blob); } catch (e) { return null; }
+    if (!bmp) return null;
+    const w0 = bmp.width || 1, h0 = bmp.height || 1;
+    const targets = imgTargetsOf(accept);
+    const lossy = targets.find(t => t !== 'image/png') || 'image/png';
+    const within = b => (b && b.size <= maxBytes) ? b : null;
+    try {
+      /* ① 同尺寸最高质量：无损 / 近无损那一档，能装下就到此为止 */
+      for (const t of targets) {
+        const hit = within(await encodeImg(bmp, w0, h0, t, 1));
+        if (hit) return hit;
+      }
+      /* ② 缩尺寸（仍保高质量）：一档档往下，直到装得下 */
+      for (const s of [0.85, 0.72, 0.6, 0.5, 0.4, 0.3]) {
+        const hit = within(await encodeImg(bmp, Math.round(w0 * s), Math.round(h0 * s), lossy, 0.95));
+        if (hit) return hit;
+      }
+      /* ③ 最后的降质量一档：仍比「直接拒收」好；结果会写明已压缩 */
+      for (const s of [0.6, 0.45, 0.3, 0.22, 0.16]) {
+        const hit = within(await encodeImg(bmp, Math.round(w0 * s), Math.round(h0 * s), lossy, 0.82));
+        if (hit) return hit;
+      }
+      return null;
+    } catch (e) { return null; }
+    finally { try { bmp.close && bmp.close(); } catch (e2) { /* 释放失败不影响已编码的结果 */ } }
+  }
+  function fitKindZh(blob) {
+    const t = String(blob && blob.type || '');
+    if (t.startsWith('image/')) return '图片';
+    if (t.startsWith('video/')) return '视频';
+    if (t.startsWith('audio/')) return '音频';
+    return '文件';
+  }
   function b64ToBlob(dataUrl, mime) {
     const arr = window.b64Bytes(String(dataUrl).split(',')[1] || '');
     return new Blob([arr], { type: mime || 'application/octet-stream' });
@@ -99,6 +165,21 @@
 
   window.AssetTransfer = {
     MAX_BYTES,
+    /* 把一份素材压到槽位装得下的唯一入口（选文件时 / 提交兜底都用这一份）：
+       → { ok, blob, note, compressed }。maxBytes 为 0 = 不设限，原样放行。
+       图片按「尽量无损」重编；视频 / 音频压不动 → ok:false，原因交给调用方就近显示。 */
+    async fitSlot(blob, opts) {
+      const o = opts || {};
+      const max = Math.max(0, Number(o.maxBytes) || 0);
+      if (!blob || !blob.size || !max || blob.size <= max) return { ok: true, blob, note: '', compressed: false };
+      const kind = fitKindZh(blob);
+      const before = window.fmtBytes(blob.size), cap = window.fmtBytes(max);
+      if (kind !== '图片') return { ok: false, blob, note: '超出上限 ' + cap + '，' + kind + '无法无损压缩' };
+      if (!autoCompressOn()) return { ok: false, blob, note: '超出上限 ' + cap + '（自动压缩已关闭）' };
+      const got = await compressImageToFit(blob, max, o.accept);
+      if (!got) return { ok: false, blob, note: '超出上限 ' + cap + '，压不到这个大小' };
+      return { ok: true, blob: got, note: '已压缩 ' + before + ' → ' + window.fmtBytes(got.size), compressed: true };
+    },
     /* File/Blob → dataURL：导演台与工作台以前各写一份 fileToDataURL（同一个 FileReader 配方逐字重复，
        改一处要记得改两处）。放这儿是因为它就是 blobOf 的下一步 —— 取回字节 → 变成 dataURL 交给上游。 */
     toDataURL(fileOrBlob) {
@@ -188,7 +269,16 @@
          以前只在页面文案里写「≤ 50MB」却没人校验，超了要等上游报错才知道。 */
       const slotMax = (opts.role && window.Capabilities && Capabilities.providerLimit)
         ? Capabilities.providerLimit(opts.reg, provId, opts.role) : 0;
-      if (slotMax && blob.size > slotMax) throw new Error((opts.role ? '这个槽位' : '平台') + '收不下：上限 ' + window.fmtBytes(slotMax) + '，当前 ' + window.fmtBytes(blob.size));
+      if (slotMax && blob.size > slotMax) {
+        /* 选文件那一步没拦住（拖进来 / 旧路径带过来的）也在这里兜一次：图片自动压到装得下，
+           压不动就报「这个槽位收不下」并写明是上限还是格式。 */
+        const fit = await this.fitSlot(blob, { accept: opts.accept || '', maxBytes: slotMax });
+        if (!fit.ok) throw new Error((opts.role ? '这个槽位' : '平台') + '收不下：' + fit.note);
+        blob = fit.blob;
+        const ext = window.blobExtOf(blob);
+        name = String(opts.name || name || 'reference').replace(/\.[^.]+$/, '') + '.' + ext;
+        opts = { ...opts, name, contentType: blob.type };
+      }
       const template = Api.inputTemplate(prov, opts.role);
       if (template && template.requiresAudio) {
         if (opts.onStage) opts.onStage('prepare');
@@ -408,14 +498,28 @@
         || (/^image\/(png|jpeg|gif|webp)$|^video\/(mp4|webm|quicktime)$|^audio\/(mpeg|mp3|wav|ogg|m4a|flac|aac)$/.test(String(blob.type || ''))
           ? String(blob.type).split('/')[1].replace('jpeg', 'jpg').replace('quicktime', 'mov').replace('mpeg', 'mp3') : '');
       if (!fmt) throw new Error('「' + nm + '」不是图片 / 视频 / 音频，本机资产库不收它');
-      const b64 = String(await this.toDataURL(blob)).split(',')[1] || '';
-      if (!b64) throw new Error('读不出这条素材的字节');
       const ext = String(fmt).toLowerCase();
       /* 洗字符走公共那一份（`ui.js` 的 `fileSafe`）：以前这一处自己换成 `_`、另一条链换成 `-`，
          同一份字节在本机记录里与在文件名里就对不上号。 */
       const safe = window.fileSafe(nm, 60);
+      const name2 = safe.slice(-(ext.length + 1)).toLowerCase() === '.' + ext ? safe : safe + '.' + ext;
+      /* 超过 8MB 走流式直传（octet-stream）：base64 对大视频有 ~5× 峰值内存，
+         Blob 本体是盘上-backed 的，XHR 直接送字节（upload.onprogress 真进度）；
+         8MB 以下仍走 base64（省一次建连）。 */
+      if (blob.size > 8 * 1024 * 1024 && typeof XMLHttpRequest === 'function') {
+        const rs = await Api.saveLocalAssetStream({
+          blob, name: name2, mime: blob.type || '', format: ext,
+          meta: { prompt: opts.prompt || '', source: opts.from || 'picker' },
+          onProgress: opts.onProgress || null,
+        });
+        const id1 = rs && (rs.assetId || rs.id);
+        if (!id1) throw new Error('本机没收下这份素材（代理没返回资产号）');
+        return { assetId: id1, src: Api.assetSrc(id1), fresh: true };
+      }
+      const b64 = String(await this.toDataURL(blob)).split(',')[1] || '';
+      if (!b64) throw new Error('读不出这条素材的字节');
       const r = await Api.saveLocalAsset({
-        name: safe.slice(-(ext.length + 1)).toLowerCase() === '.' + ext ? safe : safe + '.' + ext,
+        name: name2,
         mime: blob.type || '', format: ext, data: b64,
         meta: { prompt: opts.prompt || '', source: opts.from || 'picker' },
       });

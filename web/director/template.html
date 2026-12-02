@@ -428,6 +428,14 @@
   .mid-head .sp { flex: 0 0 2px; }
   .mid-head button { flex: 0 0 auto; white-space: nowrap; }
   .player-wrap { padding: var(--sp-16) var(--sp-16) var(--sp-8); position: relative; }
+  /* 拖视频悬在播放区上：落点高亮（与 ui.css 的 .asset-slot.drop-on 同一道画法，只是
+     播放区没有自己的虚线框，高亮画在里面的播放盒 / 空态上 —— outline 不占布局，不会挤动画面）。 */
+  .player-wrap.drop-on .player-box, .player-wrap.drop-on .player-empty {
+    outline: var(--hair-1-5) solid var(--acc);
+    outline-offset: var(--sp-4);
+    border-radius: var(--radius-4);
+    box-shadow: 0 0 0 var(--hair-3) var(--acc-tint-18);
+  }
   /* 播放区：**固定的标准横屏 16:9**（2026-10 用户点名）。
      宽按高算（`calc(56vh * 16 / 9)`）并居中 —— 左右栏与下栏（轨道坞）拖动时它一个像素不动；
      以前 `width:100%` 跟着列宽走，拖一下栏预览就跟着变形。

@@ -946,6 +946,7 @@ const Mid = createMid({
   midEditTrimOf,
   setTrimMode: (...a) => setTrimMode(...a),
   importMedia: () => openLibDlg(curShot()),
+  importMediaFile: (...a) => importMediaFile(...a),
   curDraftCand: (...a) => curDraftCand(...a),
   Timeline: Timeline,
   Edit: Edit,
@@ -1084,6 +1085,7 @@ const Panel = createPanel({
   applyRefSyntax: (...a) => applyRefSyntax(...a),
   refTokenize: (...a) => refTokenize(...a),
   pickRefMedia: (...a) => pickRefMedia(...a),
+  dropSlotItem: (...a) => dropSlotItem(...a),
   setPolishUI: v => setPolishUI(v),
   renderPolishPanel: (...a) => renderPolishPanel(...a),
   /* 拆分镜 / 改分镜的问答与过程面板（apply 域的状态）：编辑器整列重画后也要按 splitUI 拼回来，
@@ -1185,10 +1187,11 @@ const Ref = createRef({
   $, ROLE_ZH, SLOT_ROLE, addRefImage, allShots, assetStoreId, canAddSlot, chainSlotOf, comboLabel,
   compressImg, curShot, renderEditor, renderScenes, resolveChainFrame, resolvedModel,
   scheduleSave, setStatus, shotCombo, shotInputCaps, shotRefPlanOf, shotUsedRoles, wsKv,
+  pickRefMedia,
   regOf: () => REG, wsOf: () => WS, projOf: () => proj,
 }, document, window);
 const {
-  openPickDlg, polishPrompt, releaseCandUrl, releaseSceneUrls, releaseShotUrls,
+  openPickDlg, dropSlotItem, polishPrompt, releaseCandUrl, releaseSceneUrls, releaseShotUrls,
   renderPolishPanel, restoreLocalBlobs, setPolishUI, shotPolishOf, toDataURL, uploadImageDataUrl,
 } = Ref;
 

@@ -206,7 +206,7 @@ const StudioView = {
         syncPromptBack();
         if ($('style')) $('style').value = shot.style || '';
         renderInputArea(); renderParams(); updateMode(); refreshEst(); updateGoState();
-        Toast.receipt('已撤销清空', 'ok');
+        setStatus('<span class="ok">✓ 已撤销清空</span>');
       }
 
       /* ============================ ① 类型 ============================ */
@@ -273,7 +273,22 @@ const StudioView = {
         return await AssetTransfer.toDataURL(await r.blob());
       };
       const dataURLToB64 = durl => String(durl || '').replace(/^data:[^;]*;base64,/, '');
-      function setStatus(html) { Toast.status(html); }
+      /* 左栏状态行（`.wb-dock` 的 stStatus）：上传 / 压缩 / 取帧 / 加入素材 / 提交进度这些
+         提示的归属就是这一页，写回面板里就地呈现，不再一律弹到右上角。错误留在行上直到下一次
+         状态换掉它；普通回执 5 秒后自己收。极早期壳还没挂上时才退回全局 Toast。 */
+      let stStatusT = 0;
+      function setStatus(html) {
+        const box = $('stStatus');
+        clearTimeout(stStatusT);
+        if (!box) { Toast.status(html); return; }
+        if (!html) { box.hidden = true; box.innerHTML = ''; return; }
+        box.innerHTML = window.sanitizeHTML ? window.sanitizeHTML(String(html)) : String(html);
+        box.hidden = false;
+        const txt = box.textContent.trim();
+        if (!txt) { box.hidden = true; return; }
+        const bad = !!box.querySelector('.err') || /失败|错误|异常|无法|超过|收不下|不支持|已满|互斥|中断|超时|没能/.test(txt);
+        if (!bad) stStatusT = setTimeout(() => { box.hidden = true; box.innerHTML = ''; }, 5000);
+      }
       function syncDropdowns() {
         if (window.Dropdowns && pageEl.value) { Dropdowns.build(pageEl.value); Dropdowns.sync(pageEl.value); }
       }
@@ -733,7 +748,7 @@ const StudioView = {
           ? '「' + blockers.join(' / ') + '」与「' + blocked.join(' / ') + '」不能同时使用，清空后可切换'
           : '';
       }
-      function flashSlotHint(msg) { Toast.status(window.esc(msg || conflictHint(blockedSlotKinds())), 'warn'); }
+      function flashSlotHint(msg) { setStatus('<span class="warn">' + window.esc(msg || conflictHint(blockedSlotKinds())) + '</span>'); }
       function slotRoom(sl) { return Math.max(0, sl.max - slotItems(sl.kind).length); }
       const unitOf = kind => (kind === 'video' || kind === 'audio') ? '段' : '张';
       function slotNote(sl) {
@@ -754,7 +769,7 @@ const StudioView = {
         if (accept.includes('audio')) out.push('音频');
         return out.length ? out : ['图片'];
       }
-      async function addSlotFiles(kind, fileList) {
+      async function addSlotFiles(kind, fileList, fitNote) {
         const files = [...fileList];
         const def = SLOT_DEF[kind] || SLOT_DEF.image;
         slotLastErr = '';
@@ -763,11 +778,31 @@ const StudioView = {
         const max = sl.max;
         if (blockedSlotKinds().has(kind)) { flashSlotHint(def.label + '与已选素材互斥，请先清空已选素材'); return 0; }
         let added = 0;
-        for (const f of files) {
+        const shrunk = [];
+        for (const raw of files) {
+          let f = raw;
           const arr = slotItems(kind);
           if (arr.length >= max) { setStatus('<span class="err">' + def.label + '最多 ' + max + ' 个</span>'); break; }
           const isAud = f.type.startsWith('audio/'), isVid = f.type.startsWith('video/');
           if (isAud && !def.accept.includes('audio')) { setStatus('<span class="err">' + def.label + '不支持音频文件</span>'); continue; }
+          /* 这一格声明的体积上限：图片在本机先压到装得下（尽量无损），视频 / 音频压不动，
+             就地说明（这一格要交的就是原始字节，静默转有损更糟）。取首尾帧那一档不交原视频，不受限。 */
+          if (sl.maxBytes && f.size > sl.maxBytes && !(isVid && def.videoFrame)) {
+            setStatus('《' + (f.name || '文件') + '》超过上限，正在本机压缩…');
+            const fit = await AssetTransfer.fitSlot(f, { accept: sl.accept || def.accept, maxBytes: sl.maxBytes });
+            if (!fit.ok) {
+              slotLastErr = def.label + '收不下：' + fit.note;
+              setStatus('<span class="err">' + window.esc(slotLastErr) + '</span>');
+              continue;
+            }
+            if (fit.compressed) {
+              const ext = window.blobExtOf(fit.blob);
+              f = new File([fit.blob], f.name.replace(/\.[^.]+$/, '') + '.' + ext,
+                { type: fit.blob.type || f.type, lastModified: f.lastModified || Date.now() });
+              fitNote = fit.note;
+              shrunk.push(fit.note);
+            }
+          }
           if (isVid) {
             if (def.videoFrame) {
               const which = def.videoFrame === 'last' ? '尾' : '首';
@@ -783,18 +818,19 @@ const StudioView = {
               continue;
             }
             if (!def.accept.includes('video')) { setStatus('<span class="err">' + def.label + '不支持视频文件</span>'); continue; }
-            arr.push({ file: f, url: URL.createObjectURL(f), name: f.name, type: '视频', kind, fromLib: false });
+            arr.push({ file: f, url: URL.createObjectURL(f), name: f.name, type: '视频', kind, fromLib: false, fitNote });
             added++;
             continue;
           }
           if (isAud) {
-            arr.push({ file: f, url: URL.createObjectURL(f), name: f.name, type: '音频', kind, fromLib: false });
+            arr.push({ file: f, url: URL.createObjectURL(f), name: f.name, type: '音频', kind, fromLib: false, fitNote });
             added++; continue;
           }
           if (!def.accept.includes('image')) { setStatus('<span class="err">' + def.label + '不支持图片文件</span>'); continue; }
-          arr.push({ file: f, url: URL.createObjectURL(f), name: f.name, type: '图片', kind, fromLib: false });
+          arr.push({ file: f, url: URL.createObjectURL(f), name: f.name, type: '图片', kind, fromLib: false, fitNote });
           added++;
         }
+        if (shrunk.length) setStatus('<span class="ok">✓ ' + shrunk.join('；') + '</span>');
         renderInputArea(); updateMode();
         persistInputsSoon();
         return added;
@@ -802,7 +838,7 @@ const StudioView = {
       async function openSlotPicker(sl) {
         const def = SLOT_DEF[sl.kind];
         const room = slotRoom(sl);
-        if (room <= 0) { Toast.err(def.label + '已满（最多 ' + sl.max + ' 个）'); return; }
+        if (room <= 0) { setStatus('<span class="err">' + def.label + '已满（最多 ' + sl.max + ' 个）</span>'); return; }
         const { model } = currentModel();
         const rule = (window.Capabilities && Capabilities.rule) ? Capabilities.rule(model, sl.role, cur().combo) : null;
         const vidBytes = def.videoFrame && window.Capabilities && Capabilities.rule
@@ -828,7 +864,7 @@ const StudioView = {
           }
           if (en.dead) { missed++; continue; }
           if (en.file) {
-            const n = await addSlotFiles(sl.kind, [en.file]);
+            const n = await addSlotFiles(sl.kind, [en.file], en.fitNote);
             if (n) added += n; else skipped.push('本地文件没加进去');
             continue;
           }
@@ -882,11 +918,12 @@ const StudioView = {
         }
         const name = it.name || (it.fromLib ? '资产库素材' : '本地文件');
         const fromVid = it.fromVideo ? '（取自视频《' + it.fromVideo + '》的' + (def.videoFrame === 'first' ? '第一帧' : '最后一帧') + '）' : '';
+        const fitTxt = it.fitNote ? '（' + it.fitNote + '）' : '';
         const body = window.isAudioType(it.type)
           ? '<span class="ic">' + icon('mic', 18) + '</span><span class="sub">' + window.esc(name) + '</span>'
           : Wb.thumbs.mediaHTML(mediaOf(it), { type: window.mediaKindOf(it.type) === 'video' ? undefined : 'image' });
         return '<div class="asset-slot' + (blocked ? ' conflict' : '') + '" data-slot="' + sl.kind + '" data-i="' + i + '"'
-          + ' title="' + window.esc(cap + '：' + name + fromVid + '（点开查看 / × 移除）') + '">'
+          + ' title="' + window.esc(cap + '：' + name + fitTxt + fromVid + '（点开查看 / × 移除）') + '">'
           + body + Wb.thumbs.maskHTML(it.mask) + ((it.mask || it.annots) ? '<span class="maskbadge">已批注</span>' : '')
           + '<button type="button" class="x iconbtn on-dark" title="移除这个素材">' + icon('close', 11) + '</button><span class="cap">' + window.esc(cap) + '</span></div>';
       }
@@ -898,8 +935,9 @@ const StudioView = {
           const thumb = it.type === '视频'
             ? '<span class="rvthumb">' + Wb.thumbs.mediaHTML(mediaOf(it)) + '</span>'
             : '<span class="ic">' + icon(def.ic, 18) + '</span>';
+          const fitTxt = it.fitNote ? '（' + it.fitNote + '）' : '';
           return '<div class="slot-wide asset-slot has-media' + (blocked ? ' conflict' : '') + '" data-slot="' + sl.kind + '" data-i="' + i + '"'
-            + ' title="' + window.esc(def.label + '：' + name) + '">'
+            + ' title="' + window.esc(def.label + '：' + name + fitTxt) + '">'
             + thumb + '<span class="rvmeta"><b>' + window.esc(name) + '</b><span>' + def.label + (note ? ' · ' + window.esc(note) : '') + '</span></span>'
             + '<button type="button" class="x iconbtn on-dark" title="移除这个素材">' + icon('close', 11) + '</button></div>';
         }
@@ -1484,7 +1522,9 @@ const StudioView = {
           if (!d) { hint.textContent = ''; paintSubNote(); return; }
           ensureCombo();
           renderParams(); renderInputArea();
-          syncDropdowns();
+          /* P2.2：video / image 分支 renderParams() 内部已经调过 syncDropdowns()，
+             这里只给它不调的 audio 分支补一次，省掉另外两种类型的下拉重复重建。 */
+          if (TYPE === 'audio') syncDropdowns();
           hint.textContent = Capabilities.srcTextOf(Capabilities.sourceOf(prov));
         } catch (e) {
           hint.textContent = '能力接口读取失败：' + e.message;
@@ -1613,7 +1653,7 @@ const StudioView = {
         const nSlots = Object.keys(m).reduce((n, k) => n + (m[k] || []).length, 0);
         const hasText = !!((($('prompt').value || '') + ' ' + ($('style').value || '')).trim());
         /* 本来就是空的：这不是「做完了」而是「你点了但什么都没发生」，必须出声（warn 一定弹）。 */
-        if (!nSlots && !hasText) { Toast.warn('这一栏本来就是空的'); return; }
+        if (!nSlots && !hasText) { setStatus('<span class="warn">这一栏本来就是空的</span>'); return; }
         const parts = [];
         if (hasText) parts.push(TYPE === 'audio' ? '要合成的文本与音色描述' : '提示词');
         if (nSlots) parts.push(nSlots + ' 个参考素材');
@@ -1643,7 +1683,7 @@ const StudioView = {
         clearButtonPaint(true);
         clearTimeout(clearedTimer);
         clearedTimer = setTimeout(dropClearShot, CLEAR_UNDO_MS);
-        Toast.receipt('已清空这一栏 · ' + (CLEAR_UNDO_MS / 1000) + ' 秒内再点「撤销清空」可以放回来', 'ok');
+        setStatus('<span class="ok">✓ 已清空这一栏 · ' + (CLEAR_UNDO_MS / 1000) + ' 秒内再点「撤销清空」可以放回来</span>');
       };
 
       /* ============================ ⑧ AI 润色 ============================ */
@@ -2175,7 +2215,7 @@ const StudioView = {
       }
       function armResubmit() {
         armedAt = Date.now();
-        Toast.warn('上一次提交还在等平台响应：再点一次「生成」就会再提交一份');
+        setStatus('<span class="warn">上一次提交还在等平台响应：再点一次「生成」就会再提交一份</span>');
         renderPendingHint();
       }
       function renderPendingHint() {
@@ -4120,7 +4160,14 @@ const StudioView = {
       /* 切类型（absolute）整栏换成另一套表单：两边没有同一行可认，按像素位还；
          换型号 / 能力补画仍按锚点还（见 Wb.viewport.keep 的 opts.absolute）。 */
       function paintLeft(absolute) {
-        Wb.viewport.keep(Wb.viewport.host($('leftCol')) || $('leftCol'), () => {
+        /* P2.2：优先锚定 `.wb-body`（宽窗下真正在滚的那一只，子树只有左栏内容）；
+           只有窄窗把它放开成 overflow:visible、改由外层整页滚时，才退回 host() 越级去找
+           ——避免宽窗下 host() 顺着祖先一路走到页面根，_grab 把全页节点都扫一遍。 */
+        const leftColEl = $('leftCol');
+        const wbBodyEl = leftColEl && leftColEl.querySelector('.wb-body');
+        const scroller = (wbBodyEl && Wb.viewport._scrolls(wbBodyEl)) ? wbBodyEl
+          : (Wb.viewport.host(leftColEl) || leftColEl);
+        Wb.viewport.keep(scroller, () => {
           renderModelOptions();
           slots = modelSlots();
           $('splitBtn').hidden = TYPE !== 'image';
@@ -4166,12 +4213,16 @@ const StudioView = {
         syncPromptBack();
         $('splitDimCustom').value = readLS('studio_split_dim_custom', '');
         setType(TYPE, false);
-        try { REG = await Api.registry(); } catch (e) { REG = { providers: [] }; }
+        /* P1.3：registry 与本机资产别名表并发等待，而不是串行——两者互不依赖。 */
+        const [regResult] = await Promise.allSettled([
+          Api.registry(),
+          (window.AssetLocal && AssetLocal.ready) ? AssetLocal.ready() : Promise.resolve(),
+        ]);
+        REG = regResult.status === 'fulfilled' ? regResult.value : { providers: [] };
         if (bootStopped) return;
         if (window.Api) Api.setRegistry(REG);
         renderModelOptions();
-        /* 同资产库：别名表先就位，首屏缓存里的条目才 decorate 得出本机地址。 */
-        try { if (window.AssetLocal && AssetLocal.ready) await AssetLocal.ready(); } catch (e) { /* 表取不回来就按「本机没有」先画，回头 locate 再补 */ }
+        /* 同资产库：别名表已经与 registry 并发等待完毕，取不到就按「本机没有」先画，回头 locate 再补。 */
         if (!serverEntries.length) {
           const cached = LIST_CACHE.read();
           if (cached.length) serverEntries = cached;

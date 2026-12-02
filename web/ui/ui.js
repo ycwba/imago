@@ -137,8 +137,24 @@
       lbl.textContent = (o && (o.dataset.ddLabel || o.textContent)) || '请选择';
       [...list.children].forEach(it => it.classList.toggle('sel', it.dataset.val === sel.value));
     };
+    /* P2.3：选项签名——值 / 隐藏态 / 文案与 optgroup 标签拼成一串，选项集合没变时
+       `_ddRebuild` 只重走 sync()（更新选中态），不必每次都清空重建整份 .dd-list。 */
+    const sigOf = () => {
+      let s = '';
+      [...sel.children].forEach(node => {
+        if (node.tagName === 'OPTGROUP') {
+          s += '#' + (node.label || '') + '\u0002';
+          [...node.children].forEach(o => {
+            s += (o.value || '') + '\u0001' + (o.hidden ? '1' : '0') + '\u0001' + (o.dataset.ddLabel || o.textContent || '') + '\u0002';
+          });
+        } else {
+          s += (node.value || '') + '\u0001' + (node.hidden ? '1' : '0') + '\u0001' + (node.dataset.ddLabel || node.textContent || '') + '\u0002';
+        }
+      });
+      return s;
+    };
     const buildList = () => {
-      list.innerHTML = '';
+      const frag = document.createDocumentFragment();
       const addOpt = o => {
         if (!o || o.tagName !== 'OPTION' || o.hidden) return;
         const item = document.createElement('div');
@@ -157,7 +173,7 @@
           sync();
           closeDd(dd);
         };
-        list.appendChild(item);
+        frag.appendChild(item);
       };
       /* optgroup 也要渲染出来（模型列表按 API 来源分组：同一个平台的模型在同一组下）。
          原生 select 仍是数据源，这里只是照着它的结构重画一遍。 */
@@ -166,15 +182,22 @@
           const g = document.createElement('div');
           g.className = 'dd-grp';
           g.textContent = node.label || '';
-          list.appendChild(g);
+          frag.appendChild(g);
           [...node.children].forEach(addOpt);
         } else addOpt(node);
       });
+      list.innerHTML = '';
+      list.appendChild(frag);
+      list._ddSig = sigOf();
       sync();
       /* 开着的时候重画了内容（页面改完 option 调 _ddRebuild）→ 重新摆一次，高度可能变了 */
       if (dd.classList.contains('open')) place(dd);
     };
-    sel._ddRebuild = () => { buildList(); sync(); };
+    sel._ddRebuild = () => {
+      /* 选项集合（值/隐藏态/文案）没变时，只是选中项变了——不必重建整份列表 DOM。 */
+      if (list._ddSig !== undefined && list._ddSig === sigOf()) { sync(); return; }
+      buildList();
+    };
     buildList();
 
     btn.onclick = e => {
@@ -1543,6 +1566,10 @@ window.UI_PREFS = {
       opts: [['on', '显示'], ['off', '不显示']] },
     { key: 'sk_media_cloud_hide', group: 'store', name: '不显示云端任务', kind: 'bool', keep: 1,
       needs: ['sk_media_local', 'sk_media_prefer'] },
+    /* 参考素材选进槽位时超过平台声明的上限：图片在本机先压到装得下（尽量无损），
+       视频 / 音频压不动，就地提示。措辞与判据同一份在 asset-transfer.js 的 fitSlot。 */
+    { key: 'sk_auto_compress', group: 'store', name: '素材超限自动压缩', kind: 'seg', def: 'on', keep: 1,
+      opts: [['on', '开'], ['off', '关']] },
   ],
   /* 设置页「一行一个控件」的那批：kind 只有 num / check / sel 三档。
      num 行的存储键在 `num` 上（三个网络数字的键名与区间由 Net.NUMS 管），其余行在 `key` 上；

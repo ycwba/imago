@@ -105,6 +105,9 @@
             <div class="costbar"><span data-r="costTxt">估价中…</span><span class="note" data-r="mode">文生视频</span></div>
             <button type="button" class="go pri" data-r="go">生成视频</button>
             <div class="hint" data-r="goWhy"></div>
+            <!-- 左栏这一侧的状态行（上传 / 压缩 / 取帧 / 加入素材 / 提交进度）：
+                 这些提示的归属就是这一栏，放回面板里就地呈现，不再一律弹到右上角。 -->
+            <div class="hint st-status" data-r="stStatus" hidden></div>
             <div data-r="balTip" hidden></div>
             <div class="hint" data-r="pendingHint" style="display:none;margin-top:var(--sp-8)"></div>
           </div>

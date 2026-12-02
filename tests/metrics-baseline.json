@@ -1,75 +1,82 @@
 {
   "version": 1,
   "baseline": {
-    "at": "2026-11-22T10:43:17.825Z",
-    "totalLines": 94788,
-    "codeLines": 76772,
-    "totalBytes": 5970220,
-    "codeBytes": 3991115,
-    "moduleCount": 173,
+    "at": "2026-11-27T19:19:18.161Z",
+    "totalLines": 99416,
+    "codeLines": 80627,
+    "totalBytes": 6299559,
+    "codeBytes": 4234956,
+    "moduleCount": 177,
     "files": [
       {
         "file": "web/pages/studio.js",
-        "lines": 4311,
-        "codeLines": 3746,
-        "bytes": 259570,
-        "codeBytes": 199807
+        "lines": 4316,
+        "codeLines": 3749,
+        "bytes": 260163,
+        "codeBytes": 200154
       },
       {
         "file": "web/pages/settings.js",
-        "lines": 4106,
-        "codeLines": 3789,
-        "bytes": 224278,
-        "codeBytes": 189695
+        "lines": 4110,
+        "codeLines": 3790,
+        "bytes": 224704,
+        "codeBytes": 189805
       },
       {
         "file": "web/features/chat.js",
-        "lines": 3771,
-        "codeLines": 3018,
-        "bytes": 233215,
-        "codeBytes": 148553
+        "lines": 3867,
+        "codeLines": 3092,
+        "bytes": 238242,
+        "codeBytes": 151023
       },
       {
         "file": "web/ui/workbench.js",
-        "lines": 3728,
-        "codeLines": 2789,
-        "bytes": 232358,
-        "codeBytes": 129138
-      },
-      {
-        "file": "web/domain/chars.js",
-        "lines": 2512,
-        "codeLines": 2172,
-        "bytes": 187111,
-        "codeBytes": 149138
+        "lines": 3842,
+        "codeLines": 2874,
+        "bytes": 238386,
+        "codeBytes": 132248
       },
       {
         "file": "server/data-hub.js",
-        "lines": 2501,
-        "codeLines": 2273,
-        "bytes": 138632,
-        "codeBytes": 114400
+        "lines": 2666,
+        "codeLines": 2409,
+        "bytes": 147453,
+        "codeBytes": 119909
+      },
+      {
+        "file": "web/domain/chars.js",
+        "lines": 2531,
+        "codeLines": 2190,
+        "bytes": 191297,
+        "codeBytes": 152934
+      },
+      {
+        "file": "web/director/engine/gen.js",
+        "lines": 2400,
+        "codeLines": 2059,
+        "bytes": 140025,
+        "codeBytes": 101774
+      },
+      {
+        "file": "web/ui/forms.js",
+        "lines": 2366,
+        "codeLines": 1884,
+        "bytes": 150226,
+        "codeBytes": 97183
       },
       {
         "file": "web/features/chat-tools.js",
         "lines": 2287,
         "codeLines": 1997,
-        "bytes": 161478,
-        "codeBytes": 130153
-      },
-      {
-        "file": "web/ui/forms.js",
-        "lines": 2253,
-        "codeLines": 1793,
-        "bytes": 140121,
-        "codeBytes": 89815
+        "bytes": 161487,
+        "codeBytes": 130162
       },
       {
         "file": "web/director/engine/panel.js",
-        "lines": 2120,
-        "codeLines": 1617,
-        "bytes": 140040,
-        "codeBytes": 81852
+        "lines": 2261,
+        "codeLines": 1727,
+        "bytes": 148231,
+        "codeBytes": 86794
       },
       {
         "file": "server/registry-config.js",
@@ -80,59 +87,66 @@
       },
       {
         "file": "web/domain/api.js",
-        "lines": 2048,
-        "codeLines": 1393,
-        "bytes": 146562,
-        "codeBytes": 71901
+        "lines": 2057,
+        "codeLines": 1401,
+        "bytes": 147149,
+        "codeBytes": 72373
       },
       {
         "file": "web/domain/text-ai.js",
-        "lines": 1891,
-        "codeLines": 1456,
-        "bytes": 150553,
-        "codeBytes": 103303
-      },
-      {
-        "file": "web/ui/ui.js",
-        "lines": 1874,
-        "codeLines": 1364,
-        "bytes": 129223,
-        "codeBytes": 74846
-      },
-      {
-        "file": "web/director/engine/gen.js",
-        "lines": 1861,
-        "codeLines": 1593,
-        "bytes": 109915,
-        "codeBytes": 79350
+        "lines": 2055,
+        "codeLines": 1617,
+        "bytes": 183379,
+        "codeBytes": 135826
       },
       {
         "file": "web/styles/ui.css",
-        "lines": 1857,
-        "codeLines": 1292,
-        "bytes": 169632,
-        "codeBytes": 109763
+        "lines": 2051,
+        "codeLines": 1451,
+        "bytes": 187023,
+        "codeBytes": 123738
+      },
+      {
+        "file": "web/ui/ui.js",
+        "lines": 1972,
+        "codeLines": 1462,
+        "bytes": 133929,
+        "codeBytes": 79552
       },
       {
         "file": "web/director/engine/edit.js",
-        "lines": 1800,
-        "codeLines": 1651,
-        "bytes": 101440,
-        "codeBytes": 85540
+        "lines": 1811,
+        "codeLines": 1659,
+        "bytes": 102162,
+        "codeBytes": 85962
+      },
+      {
+        "file": "web/director/engine/apply.js",
+        "lines": 1664,
+        "codeLines": 1385,
+        "bytes": 100371,
+        "codeBytes": 68390
       },
       {
         "file": "web/domain/gen-forms.js",
-        "lines": 1553,
-        "codeLines": 1039,
-        "bytes": 106006,
-        "codeBytes": 49665
+        "lines": 1582,
+        "codeLines": 1062,
+        "bytes": 107552,
+        "codeBytes": 50507
+      },
+      {
+        "file": "server/local-assets-store.js",
+        "lines": 1522,
+        "codeLines": 1077,
+        "bytes": 97759,
+        "codeBytes": 48024
       },
       {
         "file": "web/director/engine/voice.js",
-        "lines": 1507,
-        "codeLines": 1371,
-        "bytes": 103155,
-        "codeBytes": 86500
+        "lines": 1520,
+        "codeLines": 1383,
+        "bytes": 105809,
+        "codeBytes": 88917
       },
       {
         "file": "web/pages/chars.js",
@@ -143,17 +157,10 @@
       },
       {
         "file": "web/pages/assets.js",
-        "lines": 1444,
-        "codeLines": 1205,
-        "bytes": 78326,
-        "codeBytes": 54120
-      },
-      {
-        "file": "server/local-assets-store.js",
-        "lines": 1443,
-        "codeLines": 1019,
-        "bytes": 93320,
-        "codeBytes": 45787
+        "lines": 1448,
+        "codeLines": 1206,
+        "bytes": 78890,
+        "codeBytes": 54343
       },
       {
         "file": "web/domain/local.js",
@@ -163,46 +170,53 @@
         "codeBytes": 38833
       },
       {
+        "file": "web/director/engine.js",
+        "lines": 1375,
+        "codeLines": 1009,
+        "bytes": 81009,
+        "codeBytes": 41189
+      },
+      {
         "file": "web/director/engine/bridge.js",
-        "lines": 1370,
-        "codeLines": 1270,
-        "bytes": 81026,
-        "codeBytes": 70396
+        "lines": 1372,
+        "codeLines": 1272,
+        "bytes": 81166,
+        "codeBytes": 70461
       },
       {
         "file": "server/app.js",
-        "lines": 1350,
-        "codeLines": 1139,
-        "bytes": 96511,
-        "codeBytes": 73016
-      },
-      {
-        "file": "web/director/engine.js",
-        "lines": 1347,
-        "codeLines": 991,
-        "bytes": 79141,
-        "codeBytes": 40545
+        "lines": 1369,
+        "codeLines": 1158,
+        "bytes": 97321,
+        "codeBytes": 73826
       },
       {
         "file": "web/director/template.html",
-        "lines": 1327,
-        "codeLines": 1304,
-        "bytes": 120258,
-        "codeBytes": 117639
+        "lines": 1335,
+        "codeLines": 1312,
+        "bytes": 120839,
+        "codeBytes": 118220
       },
       {
         "file": "web/director/engine/render.js",
-        "lines": 1276,
-        "codeLines": 966,
-        "bytes": 78523,
-        "codeBytes": 43405
+        "lines": 1290,
+        "codeLines": 978,
+        "bytes": 79383,
+        "codeBytes": 44012
       },
       {
         "file": "web/domain/assetlib.js",
-        "lines": 1199,
-        "codeLines": 831,
-        "bytes": 83603,
-        "codeBytes": 42642
+        "lines": 1236,
+        "codeLines": 858,
+        "bytes": 86157,
+        "codeBytes": 43941
+      },
+      {
+        "file": "web/director/shot-cfg.js",
+        "lines": 1114,
+        "codeLines": 930,
+        "bytes": 59875,
+        "codeBytes": 40986
       },
       {
         "file": "web/domain/capabilities.js",
@@ -213,24 +227,17 @@
       },
       {
         "file": "web/director/engine/timeline.js",
+        "lines": 1045,
+        "codeLines": 942,
+        "bytes": 51489,
+        "codeBytes": 40949
+      },
+      {
+        "file": "web/ui/sidebar.js",
         "lines": 1010,
-        "codeLines": 920,
-        "bytes": 49277,
-        "codeBytes": 40127
-      },
-      {
-        "file": "web/director/shot-cfg.js",
-        "lines": 992,
-        "codeLines": 831,
-        "bytes": 53148,
-        "codeBytes": 36666
-      },
-      {
-        "file": "web/director/engine/apply.js",
-        "lines": 882,
-        "codeLines": 697,
-        "bytes": 51293,
-        "codeBytes": 30602
+        "codeLines": 720,
+        "bytes": 64569,
+        "codeBytes": 32176
       },
       {
         "file": "web/pages/settings/accounts.js",
@@ -238,13 +245,6 @@
         "codeLines": 842,
         "bytes": 42072,
         "codeBytes": 39178
-      },
-      {
-        "file": "web/ui/sidebar.js",
-        "lines": 845,
-        "codeLines": 583,
-        "bytes": 54721,
-        "codeBytes": 25426
       },
       {
         "file": "web/pages/chars/pane.js",
@@ -255,31 +255,52 @@
       },
       {
         "file": "web/pages/favorites.js",
-        "lines": 804,
-        "codeLines": 679,
-        "bytes": 42235,
-        "codeBytes": 29218
+        "lines": 812,
+        "codeLines": 685,
+        "bytes": 43112,
+        "codeBytes": 29765
       },
       {
         "file": "web/domain/asset-picker.js",
         "lines": 792,
         "codeLines": 583,
-        "bytes": 55822,
-        "codeBytes": 30389
+        "bytes": 55850,
+        "codeBytes": 30417
       },
       {
         "file": "web/styles/spa-settings.css",
-        "lines": 783,
-        "codeLines": 599,
-        "bytes": 68947,
-        "codeBytes": 49498
+        "lines": 778,
+        "codeLines": 594,
+        "bytes": 69485,
+        "codeBytes": 49837
       },
       {
         "file": "web/media-export.js",
-        "lines": 749,
-        "codeLines": 654,
-        "bytes": 39559,
-        "codeBytes": 28634
+        "lines": 758,
+        "codeLines": 657,
+        "bytes": 40414,
+        "codeBytes": 28873
+      },
+      {
+        "file": "web/director/engine/frames.js",
+        "lines": 693,
+        "codeLines": 529,
+        "bytes": 41046,
+        "codeBytes": 20037
+      },
+      {
+        "file": "web/pages/usage.js",
+        "lines": 689,
+        "codeLines": 631,
+        "bytes": 36883,
+        "codeBytes": 30995
+      },
+      {
+        "file": "web/director/engine/play.js",
+        "lines": 685,
+        "codeLines": 625,
+        "bytes": 26728,
+        "codeBytes": 20453
       },
       {
         "file": "server/routes/asr.js",
@@ -289,39 +310,25 @@
         "codeBytes": 30341
       },
       {
-        "file": "web/pages/usage.js",
-        "lines": 676,
-        "codeLines": 621,
-        "bytes": 36119,
-        "codeBytes": 30560
-      },
-      {
-        "file": "web/director/engine/frames.js",
-        "lines": 662,
-        "codeLines": 505,
-        "bytes": 39310,
-        "codeBytes": 19185
-      },
-      {
         "file": "web/director/engine/estimate.js",
-        "lines": 661,
-        "codeLines": 546,
-        "bytes": 38404,
-        "codeBytes": 25450
-      },
-      {
-        "file": "web/director/engine/play.js",
-        "lines": 659,
-        "codeLines": 605,
-        "bytes": 25483,
-        "codeBytes": 19843
+        "lines": 675,
+        "codeLines": 558,
+        "bytes": 39584,
+        "codeBytes": 26316
       },
       {
         "file": "web/media-backend.js",
-        "lines": 628,
-        "codeLines": 522,
-        "bytes": 33577,
-        "codeBytes": 21725
+        "lines": 657,
+        "codeLines": 538,
+        "bytes": 35703,
+        "codeBytes": 22628
+      },
+      {
+        "file": "server/routes/local-assets.js",
+        "lines": 627,
+        "codeLines": 478,
+        "bytes": 43437,
+        "codeBytes": 26347
       },
       {
         "file": "web/director/film.js",
@@ -332,10 +339,17 @@
       },
       {
         "file": "web/ui/datasync.js",
-        "lines": 551,
-        "codeLines": 415,
-        "bytes": 34406,
-        "codeBytes": 19260
+        "lines": 578,
+        "codeLines": 440,
+        "bytes": 35617,
+        "codeBytes": 20210
+      },
+      {
+        "file": "web/director/engine/mid.js",
+        "lines": 565,
+        "codeLines": 442,
+        "bytes": 35391,
+        "codeBytes": 20654
       },
       {
         "file": "web/director/engine/shell.js",
@@ -345,18 +359,11 @@
         "codeBytes": 21419
       },
       {
-        "file": "server/routes/local-assets.js",
-        "lines": 522,
-        "codeLines": 385,
-        "bytes": 37883,
-        "codeBytes": 22136
-      },
-      {
-        "file": "web/director/engine/mid.js",
-        "lines": 513,
-        "codeLines": 402,
-        "bytes": 32332,
-        "codeBytes": 19098
+        "file": "server/routes/search.js",
+        "lines": 534,
+        "codeLines": 493,
+        "bytes": 30798,
+        "codeBytes": 26369
       },
       {
         "file": "web/director/project-pack.js",
@@ -380,11 +387,25 @@
         "codeBytes": 22924
       },
       {
+        "file": "web/director/board.js",
+        "lines": 481,
+        "codeLines": 370,
+        "bytes": 31009,
+        "codeBytes": 18643
+      },
+      {
         "file": "web/director/engine/ref.js",
-        "lines": 473,
+        "lines": 474,
         "codeLines": 382,
-        "bytes": 27446,
-        "codeBytes": 17120
+        "bytes": 28114,
+        "codeBytes": 17592
+      },
+      {
+        "file": "web/ui/asset-mention.js",
+        "lines": 437,
+        "codeLines": 420,
+        "bytes": 22535,
+        "codeBytes": 20644
       },
       {
         "file": "server/routes/relay.js",
@@ -394,11 +415,11 @@
         "codeBytes": 16194
       },
       {
-        "file": "web/ui/asset-mention.js",
-        "lines": 415,
-        "codeLines": 398,
-        "bytes": 21855,
-        "codeBytes": 19964
+        "file": "web/styles/vercel.css",
+        "lines": 419,
+        "codeLines": 325,
+        "bytes": 38873,
+        "codeBytes": 30197
       },
       {
         "file": "web/domain/asset-transfer.js",
@@ -422,13 +443,6 @@
         "codeBytes": 19320
       },
       {
-        "file": "server/routes/search.js",
-        "lines": 375,
-        "codeLines": 340,
-        "bytes": 21407,
-        "codeBytes": 17752
-      },
-      {
         "file": "web/director/chain.js",
         "lines": 374,
         "codeLines": 287,
@@ -443,13 +457,6 @@
         "codeBytes": 13086
       },
       {
-        "file": "web/director/board.js",
-        "lines": 344,
-        "codeLines": 266,
-        "bytes": 21575,
-        "codeBytes": 12920
-      },
-      {
         "file": "web/domain/fav.js",
         "lines": 331,
         "codeLines": 247,
@@ -460,15 +467,22 @@
         "file": "web/styles/chat.css",
         "lines": 325,
         "codeLines": 246,
-        "bytes": 29101,
-        "codeBytes": 20953
+        "bytes": 29437,
+        "codeBytes": 21243
       },
       {
         "file": "web/domain/prompt-log.js",
-        "lines": 311,
-        "codeLines": 295,
-        "bytes": 19387,
-        "codeBytes": 17332
+        "lines": 315,
+        "codeLines": 299,
+        "bytes": 19631,
+        "codeBytes": 17576
+      },
+      {
+        "file": "web/director/split-assets.js",
+        "lines": 313,
+        "codeLines": 233,
+        "bytes": 19823,
+        "codeBytes": 10901
       },
       {
         "file": "server/providers/validate.js",
@@ -478,18 +492,25 @@
         "codeBytes": 15064
       },
       {
-        "file": "web/director/split-assets.js",
-        "lines": 297,
-        "codeLines": 223,
-        "bytes": 18473,
-        "codeBytes": 10214
+        "file": "server/routes/cache.js",
+        "lines": 283,
+        "codeLines": 222,
+        "bytes": 15537,
+        "codeBytes": 8585
       },
       {
         "file": "web/styles/spa-chars.css",
-        "lines": 282,
+        "lines": 283,
         "codeLines": 257,
-        "bytes": 24573,
-        "codeBytes": 22329
+        "bytes": 24685,
+        "codeBytes": 22354
+      },
+      {
+        "file": "web/director/engine/import.js",
+        "lines": 278,
+        "codeLines": 236,
+        "bytes": 15479,
+        "codeBytes": 10680
       },
       {
         "file": "web/director/tl-resize.js",
@@ -499,11 +520,11 @@
         "codeBytes": 9364
       },
       {
-        "file": "web/director/engine/import.js",
-        "lines": 276,
-        "codeLines": 234,
-        "bytes": 15342,
-        "codeBytes": 10617
+        "file": "web/app.js",
+        "lines": 264,
+        "codeLines": 194,
+        "bytes": 15963,
+        "codeBytes": 8423
       },
       {
         "file": "web/director/engine/projectfile.js",
@@ -513,11 +534,18 @@
         "codeBytes": 10081
       },
       {
-        "file": "web/app.js",
+        "file": "web/styles/tokens.css",
+        "lines": 260,
+        "codeLines": 125,
+        "bytes": 20802,
+        "codeBytes": 6989
+      },
+      {
+        "file": "web/director/takes.js",
         "lines": 259,
-        "codeLines": 189,
-        "bytes": 15560,
-        "codeBytes": 8194
+        "codeLines": 201,
+        "bytes": 13881,
+        "codeBytes": 8032
       },
       {
         "file": "web/domain/gen-rules.js",
@@ -527,11 +555,11 @@
         "codeBytes": 9795
       },
       {
-        "file": "web/styles/tokens.css",
+        "file": "server/routes/outbound.js",
         "lines": 254,
-        "codeLines": 123,
-        "bytes": 19892,
-        "codeBytes": 6560
+        "codeLines": 192,
+        "bytes": 16109,
+        "codeBytes": 9172
       },
       {
         "file": "server/outbound.js",
@@ -541,11 +569,18 @@
         "codeBytes": 9064
       },
       {
-        "file": "server/routes/cache.js",
-        "lines": 249,
-        "codeLines": 193,
-        "bytes": 13700,
-        "codeBytes": 7292
+        "file": "server/static.js",
+        "lines": 245,
+        "codeLines": 188,
+        "bytes": 15217,
+        "codeBytes": 8636
+      },
+      {
+        "file": "server/index-store.js",
+        "lines": 244,
+        "codeLines": 194,
+        "bytes": 12677,
+        "codeBytes": 7361
       },
       {
         "file": "server/routes/models.js",
@@ -553,13 +588,6 @@
         "codeLines": 216,
         "bytes": 13138,
         "codeBytes": 9735
-      },
-      {
-        "file": "server/routes/outbound.js",
-        "lines": 242,
-        "codeLines": 184,
-        "bytes": 15314,
-        "codeBytes": 8840
       },
       {
         "file": "web/ui/net.js",
@@ -576,11 +604,11 @@
         "codeBytes": 7867
       },
       {
-        "file": "web/director/takes.js",
-        "lines": 229,
-        "codeLines": 177,
-        "bytes": 11953,
-        "codeBytes": 6814
+        "file": "web/director/board-assets.js",
+        "lines": 227,
+        "codeLines": 165,
+        "bytes": 12032,
+        "codeBytes": 6334
       },
       {
         "file": "server/routes/capabilities.js",
@@ -597,11 +625,11 @@
         "codeBytes": 7685
       },
       {
-        "file": "web/director/board-assets.js",
+        "file": "web/director/engine/split.js",
         "lines": 223,
         "codeLines": 162,
-        "bytes": 11737,
-        "codeBytes": 6158
+        "bytes": 13535,
+        "codeBytes": 7027
       },
       {
         "file": "web/domain/asr.js",
@@ -618,20 +646,6 @@
         "codeBytes": 11268
       },
       {
-        "file": "web/director/engine/split.js",
-        "lines": 213,
-        "codeLines": 155,
-        "bytes": 13016,
-        "codeBytes": 6763
-      },
-      {
-        "file": "server/static.js",
-        "lines": 210,
-        "codeLines": 157,
-        "bytes": 13474,
-        "codeBytes": 7296
-      },
-      {
         "file": "web/core/actions.js",
         "lines": 207,
         "codeLines": 201,
@@ -642,15 +656,8 @@
         "file": "web/styles/sidebar.css",
         "lines": 206,
         "codeLines": 146,
-        "bytes": 17136,
-        "codeBytes": 11239
-      },
-      {
-        "file": "server/index-store.js",
-        "lines": 203,
-        "codeLines": 164,
-        "bytes": 10532,
-        "codeBytes": 6329
+        "bytes": 17354,
+        "codeBytes": 11428
       },
       {
         "file": "web/pages/studio/split.js",
@@ -667,11 +674,25 @@
         "codeBytes": 8530
       },
       {
+        "file": "web/director/index.js",
+        "lines": 183,
+        "codeLines": 148,
+        "bytes": 10871,
+        "codeBytes": 7004
+      },
+      {
         "file": "web/director/tl-scale.js",
         "lines": 183,
         "codeLines": 149,
         "bytes": 10276,
         "codeBytes": 6876
+      },
+      {
+        "file": "web/director/engine/shots.js",
+        "lines": 182,
+        "codeLines": 125,
+        "bytes": 11683,
+        "codeBytes": 4832
       },
       {
         "file": "server/media-src.js",
@@ -681,11 +702,18 @@
         "codeBytes": 7604
       },
       {
-        "file": "web/director/index.js",
-        "lines": 170,
-        "codeLines": 138,
-        "bytes": 10158,
-        "codeBytes": 6628
+        "file": "server/channel-cred.js",
+        "lines": 160,
+        "codeLines": 129,
+        "bytes": 7534,
+        "codeBytes": 4292
+      },
+      {
+        "file": "web/director/engine/strip.js",
+        "lines": 158,
+        "codeLines": 148,
+        "bytes": 8548,
+        "codeBytes": 7543
       },
       {
         "file": "server/security.js",
@@ -693,20 +721,6 @@
         "codeLines": 133,
         "bytes": 8245,
         "codeBytes": 5766
-      },
-      {
-        "file": "web/director/engine/shots.js",
-        "lines": 156,
-        "codeLines": 104,
-        "bytes": 10062,
-        "codeBytes": 3998
-      },
-      {
-        "file": "web/director/engine/strip.js",
-        "lines": 152,
-        "codeLines": 142,
-        "bytes": 8022,
-        "codeBytes": 7017
       },
       {
         "file": "web/director/naming.js",
@@ -751,18 +765,18 @@
         "codeBytes": 3800
       },
       {
-        "file": "server/channel-cred.js",
-        "lines": 136,
-        "codeLines": 110,
-        "bytes": 6370,
-        "codeBytes": 3747
+        "file": "web/director/engine/toolbar.js",
+        "lines": 137,
+        "codeLines": 116,
+        "bytes": 7829,
+        "codeBytes": 5353
       },
       {
-        "file": "web/director/engine/toolbar.js",
+        "file": "web/styles/spa-studio.css",
         "lines": 134,
-        "codeLines": 114,
-        "bytes": 7410,
-        "codeBytes": 5069
+        "codeLines": 80,
+        "bytes": 11621,
+        "codeBytes": 6096
       },
       {
         "file": "web/director/ref-plan.js",
@@ -772,11 +786,11 @@
         "codeBytes": 5020
       },
       {
-        "file": "web/styles/spa-studio.css",
-        "lines": 132,
-        "codeLines": 79,
-        "bytes": 11343,
-        "codeBytes": 5985
+        "file": "web/core/routes.js",
+        "lines": 131,
+        "codeLines": 94,
+        "bytes": 8607,
+        "codeBytes": 4690
       },
       {
         "file": "web/director/style-scope.js",
@@ -791,13 +805,6 @@
         "codeLines": 93,
         "bytes": 8814,
         "codeBytes": 4410
-      },
-      {
-        "file": "web/core/routes.js",
-        "lines": 130,
-        "codeLines": 93,
-        "bytes": 8505,
-        "codeBytes": 4588
       },
       {
         "file": "server/routes/pick-dir.js",
@@ -908,8 +915,8 @@
         "file": "web/domain/ai-find.js",
         "lines": 104,
         "codeLines": 72,
-        "bytes": 6589,
-        "codeBytes": 2722
+        "bytes": 6617,
+        "codeBytes": 2750
       },
       {
         "file": "web/ui/kv.js",
@@ -950,8 +957,22 @@
         "file": "shell.html",
         "lines": 89,
         "codeLines": 68,
-        "bytes": 6369,
-        "codeBytes": 4030
+        "bytes": 6468,
+        "codeBytes": 4117
+      },
+      {
+        "file": "web/styles/spa-usage.css",
+        "lines": 89,
+        "codeLines": 69,
+        "bytes": 7678,
+        "codeBytes": 5763
+      },
+      {
+        "file": "web/ui/mobile-tabs.js",
+        "lines": 89,
+        "codeLines": 76,
+        "bytes": 4883,
+        "codeBytes": 3488
       },
       {
         "file": "web/director/tl-markers.js",
@@ -968,11 +989,11 @@
         "codeBytes": 2776
       },
       {
-        "file": "web/styles/spa-usage.css",
+        "file": "web/styles/spa-pages.css",
         "lines": 86,
-        "codeLines": 67,
-        "bytes": 7446,
-        "codeBytes": 5640
+        "codeLines": 59,
+        "bytes": 7642,
+        "codeBytes": 4867
       },
       {
         "file": "web/director/tl-filmstrip.js",
@@ -989,11 +1010,11 @@
         "codeBytes": 3622
       },
       {
-        "file": "web/styles/spa-pages.css",
-        "lines": 84,
-        "codeLines": 58,
-        "bytes": 7452,
-        "codeBytes": 4773
+        "file": "web/domain/search.js",
+        "lines": 83,
+        "codeLines": 70,
+        "bytes": 3935,
+        "codeBytes": 2679
       },
       {
         "file": "web/director/asr-text.js",
@@ -1031,11 +1052,25 @@
         "codeBytes": 2688
       },
       {
+        "file": "web/director/change-spec.js",
+        "lines": 72,
+        "codeLines": 54,
+        "bytes": 3666,
+        "codeBytes": 2013
+      },
+      {
         "file": "server/open-dir.js",
         "lines": 68,
         "codeLines": 52,
         "bytes": 4134,
         "codeBytes": 2370
+      },
+      {
+        "file": "web/ui-gallery.html",
+        "lines": 68,
+        "codeLines": 68,
+        "bytes": 5530,
+        "codeBytes": 5530
       },
       {
         "file": "web/domain/export-dir.js",
@@ -1081,10 +1116,10 @@
       },
       {
         "file": "web/director/shot-config-ai.js",
-        "lines": 61,
-        "codeLines": 53,
-        "bytes": 3295,
-        "codeBytes": 2509
+        "lines": 58,
+        "codeLines": 46,
+        "bytes": 3869,
+        "codeBytes": 2508
       },
       {
         "file": "server/routes/http.js",
@@ -1101,6 +1136,13 @@
         "codeBytes": 1301
       },
       {
+        "file": "server/scan-worker.js",
+        "lines": 55,
+        "codeLines": 35,
+        "bytes": 3513,
+        "codeBytes": 1507
+      },
+      {
         "file": "web/director/tl-ripple.js",
         "lines": 55,
         "codeLines": 45,
@@ -1115,25 +1157,11 @@
         "codeBytes": 2025
       },
       {
-        "file": "web/domain/search.js",
-        "lines": 54,
-        "codeLines": 44,
-        "bytes": 2517,
-        "codeBytes": 1633
-      },
-      {
         "file": "web/director/tl-autoscroll.js",
         "lines": 52,
         "codeLines": 44,
         "bytes": 2410,
         "codeBytes": 1509
-      },
-      {
-        "file": "server/scan-worker.js",
-        "lines": 50,
-        "codeLines": 33,
-        "bytes": 2996,
-        "codeBytes": 1401
       },
       {
         "file": "web/director/slice-pack.js",
@@ -1220,6 +1248,13 @@
         "codeBytes": 581
       },
       {
+        "file": "server/routes/usage.js",
+        "lines": 23,
+        "codeLines": 20,
+        "bytes": 898,
+        "codeBytes": 633
+      },
+      {
         "file": "web/director/slice-worker.js",
         "lines": 23,
         "codeLines": 17,
@@ -1227,25 +1262,18 @@
         "codeBytes": 622
       },
       {
-        "file": "web/domain/text-ai/contracts.js",
-        "lines": 21,
-        "codeLines": 19,
-        "bytes": 2209,
-        "codeBytes": 2031
-      },
-      {
-        "file": "server/routes/usage.js",
-        "lines": 20,
-        "codeLines": 19,
-        "bytes": 641,
-        "codeBytes": 562
-      },
-      {
         "file": "web/core/hooks.js",
         "lines": 20,
         "codeLines": 19,
         "bytes": 665,
         "codeBytes": 563
+      },
+      {
+        "file": "web/domain/text-ai/contracts.js",
+        "lines": 20,
+        "codeLines": 18,
+        "bytes": 2327,
+        "codeBytes": 2149
       },
       {
         "file": "web/domain/chat/text-util.js",
@@ -1276,11 +1304,25 @@
         "codeBytes": 346
       },
       {
+        "file": "web/styles/ui-gallery.css",
+        "lines": 14,
+        "codeLines": 13,
+        "bytes": 1189,
+        "codeBytes": 1074
+      },
+      {
         "file": "web/domain/identity.js",
         "lines": 10,
         "codeLines": 5,
         "bytes": 620,
         "codeBytes": 193
+      },
+      {
+        "file": "web/ui-gallery.js",
+        "lines": 10,
+        "codeLines": 9,
+        "bytes": 432,
+        "codeBytes": 313
       },
       {
         "file": "proxy.js",
@@ -1295,6 +1337,13 @@
         "codeLines": 4,
         "bytes": 409,
         "codeBytes": 126
+      },
+      {
+        "file": "web/styles/fonts.css",
+        "lines": 6,
+        "codeLines": 4,
+        "bytes": 583,
+        "codeBytes": 349
       },
       {
         "file": "web/ui/index.js",

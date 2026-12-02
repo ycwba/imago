@@ -809,8 +809,9 @@ function sameOriginOnly(req) {
    `/pick-dir` 在里面是另一类理由：它把**本机磁盘上一个真实路径**回给调用方。
    不拦的话，任意网页都能在用户机器上弹一次文件夹选择框、再把用户选中的目录读走。
    `/client-error` 在里面是「写得进本机那本账」那一类：不要同源 + 会话 Cookie 的话，
-   任意网页都能往「设置 → 代理健康」里塞自己编的报错，把那八条名额刷满、把真故障挤掉。 */
-const LOCAL_ONLY = /^\/(?:data|cloud|backup|capabilities|skills|asr|models|search|prompts|local-assets|assets-usage|pick-dir|env-status|sys-status|clear-cache|client-error|fcpxml|cache|s3put|getv|getfile|fetch|custom)(?:[/?]|$)/;
+   任意网页都能往「设置 → 代理健康」里塞自己编的报错，把那八条名额刷满、把真故障挤掉。
+   `/repo-update-check` 会去远端 git fetch：不拦的话，任意网页都能替你发网络请求。 */
+const LOCAL_ONLY = /^\/(?:data|cloud|backup|capabilities|skills|asr|models|search|prompts|local-assets|assets-usage|pick-dir|env-status|sys-status|clear-cache|client-error|repo-update-check|fcpxml|cache|s3put|getv|getfile|fetch|custom)(?:[/?]|$)/;
 /* relay 转发前缀（/sparkcine、/vgenv、/textai…）与 /asset/ 同样只服务本工作台页面。
    以前它们不在同源检查里：代理在客户端没带 Authorization 时会**自动注入 .env 里的密钥**，
    于是任意恶意网页只要 fetch('http://localhost:5175/sparkcine/...') 就能用你的密钥建任务、扣费、读余额
@@ -846,7 +847,7 @@ const capabilities = createCapabilities({ dataDirPath, allProviders, keyOf, DEFA
 const { capCache } = capabilities;
 const systemRoutes = createSystemRoutes({
   sysStatus, registryVersion: REGISTRY.version, port: PORT, providers: REGISTRY.providers, defaults: DEFAULTS,
-  caches: { listCache, detailCache, assetUrlCache, capCache }, readBody, noteFault,
+  caches: { listCache, detailCache, assetUrlCache, capCache }, readBody, noteFault, repoRoot: ROOT,
 });
 /* ============================================================================
    云同步（/cloud）—— 把 .data/ 里的数据同步到你自己的云存储

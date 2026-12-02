@@ -283,129 +283,21 @@ function createLocalAssets(ctx) {
         if (!spec || !spec.data) return fail(res, 400, '缺少 data(base64)');
         try {
           const buf = Buffer.from(String(spec.data), 'base64');
-          const fmt = String(spec.format || 'wav').replace(/[^a-z0-9]/gi, '').toLowerCase() || 'wav';
-          /* 同一道类别闸（见上面 from-url 那一段）：base64 直传也不例外，非媒体的扩展名当场 400，
-             不落字节也不记账。 */
-          if (!isMediaExt(fmt)) return failMsg(res, 400,
-            '本机资产库只收图片 / 视频 / 音频；字幕 / 文本请放下载或提示词目录（这一份认出的格式是 ' + fmt + '）');
-          const mime = spec.mime || (MIME['.' + fmt] || 'application/octet-stream');
-          const meta = spec.meta || {};
-          const ident = identOfMeta(meta);
-          // WAV 头里能直接算出时长（字节率），不用客户端再解析
-          let duration = meta.duration || null;
-          if (fmt === 'wav' && buf.length > 44 && buf.slice(0, 4).toString() === 'RIFF' && buf.slice(8, 12).toString() === 'WAVE') {
-            try {
-              const byteRate = buf.readUInt32LE(28);
-              const dataSize = buf.readUInt32LE(40);
-              if (byteRate > 0 && dataSize > 0) duration = Math.round((dataSize / byteRate) * 10) / 10;
-            } catch {}
+          if (!buf.length) return fail(res, 400, '缺少 data(base64)');
+          /* 落成 tmp 后走与流式直传同一道入库流（saveBodyTmp）：base64 的 buf 本来就整份在内存，
+             写 tmp 只是一次顺序写，换来 twin / 认回 / 新落账只有一份实现。 */
+          const fmt0 = String(spec.format || 'wav').replace(/[^a-z0-9]/gi, '').toLowerCase() || 'wav';
+          const mime0 = spec.mime || (MIME['.' + fmt0] || 'application/octet-stream');
+          const dir0 = bodyDirOf(bodyDirNameOf({ format: fmt0, mime: mime0 }));
+          fs.mkdirSync(dir0, { recursive: true });
+          const tmp0 = path.join(dir0, 'in.tmp-' + process.pid + '-' + Math.random().toString(36).slice(2, 8));
+          try {
+            fs.writeFileSync(tmp0, buf);
+            const row = await saveBodyTmp(tmp0, spec);
+            sendJson(res, 200, { ...row, status: 'succeeded', url: '/asset/' + row.id });
+          } finally {
+            try { if (fs.existsSync(tmp0)) fs.unlinkSync(tmp0); } catch {}
           }
-          const patch = { prompt: meta.prompt || '', model: meta.model || '',
-            voice: meta.voice || '', priceText: meta.priceText || '', duration, credits: meta.credits ?? null,
-            chars: meta.chars != null ? Number(meta.chars) : (meta.prompt ? String(meta.prompt).length : null),
-            usage: meta.usage || null, assetId: ident.assetId, taskId: ident.taskId,
-            detail: (meta.detail && typeof meta.detail === 'object') ? meta.detail : null };
-          /* 来源外链先算出来：它是「这份产物本机有没有存过」的凭据（见 localUpKey）。
-             算不出键（upstream 为空 —— base64 直传的附件就走这条）再用内容指纹兜底：
-             懒算一次 sha256 去索引找同内容的那条，找到就复用不新开。 */
-          const up = safeOutboundUrl(String(meta.upstream || '')) || '';
-          const upKey = localUpKey(up);
-          /* 直传的 buf 已经整份在内存，sha256 就地算（无 upstream 时它是 twin 的唯一凭据，
-             全量不截断：找同内容要精确相等）。 */
-          const sha = upKey ? '' : sha256Of(buf);
-          /* 两个线索至少有一个非空（buf 非空时 sha 一定有），所以这里恒读整表。 */
-          const list0 = localIndexRead();
-          const twin = upKey ? list0.find(x => x && rowUpKeyOf(x) === upKey)
-            : (sha ? list0.find(x => x && x.sha256 === sha) : null);
-          if (twin) {
-            /* 已经有一份了：**不再落第二个文件**。客户端那份镜像键丢了（换端口 / 清浏览器数据 /
-               平台这次没给产物号）不代表盘上没有 —— 这里挡住才是唯一跨源有效的一道闸。
-               顺手复用它的 id：别的页面、收藏、导演台工作区里存过的 `/asset/<那个 id>` 照样能播。 */
-            const fp = await localFileFromEntry(twin);
-            let size = -1;
-            try { size = fp ? fs.statSync(fp).size : -1; } catch {}
-            if (size !== buf.length) {
-              /* 补回来也是一次真写入：字节没了（用户手动删过 / 盘满了没落住）就按原 id、原落点重写。 */
-              const dir = bodyDirOf(bodyDirNameOf({ format: fmt, mime: twin.mime || mime }));
-              fs.mkdirSync(dir, { recursive: true });
-              const place = fp ? { abs: fp } : newBodyPlace({ name: twin.name || spec.name, id: twin.id, format: fmt, mime });
-              const whySpace = whyNoSpace(dir, buf.length, '把本机副本补回来');
-              if (whySpace) throw new Error(whySpace);
-              atomicWrite(place.abs, buf);
-              twin.file = fp ? twin.file : path.relative(localRootDir(), place.abs);
-              twin.fid = fileFidOf(place.abs);
-              twin.sig = await localSigOf(place.abs, buf.length);
-              twin.byte_length = buf.length;
-              if (twin.format !== fmt) { twin.format = fmt; twin.mime = mime; }
-              invalidateScan();
-            }
-            fillAndSave(twin, patch);
-            log('[local-assets] 已有本机副本 ' + twin.id + '（同一'
-              + (upKey ? '来源' : '内容') + '，不再落第二份）');
-            sendJson(res, 200, { ...twin, status: 'succeeded', url: '/asset/' + twin.id, reused: true });
-            return;
-          }
-          /* ---- base64 直传也先问一句「盘上是不是已经有同一份字节」----
-             任务卡 / 语音 / 成片这一族走的是 POST 直传：索引被清过、换过机器、或上一轮只写了字节
-             没写账时，以前会再落一份同名 -2 —— 盘上两份、账上两张卡。这里按**内容**认（size + 头尾
-             各 1MB 的采样签名，与磁盘对账同一把尺子），认准就只补索引，零写入。
-             不拿名字当判据：同名同大小而字节不同的两份是两个作品，凭名字认会把新那份吞掉。 */
-          const sigBuf = sampleSigOfBuffer(buf);
-          if (sigBuf) {
-            let got = null;
-            /* 身份一起带进去：同一份字节配**不同**来源 / 产物号时不许合并 —— 那可能是两件
-               字节恰好相同的作品（换中转地址重下就是这种），合并会丢一条身份、回源就断了。
-               没有身份的直传（导演台导入视频 / 语音 / 成片）按内容认，认准就只补索引。 */
-            try {
-              got = await adoptBodyByHint({ bytes: buf.length, sig: sigBuf, format: fmt,
-                upstream: up, assetId: ident.assetId, taskId: ident.taskId,
-                detail: (meta.detail && typeof meta.detail === 'object') ? meta.detail : null });
-            } catch (e) { log('[local-assets] 盘上认回没成（照常落一份新的）：' + e.message); }
-            if (got && got.row) {
-              const row = got.row;
-              sendJson(res, 200, Object.assign({}, row, {
-                status: 'succeeded', url: '/asset/' + row.id, reused: true, recognized: true,
-              }));
-              return;
-            }
-          }
-          const id = mintAssetId();
-          const place = newBodyPlace({ name: spec.name, id, format: fmt, mime });
-          /* 落字节之前先问一次余量：这条路由是「产物自动镜像本机」的唯一出口，
-             盘满时以前是 ENOSPC 抛出来再被外面那道 catch 转成一句 500，
-             而那句只说「no space left on device」，用户不知道该清哪一块。 */
-          const whySpace = whyNoSpace(place.dir, buf.length, '把这一份产物存进本机资产库');
-          if (whySpace) throw new Error(whySpace);
-          atomicWrite(place.abs, buf);
-          /* ^ 与 .data 同一份写盘纪律：落完 fsync 再 rename。
-             直接 writeFileSync 时，掉电/崩溃会留下「索引里有一条、盘上是半个文件」的资产，
-             离线看得到缩略图却播不出来，而这条路由是产物镜像本机唯一的出口。 */
-          invalidateScan();
-          const item = {
-            id, file: place.file, name: spec.name || place.name, mime,
-            format: fmt, byte_length: buf.length, created_at: new Date().toISOString(),
-            media_type: localMediaType(spec),
-            prompt: meta.prompt || '', model: meta.model || '', voice: meta.voice || '',
-            provider: meta.provider || 'local', duration,
-            credits: meta.credits ?? null, priceText: meta.priceText || '',
-            chars: meta.chars != null ? Number(meta.chars) : (meta.prompt ? String(meta.prompt).length : null),
-            usage: meta.usage || null,
-            /* 平台身份写在账的最上层：外链会过期，产物号 / 任务号不会。 */
-            assetId: ident.assetId, taskId: ident.taskId,
-            /* 镜像回源用：这份文件是从哪个外链取回来的字节。
-               /asset/<id> 在**本地文件被删掉**时靠它回源（见 /asset 那段），这是三级回退的中间一级 ——
-               以前本地文件一没就只剩 404，界面据此判成「已删除」，其实上游那份可能还能取。 */
-            upstream: up,
-            fid: fileFidOf(place.abs), sig: await localSigOf(place.abs, buf.length),
-            /* 内容指纹（懒写：有 upstream 的不算不写）——下次同内容再来时靠它认出「已经存过了」。 */
-            ...(sha ? { sha256: sha } : {}),
-            /* 任务详情原样带走：提示词、参数、费用、耗时、状态变迁。
-               平台那边的记录会随时间被清理，索引里这一份是「任务当时是什么样」的本地留底。 */
-            detail: (meta.detail && typeof meta.detail === 'object') ? meta.detail : null,
-          };
-          localIndexUpsert(item);
-          log(`[local-assets] 新增 ${id}（${place.file}，${(buf.length / 1024).toFixed(0)} KB）`);
-          sendJson(res, 200, { ...item, status: 'succeeded', url: '/asset/' + id });
         } catch (e) {
           log('[local-assets] 保存失败：' + e.message);
           /* 索引写不成时把话说到位：字节确实已经写进库根了，缺的只是索引那一行。
@@ -420,6 +312,201 @@ function createLocalAssets(ctx) {
         }
       });
       return;
+    }
+    if (dataPath === '/local-assets/stream' && req.method === 'POST') {
+      /* 大文件直传：请求体就是媒体字节本体（application/octet-stream），边收边落到
+         类型目录里的 tmp，收完走与 base64 完全同一道入库流（saveBodyTmp）。
+         base64 那条路对 100MB 的视频要付出 ~5× 内存的峰值（raw / base64 / JSON / 解码各一份），
+         这一条从请求到落盘全程只有「在途的那一段」在内存里。元数据走查询串
+         （name / mime / format / meta，meta 是 encodeURIComponent 后的 JSON）。 */
+      const q = new URL(req.url, 'http://x').searchParams;
+      const spec = {
+        name: q.get('name') || '', mime: q.get('mime') || '',
+        format: q.get('format') || '', meta: (() => { try { return JSON.parse(q.get('meta') || '{}') || {}; } catch { return {}; } })(),
+      };
+      const fmt0 = String(spec.format || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+      if (!fmt0) return fail(res, 400, '缺少 format');
+      if (!isMediaExt(fmt0)) return failMsg(res, 400,
+        '本机资产库只收图片 / 视频 / 音频；字幕 / 文本请放下载或提示词目录（这一份认出的格式是 ' + fmt0 + '）');
+      const mime0 = spec.mime || (MIME['.' + fmt0] || 'application/octet-stream');
+      const dir0 = bodyDirOf(bodyDirNameOf({ format: fmt0, mime: mime0 }));
+      fs.mkdirSync(dir0, { recursive: true });
+      const id0 = mintAssetId();
+      const tmp0 = path.join(dir0, id0 + '.tmp-' + process.pid + '-' + Math.random().toString(36).slice(2, 8));
+      /* Content-Length 报得上就先问一次余量：盘不够当场 507，不必收完才发现。 */
+      const clen = Number(req.headers['content-length']) || 0;
+      if (clen > 288 * 1024 * 1024) return failMsg(res, 413, '这一份超出本机资产库的单文件上限（288 MB）');
+      if (clen) {
+        const whySpace = whyNoSpace(dir0, clen, '把这一份产物存进本机资产库');
+        if (whySpace) return failMsg(res, 507, whySpace);
+      }
+      const done = new Promise((resolve, reject) => {
+        let got = 0;
+        const out = fs.createWriteStream(tmp0);
+        let failed = false;
+        req.on('data', c => {
+          got += c.length;
+          if (got > 288 * 1024 * 1024) {
+            failed = true;
+            try { req.destroy(); } catch {}
+            out.destroy();
+            reject(new Error('这一份超出本机资产库的单文件上限（288 MB）'));
+            return;
+          }
+          if (!out.write(c)) req.pause(), out.once('drain', () => req.resume());
+        });
+        req.on('end', () => { if (!failed) out.end(); });
+        req.on('error', e => { failed = true; out.destroy(); reject(e); });
+        out.on('error', e => { failed = true; reject(e); });
+        out.on('finish', () => resolve(got));
+      });
+      (async () => {
+        try {
+          const size = await done;
+          if (!size) throw new Error('请求体是空的');
+          const row = await saveBodyTmp(tmp0, Object.assign(spec, { format: fmt0, mime: mime0 }));
+          log('[local-assets] 流式直传 ' + row.id + '（' + (size / 1024).toFixed(0) + ' KB，octet-stream）');
+          sendJson(res, 200, { ...row, status: 'succeeded', url: '/asset/' + row.id });
+        } catch (e) {
+          log('[local-assets/stream] 保存失败：' + e.message);
+          const msg = e && e.indexWrite
+            ? ('字节已经写进本机资产库了，但索引没写成：' + e.message + '。腾出磁盘空间后再试')
+            : e.message;
+          failMsg(res, 500, msg);
+        } finally {
+          try { if (fs.existsSync(tmp0)) fs.unlinkSync(tmp0); } catch {}
+        }
+      })();
+      return;
+    }
+    async function saveBodyTmp(tmp, spec) {
+      /* 入库流的唯一实现：base64 直传与 octet-stream 流式直传都把字节先落成 tmp，
+         然后走这里 —— twin 复用 / 盘上认回 / 新落账三条路的判据只有这一份。 */
+      const fmt = String(spec.format || 'wav').replace(/[^a-z0-9]/gi, '').toLowerCase() || 'wav';
+      if (!isMediaExt(fmt)) throw new Error(
+        '本机资产库只收图片 / 视频 / 音频；字幕 / 文本请放下载或提示词目录（这一份认出的格式是 ' + fmt + '）');
+      const mime = spec.mime || (MIME['.' + fmt] || 'application/octet-stream');
+      const meta = spec.meta || {};
+      const ident = identOfMeta(meta);
+      const size = fs.statSync(tmp).size;
+      if (!size) throw new Error('这份素材的字节是空的');
+      // WAV 头里能直接算出时长（字节率），不用客户端再解析
+      let duration = meta.duration || null;
+      if (fmt === 'wav' && size > 44) {
+        try {
+          const head = Buffer.alloc(44);
+          const fd = fs.openSync(tmp, 'r');
+          fs.readSync(fd, head, 0, 44, 0);
+          fs.closeSync(fd);
+          if (head.slice(0, 4).toString() === 'RIFF' && head.slice(8, 12).toString() === 'WAVE') {
+            const byteRate = head.readUInt32LE(28);
+            const dataSize = head.readUInt32LE(40);
+            if (byteRate > 0 && dataSize > 0) duration = Math.round((dataSize / byteRate) * 10) / 10;
+          }
+        } catch {}
+      }
+      const patch = { prompt: meta.prompt || '', model: meta.model || '',
+        voice: meta.voice || '', priceText: meta.priceText || '', duration, credits: meta.credits ?? null,
+        chars: meta.chars != null ? Number(meta.chars) : (meta.prompt ? String(meta.prompt).length : null),
+        usage: meta.usage || null, assetId: ident.assetId, taskId: ident.taskId,
+        detail: (meta.detail && typeof meta.detail === 'object') ? meta.detail : null };
+      /* 来源外链先算出来：它是「这份产物本机有没有存过」的凭据（见 localUpKey）。
+         算不出键（upstream 为空 —— base64 直传的附件就走这条）再用内容指纹兜底：
+         懒算一次流式 sha256 去索引找同内容的那条，找到就复用不新开。 */
+      const up = safeOutboundUrl(String(meta.upstream || '')) || '';
+      const upKey = localUpKey(up);
+      const sha = upKey ? '' : await sha256FileOf(tmp);
+      const list0 = localIndexRead();
+      const twin = upKey ? list0.find(x => x && rowUpKeyOf(x) === upKey)
+        : (sha ? list0.find(x => x && x.sha256 === sha) : null);
+      if (twin) {
+        /* 已经有一份了：**不再落第二个文件**。客户端那份镜像键丢了（换端口 / 清浏览器数据 /
+           平台这次没给产物号）不代表盘上没有 —— 这里挡住才是唯一跨源有效的一道闸。
+           顺手复用它的 id：别的页面、收藏、导演台工作区里存过的 `/asset/<那个 id>` 照样能播。 */
+        const fp = await localFileFromEntry(twin);
+        let tsize = -1;
+        try { tsize = fp ? fs.statSync(fp).size : -1; } catch {}
+        if (tsize !== size) {
+          /* 补回来也是一次真写入：字节没了（用户手动删过 / 盘满了没落住）就按原 id、原落点重写。
+             tmp 就是字节本体：直接改名过去（同一目录，rename 不复制）。 */
+          const dir = bodyDirOf(bodyDirNameOf({ format: fmt, mime: twin.mime || mime }));
+          fs.mkdirSync(dir, { recursive: true });
+          const place = fp ? { abs: fp } : newBodyPlace({ name: twin.name || spec.name, id: twin.id, format: fmt, mime });
+          const whySpace = whyNoSpace(dir, size, '把本机副本补回来');
+          if (whySpace) throw new Error(whySpace);
+          renameWithRetry(tmp, place.abs);
+          fsyncPath(place.abs);
+          twin.file = fp ? twin.file : path.relative(localRootDir(), place.abs);
+          twin.fid = fileFidOf(place.abs);
+          twin.sig = await localSigOf(place.abs, size);
+          twin.byte_length = size;
+          if (twin.format !== fmt) { twin.format = fmt; twin.mime = mime; }
+          invalidateScan();
+        }
+        fillAndSave(twin, patch);
+        log('[local-assets] 已有本机副本 ' + twin.id + '（同一'
+          + (upKey ? '来源' : '内容') + '，不再落第二份）');
+        return { ...twin, reused: true };
+      }
+      /* ---- 直传也先问一句「盘上是不是已经有同一份字节」----
+         任务卡 / 语音 / 成片这一族走的是 POST 直传：索引被清过、换过机器、或上一轮只写了字节
+         没写账时，以前会再落一份同名 -2 —— 盘上两份、账上两张卡。这里按**内容**认（size + 头尾
+         各 1MB 的采样签名，与磁盘对账同一把尺子），认准就只补索引，零写入。
+         不拿名字当判据：同名同大小而字节不同的两份是两个作品，凭名字认会把新那份吞掉。 */
+      const itemSig = await localSigOf(tmp, size);
+      if (itemSig) {
+        let got = null;
+        /* 身份一起带进去：同一份字节配**不同**来源 / 产物号时不许合并 —— 那可能是两件
+           字节恰好相同的作品（换中转地址重下就是这种），合并会丢一条身份、回源就断了。
+           没有身份的直传（导演台导入视频 / 语音 / 成片）按内容认，认准就只补索引。 */
+        try {
+          got = await adoptBodyByHint({ bytes: size, sig: itemSig, format: fmt,
+            upstream: up, assetId: ident.assetId, taskId: ident.taskId,
+            detail: (meta.detail && typeof meta.detail === 'object') ? meta.detail : null });
+        } catch (e) { log('[local-assets] 盘上认回没成（照常落一份新的）：' + e.message); }
+        if (got && got.row) return Object.assign({}, got.row, { recognized: true, reused: true });
+      }
+      const id = mintAssetId();
+      const place = newBodyPlace({ name: spec.name, id, format: fmt, mime });
+      /* 落字节之前先问一次余量：这条路由是「产物自动镜像本机」的唯一出口，
+         盘满时以前是 ENOSPC 抛出来再被外面那道 catch 转成一句 500，
+         而那句只说「no space left on device」，用户不知道该清哪一块。 */
+      const whySpace = whyNoSpace(place.dir, size, '把这一份产物存进本机资产库');
+      if (whySpace) throw new Error(whySpace);
+      renameWithRetry(tmp, place.abs);
+      /* ^ 与 .data 同一份写盘纪律：tmp 收完 → 改名到落点 → fsync。
+         同一目录里改名，字节不复制；掉电/崩溃不会留下「索引里有一条、盘上是半个文件」的资产。 */
+      fsyncPath(place.abs);
+      invalidateScan();
+      const item = {
+        id, file: place.file, name: spec.name || place.name, mime,
+        format: fmt, byte_length: size, created_at: new Date().toISOString(),
+        media_type: localMediaType(spec),
+        prompt: meta.prompt || '', model: meta.model || '', voice: meta.voice || '',
+        provider: meta.provider || 'local', duration,
+        credits: meta.credits ?? null, priceText: meta.priceText || '',
+        chars: meta.chars != null ? Number(meta.chars) : (meta.prompt ? String(meta.prompt).length : null),
+        usage: meta.usage || null,
+        /* 平台身份写在账的最上层：外链会过期，产物号 / 任务号不会。 */
+        assetId: ident.assetId, taskId: ident.taskId,
+        /* 镜像回源用：这份文件是从哪个外链取回来的字节。
+           /asset/<id> 在**本地文件被删掉**时靠它回源（见 /asset 那段），这是三级回退的中间一级 ——
+           以前本地文件一没就只剩 404，界面据此判成「已删除」，其实上游那份可能还能取。 */
+        upstream: up,
+        /* 双身份：fid 挡同卷改名 / 移动，采样签名挡跨盘、跨机、被同步盘重写的那几种。
+           签名直接用 tmp 上量出的那一枚：改名不动字节。 */
+        fid: fileFidOf(place.abs), sig: itemSig,
+        /* 内容指纹（懒写：有 upstream 的不算不写）——下次同内容再来时靠它认出「已经存过了」。 */
+        ...(sha ? { sha256: sha } : {}),
+        /* 任务详情原样带走：提示词、参数、费用、耗时、状态变迁。
+           平台那边的记录会随时间被清理，索引里这一份是「任务当时是什么样」的本地留底。 */
+        detail: (meta.detail && typeof meta.detail === 'object') ? meta.detail : null,
+      };
+      /* 这一条走队列，不走同步的 upsert：从上面那次 `localIndexRead()` 到这里隔着真写盘，
+         期间别的请求完全可能写了索引。fn 里拿到的是队首时刻的当前表，`localIndexPut` 只动这一条。 */
+      await localIndexUpdate(list => localIndexPut(list, item));
+      log(`[local-assets] 新增 ${id}（${place.file}，${(size / 1024).toFixed(0)} KB）`);
+      return item;
     }
     /* 浏览器那份「平台产物 → 本机哪一份」的字典改由这里现问：代理手里有账与字节，
        外链过期、换端口、清站点数据之后答案都还在。只读，不下载、不补建。 */

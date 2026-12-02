@@ -123,7 +123,16 @@ export default {
     function paintKinds() {
       if (!kindFb) return;
       const items = Fav.list();
-      kindFb.setCounts(v => items.filter(x => byType(x, v)).length);
+      /* P5.3：按 kind 的计数改一次单趟扫描建表，而不是每个标签各自把全量条目过滤一遍
+         （标签数 × 条目数的重复扫描，在 150+ 条目时尤其明显）。 */
+      const counts = new Map();
+      let audioN = 0;
+      items.forEach(x => {
+        const t = x && x.type;
+        counts.set(t, (counts.get(t) || 0) + 1);
+        if (window.isAudioType(t)) audioN++;
+      });
+      kindFb.setCounts(v => (v === 'all' ? items.length : (v === '音频' ? audioN : (counts.get(v) || 0))));
       kindFb.setValue(filter.value);
     }
     function bindKindFilter() {
@@ -537,7 +546,8 @@ export default {
       /* 格宽与缝读 CSS 令牌（--card-w / --card-gap，vercel.css 6k）：与其他几页同一张卡 */
       const cs = getComputedStyle(box);
       const cw = parseFloat(cs.getPropertyValue('--card-w')) || 248;
-      const gp = parseFloat(getComputedStyle(box).rowGap) || 16;
+      /* P5.3：同一只容器重复调 getComputedStyle 是两次强制布局读数，这里复用上面那份。 */
+      const gp = parseFloat(cs.rowGap) || 16;
       const c = window.matchMedia && window.matchMedia('(max-width: 760px)').matches
         ? (window.innerWidth <= 340 ? 1 : 2)                                   /* 手机：一 / 两列铺满（与 vercel.css 6l 同口径） */
         : Math.max(1, Math.floor((w + gp) / (cw + gp)));

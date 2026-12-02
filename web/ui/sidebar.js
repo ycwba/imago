@@ -115,6 +115,7 @@
       e.preventDefault();
       if (typeof window.appShow === 'function') window.appShow(a.dataset.page, true);
       if (narrow() && wantOpen()) close();
+      peekOffNow();   // 悬浮展开期间点了导航，切页后立即收起浮层（不等鼠标移开）
     };
   });
   /* web/app.js 切页后回填高亮（侧栏不重建，只改 class） */
@@ -269,7 +270,9 @@
   const close = () => setWant(false);
   // 折叠 / 展开：左上角那块 AI 头像方块（点它切换）
   const toggle = () => setWant(!wantOpen());
-  /* 展开按钮：左栏收起后出现在标题栏最左边（挂 body + fixed，不进各页面的模板） */
+  /* 展开按钮：挂 body + fixed，不进各页面的模板。桌面收起态改成悬浮在页头（.phead）上
+     展开侧栏预览，不再占标题栏一个按钮位——触摸设备没有 hover，手机端仍要靠点它打开抽屉，
+     所以只在 html.sb-mobile 下显示（见 vercel.css），这里的 DOM/逻辑照常保留。 */
   const expandBtn = document.createElement('button');
   expandBtn.type = 'button';
   expandBtn.className = 'sb-expand';
@@ -277,6 +280,38 @@
   expandBtn.title = '展开左栏';
   expandBtn.innerHTML = svgIc('panelLeft', 16);
   expandBtn.onclick = () => setWant(true);
+  /* 悬浮展开/收起：不用定时器防抖，用 relatedTarget 直接判断鼠标去哪了——这样「移开就立刻
+     收起」，同时鼠标从页头真正划进悬浮出来的侧栏面板（跨元素的那一下 mouseout/mouseenter）
+     也不会被误收起，因为那一下的 relatedTarget 正好指向 .sidebar 内部。 */
+  const inPeekArea = el => !!(el && el.closest && (el.closest('.phead') || el.closest('.sidebar')));
+  function peekOn() {
+    if (mode() !== 'closed' || isMob()) return;
+    document.documentElement.classList.add('sb-peek');
+  }
+  function peekOffNow() {
+    document.documentElement.classList.remove('sb-peek');
+  }
+  sb.addEventListener('mouseenter', peekOn);
+  sb.addEventListener('mouseleave', e => {
+    if (mode() !== 'closed' || isMob()) return;
+    if (!inPeekArea(e.relatedTarget)) peekOffNow();
+  });
+  /* 桌面悬浮入口：.phead 是全站唯一一份公共页头（见 ui.css），每个页面各自渲染、随路由换掉，
+     绑不到固定节点上，所以用事件委托挂在 document 上——鼠标移上页头任意位置（标题、筛选、
+     搜索框都算）就展开预览；移出页头且没有移进悬浮出来的侧栏本体，才收起。侧栏本体的
+     mouseenter/mouseleave 已经在上面接了 peekOn/peekOffNow，鼠标从页头滑进侧栏时续得上，
+     不会中途被判定为「移出」而闪烁一下又弹回来；一旦真的移到两者之外就立刻收起，不拖延。 */
+  document.addEventListener('mouseover', e => {
+    if (mode() !== 'closed' || isMob()) return;
+    const head = e.target && e.target.closest && e.target.closest('.phead');
+    if (head) peekOn();
+  });
+  document.addEventListener('mouseout', e => {
+    if (mode() !== 'closed' || isMob()) return;
+    const head = e.target && e.target.closest && e.target.closest('.phead');
+    if (!head) return;
+    if (!inPeekArea(e.relatedTarget)) peekOffNow();
+  });
   /* 手机抽屉的遮罩：点它收回 */
   const scrim = document.createElement('div');
   scrim.className = 'sb-scrim';
@@ -1001,7 +1036,19 @@
   /* 别的页面广播「余额重取」是被动触发：走合船，不占「点抬头」那一档的补轮名额
      （写成箭头而不直接递函数，免得事件对象被当成 opts 读进去）。 */
   window.addEventListener('sb-balance-refresh', () => refreshBalance());
-  refreshBalance();
+  /* 有可用缓存时先画缓存、首屏稳定后再后台刷一轮（不抢占首页 JS/CSS 与本地接口的 HTTP 连接）。 */
+  {
+    const c = readBalCache();
+    const box = sb.querySelector('#sbBalance');
+    if (c.rows.length) {
+      balRows = c.rows;
+      if (c.kids.length) balKids = c.kids;
+      if (box) paintBal(box);
+      setTimeout(() => { if (!document.hidden) refreshBalance(); }, 400);
+    } else {
+      refreshBalance();
+    }
+  }
   /* 定时器跑在外壳顶层文档，是全会话里活得最久的一个（web/app.js 切页只切 display、外壳不重建），
      所以它必须自己会「停」：
        · 后台标签页里一轮都不发 —— 不看 document.hidden 的话，切走一小时就是 60 轮 × (1+N) 个请求；

@@ -14,6 +14,10 @@ const path = require('path');
 const userDirs = require('./user-dirs.js');
 
 const SKIP_DIR_NAMES = new Set([userDirs.PROMPTS_DIR_NAME, userDirs.FCPXML_PROJECT_DIR, '.trash']);
+/* 在途传输的 tmp（`.tmp-<pid>-<随机串>`，与 sweepStaleTmp 认的形状同一族）：
+   它们的字节与真正的产物一模一样（直传就是先把字节落 tmp 再改名），留在扫描里
+   会把「按内容认盘」的第二份候选凑出来——两份同签名 → 判「认不准」→ 该认回的那一份认不回。 */
+const SKIP_FILE_RE = /\.tmp-\d+-[a-z0-9]{2,8}$/;
 /* fid = `<dev>:<ino>`，都取字符串（bigint stat 的两个 BigInt 拼接）。
    全站只有这一处算法（scan-worker 与 local-assets-store 都从这份 require）：
    必须用 { bigint: true } 那一次 stat —— 普通 statSync 交回来的是已经丢过精度的 double
@@ -34,6 +38,7 @@ function walkTree(root) {
       try { st = fs.statSync(abs, { bigint: true }); } catch { continue; }
       if (st.isDirectory()) { scanTree(abs, relPath); continue; }
       if (!st.isFile()) continue;
+      if (SKIP_FILE_RE.test(name)) continue;           // 在途 tmp：不是产物，认盘与对账都不看它
       files.push({ rel: relPath, abs, size: Number(st.size), mtimeMs: Number(st.mtimeMs), fid: fidOfStat(st), sig: '' });
     }
   };

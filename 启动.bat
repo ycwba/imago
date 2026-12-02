@@ -79,7 +79,6 @@ if /i "%~1"=="clean"    set "MODE=clean"
 if /i "%~1"=="help"     set "MODE=help"
 if /i "%~1"=="/?"       set "MODE=help"
 if /i "%~1"=="-h"       set "MODE=help"
-if /i "%~1"=="update"   goto :do_update
 if /i "%~1"=="theme"    goto :do_theme
 if not "%~1"=="" if "%MODE%"=="auto" goto :bad_arg
 
@@ -117,16 +116,8 @@ echo(
 exit /b 0
 
 rem ============================================================================
-rem  更新 / 主题（薄转发，逻辑在 更新.bat / update.ps1 与 .env 里）
+rem  主题（薄转发，逻辑在 .env 里）
 rem ============================================================================
-:do_update
-if not exist "%~dp0更新.bat" (
-  echo(%CR%   x%CDIM%  找不到 更新.bat%C0%
-  exit /b 1
-)
-call "%~dp0更新.bat" %2 %3 %4
-exit /b %ERRORLEVEL%
-
 :do_theme
 set "NEWTHEME=%~2"
 if /i "%NEWTHEME%"=="system" goto :theme_write
@@ -444,7 +435,6 @@ echo(%CA%    启动.bat dir%C0%    %CDIM%打开项目目录%C0%
 echo(%CA%    启动.bat page%C0%   %CDIM%打开工作台页面%C0%
 echo(%CA%    启动.bat selftest%C0% %CDIM%跑启动器自检%C0%
 echo(%CA%    启动.bat clean%C0%  %CDIM%清 launcher.ps1 解析缓存%C0%
-echo(%CA%    启动.bat update%C0%  %CDIM%检测并拉取仓库更新（更新.bat）%C0%
 echo(%CA%    启动.bat theme%C0%   %CDIM%控制台主题：theme day^|night^|system%C0%
 echo(
 echo(%CDIM%    开关  WB_LAUNCHER_DRYRUN=1  只检查不启动%C0%

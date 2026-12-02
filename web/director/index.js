@@ -138,7 +138,6 @@ export default {
         styleEl.textContent = scopeCss(page.style, '.director-page');
         styleEl.setAttribute('data-spa-director', '1');
         document.head.appendChild(styleEl);
-        if (window.fillIcons) window.fillIcons(host.value);
         const env = makeEnv();
         /* 剪辑页的预览/导出/配音共用一个本机优先解析器；引擎通过 window 取它。 */
         env.winProxy.EditorMedia = createEditorMedia({ assetLocal: window.AssetLocal, api: window.Api });
@@ -160,20 +159,28 @@ export default {
     }
 
     onMounted(async () => { await boot(); });
+    let lastVW = window.innerWidth, lastVH = window.innerHeight;
     onActivated(() => {
       active.value = true;
       try { if (window.__directorSlicePause) window.__directorSlicePause(false); } catch (e) {}
+      /* P4.1：styleEl 带 `.director-page` 作用域，切走不摘除——复访秒切时不再触发一次全文档
+         样式重算；只在它真的掉了（极少见，例如被外部脚本清过 head）时才补挂一次。 */
       if (styleEl && !styleEl.isConnected) document.head.appendChild(styleEl);
       /* 隐藏期间素材库改过图：wb:char-pic 的监听在不可见时被 active 闸收掉，事件到不了 ——
          切回来先对一次账，把工程里绑着那条素材的参考图地址跟上（芯片缩略图与提交体读的都是它）。 */
       try { if (window.__directorLibRefs) window.__directorLibRefs(); } catch (e) { /* 对不上账不影响切页 */ }
-      /* 隐藏期间可能改过窗口尺寸；放回文档后让导演台自己重排一次（它的 resize 监听在隐藏时是放行的）。 */
-      setTimeout(() => { try { window.dispatchEvent(new Event('resize')); } catch (e) {} }, 0);
+      /* P4.1：隐藏期间可能改过窗口尺寸——只在尺寸真的变了才补发 resize，不是每次复访都白重排一次。 */
+      const vw = window.innerWidth, vh = window.innerHeight;
+      if (vw !== lastVW || vh !== lastVH) {
+        lastVW = vw; lastVH = vh;
+        setTimeout(() => { try { window.dispatchEvent(new Event('resize')); } catch (e) {} }, 0);
+      }
     });
     onDeactivated(() => {
       active.value = false;
       try { if (window.__directorSlicePause) window.__directorSlicePause(true); } catch (e) {}
-      if (styleEl && styleEl.isConnected) styleEl.remove();
+      /* P4.1：styleEl 不在切走时摘除（见 onActivated 注释）；只记一下尺寸，供下次复访比对。 */
+      lastVW = window.innerWidth; lastVH = window.innerHeight;
       try { if (window.Dropdowns) window.Dropdowns.closeAll(); } catch (e) {}
       try { if (window.Wb && Wb.lightbox && Wb.lightbox.isOpen && Wb.lightbox.isOpen()) Wb.lightbox.close(); } catch (e) {}
     });

@@ -69,7 +69,7 @@ tools/                    precompile-vue / tokenize-css / token-lib / check-vars
                           sync-skill-contracts / vue-templates/
 skills/<id>/SKILL.md      内置 Skill
 tests/                    常驻判据、单元、e2e、fixtures、数据基线
-启动.bat / launcher.ps1 / 更新.bat / update.ps1
+启动.bat / launcher.ps1
 ```
 
 ## 构建与运行时
@@ -94,10 +94,9 @@ frame-ancestors 'none'; worker-src 'self' blob:
 - `connect-src` 不含 `data:` / `blob:`：dataURL 一律就地解码（`TextAI._blob`），不许 fetch 它。
 
 ### 启动器
-- `启动.bat` 只做环境检查并拉起 `launcher.ps1`；`更新.bat` → `update.ps1` 是仓库更新的唯一入口。
+- `启动.bat` 只做环境检查并拉起 `launcher.ps1`。
 - `启动.bat` 的预解析按 `launcher.ps1` 内容哈希缓存；`launcher.ps1` 语法用 PowerShell Parser 检查（`node --check` 看不见）。
 - `launcher.ps1` 内嵌 C# 按源码 SHA256 缓存 DLL；失败回退现编。
-- 更新流程：fetch → 脏则 `stash push -u` → `pull --no-edit` → `stash pop`；**绝不** reset --hard / checkout . / clean -fd / stash drop。按需 `npm ci`，必跑 `npm run build`。
 - 控制台主题 `.env` 的 `WB_THEME=system|day|night`；`启动.bat theme` 写回。
 
 ## 设计规范
@@ -217,7 +216,7 @@ frame-ancestors 'none'; worker-src 'self' blob:
 - 允许的非外部地址：同源相对路径、`data:`、`blob:`。
 
 ### 本机路由与会话
-- `LOCAL_ONLY`：`/data` `/prompts` `/cloud` `/capabilities` `/skills` `/local-assets` `/assets-usage` `/pick-dir` `/env-status` `/sys-status` `/clear-cache` `/cache/*` `/fcpxml` `/models` `/getv` `/getfile` `/fetch` `/s3put` `/custom`。
+- `LOCAL_ONLY`：`/data` `/prompts` `/cloud` `/capabilities` `/skills` `/local-assets` `/assets-usage` `/pick-dir` `/env-status` `/sys-status` `/clear-cache` `/repo-update-check` `/cache/*` `/fcpxml` `/models` `/getv` `/getfile` `/fetch` `/s3put` `/custom`。
 - 会话 Cookie `wb_session`（HttpOnly + SameSite=Strict）跨重启不变，落在 `<数据目录>/.session`；本机路由除同源外还要求它。
 - 新探针先 `GET /` 收 `Set-Cookie` 再打本机路由。
 - relay 前缀与 `/asset/<id>` 只接受同源；同一段前缀只允许完全等价的声明共用（`server/providers/validate.js`）。

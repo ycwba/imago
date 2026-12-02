@@ -54,6 +54,7 @@ export function createPanel(E, document, window) {
     toDataURL,
     uploadImageDataUrl,
     openPickDlg,
+    dropSlotItem,
     setKfQ,
     kfArOf,
     setKfAr,
@@ -153,6 +154,15 @@ function resolvedModel(sh) {
 
 /* 编辑器槽位名 → 模型声明的输入 role（互斥 / 提交都按 role 判断） */
 const SLOT_ROLE = { first: 'first_frame', last: 'last_frame', ref: 'reference_image', refVideo: 'reference_video', refAudio: 'reference_audio' };
+/* 拖放落点：空槽带 data-slot；已填素材的槽带 data-view（first / last / ref:N / refvideo / refaudio）。
+   关键帧与接续占位不是「换素材」的落点，返回空串。 */
+const dropKindOf = slot => {
+  const k = slot.dataset.slot;
+  if (k) return k;
+  const v = slot.dataset.view || '';
+  if (v === 'first' || v === 'last' || v === 'refvideo' || v === 'refaudio') return v;
+  return /^ref:/.test(v) ? 'ref' : '';
+};
 /* 输入素材的中文名只在公共层点一次名（`Capabilities.ROLE_ZH`），与工作台同一份：
    这一页原来抄的是一份短名表（首帧 / 尾帧），而模式名那句现拼读的是长名（首帧图 / 尾帧图），
    同一个 role 在两个页面上叫两个名字；清单和数值都是数据，抄一遍就会各自漂。
@@ -2197,6 +2207,50 @@ function renderEditor() {
         renderEditor(); scheduleSave();
       };
     });
+    /* 拖文件 / 站内素材进槽：外部文件走 `isExternalFileDrag`，站内卡片走 AssetRef；
+       收下之后由 Ref 域按槽位类型走 applyFrameEntry / pickRefMedia（与点击同一条出口）。
+       已填素材的格子也收：首帧 / 尾帧 / 参考视频 / 音频是覆盖，参考图是继续加。 */
+    const dk = dropKindOf(slot);
+    if (dk) {
+      const role = SLOT_ROLE[{ refvideo: 'refVideo', refaudio: 'refAudio' }[dk] || dk];
+      const takesDrop = e => {
+        const dt = e.dataTransfer;
+        return !!dt && ((window.AssetRef && window.AssetRef.isRef(dt)) || window.isExternalFileDrag(e));
+      };
+      const overSlot = e => {
+        if (!takesDrop(e)) return;
+        e.preventDefault(); e.stopPropagation();
+        try { e.dataTransfer.dropEffect = 'copy'; } catch (err) { /* 设不上就按引擎默认效果走 */ }
+        if (!takeLocked && !ic.blockedRoles.has(role)) slot.classList.add('drop-on');
+      };
+      slot.addEventListener('dragenter', overSlot);
+      slot.addEventListener('dragover', overSlot);
+      slot.addEventListener('dragleave', e => {
+        if (!e.relatedTarget || !slot.contains(e.relatedTarget)) slot.classList.remove('drop-on');
+      });
+      slot.addEventListener('drop', async e => {
+        slot.classList.remove('drop-on');
+        if (!takesDrop(e)) return;
+        e.preventDefault(); e.stopPropagation();
+        if (takeLocked) { setStatus('当前这条候选已经出过视频，配置已冻结；要改先新建一条候选'); return; }
+        if (ic.blockedRoles.has(role)) { flashConflict(cNote || '该素材与已选素材互斥，不能同时使用'); return; }
+        const dt = e.dataTransfer;
+        const ref = window.AssetRef ? window.AssetRef.read(dt) : null;
+        if (ref) {
+          if (!ref.src && ref.assetId) {
+            ref.src = Api.assetSrc(ref.assetId);
+            ref.dl = ref.dl || Api.assetDl(ref.assetId);
+          }
+          await dropSlotItem(sh, dk, ref);
+          return;
+        }
+        const files = [...((dt && dt.files) || [])];
+        if (!files.length) return;
+        for (const f of (dk === 'ref' ? files : files.slice(0, 1))) {
+          await dropSlotItem(sh, dk, { file: f, name: f.name });
+        }
+      });
+    }
     if (!k) {
       /* 已填素材的瓦片没有 data-slot（首帧 / 尾帧 / 画面 / 参考图）：本体点击 = 灯箱看图，删除走 ×。 */
       const v = slot.dataset.view;

@@ -93,8 +93,6 @@
 .studio-page [data-r="inputArea"] .asset-slot { min-width: 0; }
 .studio-page [data-r="inputArea"] .asset-slot > .sub { max-width: 100%; overflow-wrap: anywhere; }
 .studio-page [data-r="inputArea"] > .slot-wide { margin-top: var(--sp-8); }
-.studio-page [data-r="inputArea"] .asset-slot.drop-on { border-color: var(--acc); border-style: solid; background: var(--acc-tint-10);
-  box-shadow: 0 0 0 var(--hair-3) var(--acc-tint-18); }
 
 /* ---------- 右栏：历史资产库 ---------- */
 .studio-page .hist-filters { display: flex; align-items: center; gap: var(--sp-8); margin-bottom: var(--sp-8); flex-wrap: wrap; }

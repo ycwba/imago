@@ -170,10 +170,17 @@ async function healMedia(recs, opts) {
   let done = 0;
   const byProv = new Map();
   for (const s of stale) {
-    const prov = window.Api && Api.prov ? Api.prov(s.rec.provider) : null;
+    const prov = s.rec.provider && window.Api && Api.prov ? Api.prov(s.rec.provider) : null;
     if (!prov) { FRESHING.delete(s.key); continue; }
     if (!byProv.has(prov)) byProv.set(prov, []);
     byProv.get(prov).push(s);
+  }
+  /* provider 没写的记录（缩略图队列那一路只有 url）：按 src 的域名回查平台，
+     查不出就留在退避里（本机 /asset 地址本来就不需要换新）。 */
+  for (const s2 of stale) {
+    if (s2.rec.provider) continue;
+    const pid = Api.providerByUpstream ? Api.providerByUpstream(s2.url) : '';
+    if (pid) s2.rec.provider = pid; else FRESHING.delete(s2.key);
   }
   for (const [prov, items] of byProv) {
     let got = null;
@@ -387,6 +394,24 @@ function topBoolValue(decl, on) {
   }
   function sysStatus(fresh) {
     return window.Net.json('/sys-status' + (fresh ? '?fresh=1' : ''), { timeout: 20000, retry: 0 });
+  }
+  /* 检查更新：GET /repo-update-check（只读，不拉代码）。git fetch 可能要等网络，超时给够。 */
+  function repoUpdateCheck() {
+    return window.Net.json('/repo-update-check', { timeout: 15000, retry: 0 });
+  }
+  /* 把检查更新的结果整成一句人话；chip/cls 跟 chipRow 那套三色徽标共用同一套命名。 */
+  function repoUpdateText(r) {
+    if (!r || !r.isGitRepo) return { chip: '不支持', cls: 'warn', line: (r && r.why) || '这份不是从 git 仓库运行的，查不了更新。' };
+    if (!r.ok) return { chip: '查不到', cls: 'warn', line: r.why || '检查更新失败，原因不明。' };
+    if (r.behind > 0) {
+      return { chip: '有新版本', cls: 'warn',
+        line: '落后远端 ' + r.behind + ' 个提交' + (r.ahead ? '（本地还有 ' + r.ahead + ' 个未推送的提交）' : '')
+          + ' · ' + r.branch + ' 分支 · 本地 ' + r.localCommit + ' → 远端 ' + r.remoteCommit };
+    }
+    if (r.ahead > 0) {
+      return { chip: '已是最新', cls: 'ok', line: '已是最新（本地还有 ' + r.ahead + ' 个未推送的提交） · ' + r.branch + ' 分支 · ' + r.localCommit };
+    }
+    return { chip: '已是最新', cls: 'ok', line: '已是最新 · ' + r.branch + ' 分支 · ' + r.localCommit };
   }
   /* 目录：芯片只留「可写 / 还没建 / 写不进去」，括号里的原因单独给 —— 同一件事不要连着说两遍 */
   function sysDir(d) {
@@ -807,6 +832,7 @@ function topBoolValue(decl, on) {
     /* 本机环境（/sys-status）只有一份取法与一份说法：设置页那一栏、
        助手的 doctor 三边都要问，各写一遍就会出现「设置页说能用、助手说不能用」。 */
     sysStatus, sysDir, sysHealth, sysFaultLines, relayLines, sysStatusLines, SYS_WHY,
+    repoUpdateCheck, repoUpdateText,
     /* 浏览器内导出的能力：设置页那一栏与助手 doctor 读这同一份（不为了体检去下解码包）。 */
     exportCaps,
     /* 本机资产库用量（/assets-usage）同一族：设置页那一栏与复制文本读这同一份。 */
@@ -1550,7 +1576,34 @@ function topBoolValue(decl, on) {
     },
     /* 本地生成产物落盘：同步返回的二进制（语音等）存成本机资产，返回 { id, url, ... }
        大类型代理按扩展名 / mime 现算（图片、视频、音频都存得住），media_type 只在两者都认不出时才用。 */
-    async saveLocalAsset({ name, mime, format, data, meta, media_type }) {
+  /* 大文件直传：Blob / File 直接作请求体（octet-stream），XHR 自带 upload.onprogress 真进度。
+     base64 那条路对 100MB 的视频要付出 ~5× 峰值内存（raw / base64 / JSON / 解码各一份），
+     超过 8MB 的素材走这一条；小文件仍走 saveLocalAsset（省一次建连）。 */
+  saveLocalAssetStream({ blob, name, mime, format, meta, onProgress }) {
+    return new Promise((resolve, reject) => {
+      if (!blob || !blob.size) { reject(new Error('这份素材的字节是空的')); return; }
+      const q = new URLSearchParams();
+      q.set('name', String(name || ''));
+      q.set('mime', String(mime || blob.type || ''));
+      q.set('format', String(format || ''));
+      try { q.set('meta', encodeURIComponent(JSON.stringify(meta || {}))); } catch (e) { q.set('meta', '{}'); }
+      const xhr = new window.XMLHttpRequest();
+      xhr.open('POST', '/local-assets/stream?' + q.toString());
+      xhr.responseType = 'json';
+      if (onProgress) {
+        xhr.upload.onprogress = e => { if (e.lengthComputable) { try { onProgress(e.loaded, e.total); } catch (err) { /* 进度回调不许打断上传 */ } } };
+      }
+      xhr.onload = () => {
+        const d = xhr.response || null;
+        if (xhr.status >= 200 && xhr.status < 300 && d && (d.id || d.assetId)) { resolve(d); return; }
+        const msg = (d && d.error && d.error.message) || ('HTTP ' + xhr.status);
+        reject(Object.assign(new Error(msg), { status: xhr.status }));
+      };
+      xhr.onerror = () => reject(Object.assign(new Error('网络中断，上传没完成'), { status: 0 }));
+      xhr.send(blob);
+    });
+  },
+  async saveLocalAsset({ name, mime, format, data, meta, media_type }) {
       return rawFetch('/local-assets', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

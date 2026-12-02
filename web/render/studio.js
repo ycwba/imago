@@ -248,6 +248,12 @@ _createElementVNode("div", {
 class: "hint",
 "data-r": "goWhy"
 }),
+_createCommentVNode(" 左栏这一侧的状态行（上传 / 压缩 / 取帧 / 加入素材 / 提交进度）：\n                 这些提示的归属就是这一栏，放回面板里就地呈现，不再一律弹到右上角。 "),
+_createElementVNode("div", {
+class: "hint st-status",
+"data-r": "stStatus",
+hidden: ""
+}),
 _createElementVNode("div", {
 "data-r": "balTip",
 hidden: ""

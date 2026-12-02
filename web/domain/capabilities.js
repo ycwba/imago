@@ -1075,7 +1075,11 @@ window.Capabilities = {  /* 把上游 models 结构归一化成前端用的 opti
        那时是**不知道**哪几家在用，不是「一家都没有」，拿「不知道」当「没有」
        会把真正在用的那几家能力全丢掉，界面上表现为型号下拉全空且不报错。 */
     const canJudge = !!(envKnown && window.Api && Api.provUsable);
-    const provs = canJudge ? all.filter(usable) : all;
+    const provs = (canJudge ? all.filter(usable) : all).slice().sort((a, b) => {
+      const ta = a && a.kind === 'text' ? 1 : 0;
+      const tb = b && b.kind === 'text' ? 1 : 0;
+      return ta - tb;
+    });
     console.log('[Capabilities] 问 ' + provs.length + '/' + all.length + ' 家'
       + (canJudge ? '（本机在用的：' + provs.map(p => p.id).join(', ') + '）'
         : '（/env-status 没取到，退回全量：不知道哪几家在用）')
@@ -1093,7 +1097,8 @@ window.Capabilities = {  /* 把上游 models 结构归一化成前端用的 opti
          失败的那一家也投：等着的界面照常补一次，算不出来的照样保持上一份。 */
       try { window.dispatchEvent(new CustomEvent('wb:cap-ready', { detail: { id: p.id, ok } })); } catch (e) { /* 广播只是通知不是数据通道，投不出去也不许拖垮 load */ }
     };
-    const CAP_CONC = 4;
+    /* 限制 2 路并发（避免占满浏览器 HTTP/1.1 6 条同源连接池，切页与本机接口不被慢上游卡住）。 */
+    const CAP_CONC = 2;
     let i = 0;
     await Promise.all(Array.from({ length: Math.min(CAP_CONC, provs.length) }, async () => {
       while (i < provs.length) { const p = provs[i++]; await one(p); }

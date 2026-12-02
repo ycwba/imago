@@ -23,6 +23,7 @@ export function createRef(E, document, window) {
     comboLabel,
     compressImg,
     curShot,
+    pickRefMedia,
     renderEditor,
     renderScenes,
     resolveChainFrame,
@@ -434,6 +435,7 @@ async function usePrevTail(sh) {
 /* 选中的条目落到槽位：图片转成 dataURL 存着；开头画面这档选中视频时，在本机取它的最后一帧 */
 async function applyFrameEntry(sh, kind, e) {
   try {
+    let fitNote = '';
     if (e.type === '视频') {
       setStatus('正在从视频取最后一帧…');
       cfg(sh).firstFrame = await (e.file ? Wb.vframe.dataURLFromFile(e.file, 'last') : Wb.vframe.dataURL(e.dl || e.src, 'last'));
@@ -441,16 +443,24 @@ async function applyFrameEntry(sh, kind, e) {
     } else {
       /* 单文件多大由模型对这个槽位的声明决定（rule.maxBytes），不再写死 5 MiB：
          平台允许 20 MiB 时本地多拦一道就是不让用户用好，平台只收 1 MiB 时写死的 5 MiB 又拦不住。
-         没声明就不在本地猜，交给平台判。 */
+         没声明就不在本地猜，交给平台判。超了先在本机压（尽量无损），压不动才拒。 */
       const role = SLOT_ROLE[kind] || 'first_frame';
       const rule = (window.Capabilities && Capabilities.rule)
         ? Capabilities.rule(resolvedModel(sh), role) : null;
       const mb = Number((rule && rule.maxBytes) || 0);
-      if (e.file && mb > 0 && e.file.size > mb) {
-        setStatus('<span class="err">' + (ROLE_ZH[role] || '图片') + '超过平台声明的 ' + window.fmtBytes(mb) + ' 上限</span>');
-        return;
+      let f = e.file || null;
+      if (f && mb > 0 && f.size > mb) {
+        setStatus('《' + (f.name || '图片') + '》超过上限，正在本机压缩…');
+        const fit = await AssetTransfer.fitSlot(f, { accept: (rule && rule.accept) || '', maxBytes: mb });
+        if (!fit.ok) {
+          setStatus('<span class="err">' + (ROLE_ZH[role] || '图片') + '收不下：' + fit.note + '</span>');
+          return;
+        }
+        f = new File([fit.blob], f.name.replace(/\.[^.]+$/, '') + '.' + window.blobExtOf(fit.blob),
+          { type: fit.blob.type || f.type, lastModified: f.lastModified || Date.now() });
+        fitNote = fit.note;
       }
-      const src = e.file ? await AssetTransfer.toDataURL(await compressImg(e.file)) : await toDataURL(e.src);
+      const src = f ? await AssetTransfer.toDataURL(await compressImg(f)) : await toDataURL(e.src);
       if (kind === 'first') cfg(sh).firstFrame = src;
       else if (kind === 'last') cfg(sh).lastFrame = src;
       else {
@@ -459,10 +469,71 @@ async function applyFrameEntry(sh, kind, e) {
         if (cfg(sh).refImages.length >= lim) { setStatus('<span class="err">参考图最多 ' + lim + ' 张（首帧/尾帧不计入）</span>'); return; }
         addRefImage(sh, src, (e.fromLocal || e.localFav) ? '收藏' : null);
       }
-      setStatus('<span class="ok">✓ 已加入</span>');
+      setStatus(fitNote ? '<span class="ok">✓ ' + fitNote + '，已加入</span>' : '<span class="ok">✓ 已加入</span>');
     }
     renderEditor(); scheduleSave();
   } catch (err) { setStatus('<span class="err">取用失败：' + errText(err) + '</span>'); }
+}
+
+/* ---------- 拖进槽位：外部文件与站内素材引用都走这一条 ----------
+   槽位收什么只在这里判一次（首帧收图 / 视频，结尾与参考图只收图，参考视频 / 音频各收自己那一类）；
+   真正写槽仍走点击那两条出口：画面走 applyFrameEntry，参考视频 / 音频走 pickRefMedia(preset)。
+   文件按 MIME + 后缀认类型，与选择器「本地上传」同一道判据。 */
+function kindOfDropItem(item) {
+  const f = item && item.file;
+  if (f) {
+    const name = String(f.name || '');
+    if (/^video\//.test(f.type) || /\.(mp4|mov|webm|mkv|m4v)$/i.test(name)) return '视频';
+    if (/^audio\//.test(f.type) || /\.(mp3|wav|m4a|ogg|oga|flac|aac)$/i.test(name)) return '音频';
+    if (/^image\//.test(f.type) || /\.(png|jpe?g|webp|gif|bmp|avif|heic|tiff?)$/i.test(name)) return '图片';
+    return '文件';
+  }
+  return String((item && (item.mtype || item.type)) || '图片');
+}
+/* 本地上传的参考视频 / 音频：给 pickRefMedia 一份它认得的条目。
+   `dl` 直接递 File —— 转存时不必再从 blob 地址取一遍；`src` 仍是地址，槽位要拿它做预览。 */
+function dropPresetOf(item) {
+  if (!item.file) return item;
+  const f = item.file;
+  const url = URL.createObjectURL(f);
+  return Object.assign({}, item, {
+    src: url, dl: f,
+    name: f.name,
+    prompt: String(item.prompt || f.name || '').replace(/\.[^.]+$/, ''),
+    format: (String(f.name || '').split('.').pop() || '').toLowerCase(),
+  });
+}
+async function dropSlotItem(sh, kind, item) {
+  if (!sh || !item) return false;
+  const t = kindOfDropItem(item);
+  const media = (window.mediaKindOf && t !== '文件') ? window.mediaKindOf(t) : '';
+  if (kind === 'first') {
+    if (media === 'audio' || t === '文件') {
+      setStatus('<span class="err">开头画面只收图片或视频</span>');
+      return false;
+    }
+    await applyFrameEntry(sh, 'first', Object.assign({}, item, { type: media === 'video' ? '视频' : '图片' }));
+    return true;
+  }
+  if (kind === 'last' || kind === 'ref') {
+    if (media !== 'image') {
+      setStatus('<span class="err">' + (kind === 'last' ? '结尾画面' : '参考图') + '只收图片</span>');
+      return false;
+    }
+    await applyFrameEntry(sh, kind, Object.assign({}, item, { type: '图片' }));
+    return true;
+  }
+  if (kind === 'refvideo') {
+    if (media !== 'video') { setStatus('<span class="err">参考视频只收视频</span>'); return false; }
+    await pickRefMedia(sh, kind, dropPresetOf(item));
+    return true;
+  }
+  if (kind === 'refaudio') {
+    if (media !== 'audio') { setStatus('<span class="err">参考音频只收音频</span>'); return false; }
+    await pickRefMedia(sh, kind, dropPresetOf(item));
+    return true;
+  }
+  return false;
 }
 
   /* polishUI 是模块自己的可变状态：engine 那边只在整栏重画时经 setPolishUI 清掉它。 */
@@ -470,6 +541,7 @@ async function applyFrameEntry(sh, kind, e) {
 
   return {
     openPickDlg,
+    dropSlotItem,
     polishPrompt,
     releaseCandUrl,
     releaseSceneUrls,

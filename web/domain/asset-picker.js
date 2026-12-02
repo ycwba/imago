@@ -614,63 +614,106 @@ window.AssetPicker = {
       });
       renderTypes();
 
-      /* ---------- 本地上传：条目只活在这次弹窗里（src 是 blob 地址，带 file 供调用方取本体） ---------- */
+      /* ---------- 本地上传：条目只活在这次弹窗里（src 是 blob 地址，带 file 供调用方取本体） ----------
+         收文件的唯一出口是 acceptFiles：点「本地上传」选文件与拖文件进弹窗共用这一份
+         （压缩 / 类型与数量校验 / 进选中集合 / 结果话术都只有这一套）。 */
+      const acceptFiles = async (files, chBtn) => {
+        if (!files || !files.length) return;
+        const added = [];
+        let tooBig = 0, wrongType = 0;
+        const shrunk = [], denied = [];
+        /* 超限的图片逐张在本机压到装得下（`AssetTransfer.fitSlot`：同尺寸重编优先，其次逐步缩）；
+           压不动的（视频 / 音频 / 压不到目标）才算「没加进来」，原因就在那一条的 note 里。 */
+        let compressing = false;
+        for (const src of files) {
+          let f = src, fitNote = '';
+          const t = (/^video\//.test(f.type) || /\.(mp4|mov|webm|m4v)$/i.test(f.name)) ? '视频'
+            : (/^audio\//.test(f.type) || /\.(mp3|wav|m4a|ogg|oga|flac|aac)$/i.test(f.name)) ? '音频' : '图片';
+          if (!okType(t)) { wrongType++; continue; }
+          if (maxBytes && f.size > maxBytes) {
+            if (!compressing) { compressing = true; say('有文件超过上限，正在本机压缩…'); }
+            const fit = await window.AssetTransfer.fitSlot(f, { accept: upAccept, maxBytes });
+            if (!fit.ok) { tooBig++; if (fit.note) denied.push(fit.note); continue; }
+            const ext = window.blobExtOf(fit.blob) || (f.name.split('.').pop() || 'jpg').toLowerCase();
+            const newName = f.name.replace(/\.[^.]+$/, '') + '.' + ext;
+            shrunk.push(window.fmtBytes(f.size) + ' → ' + window.fmtBytes(fit.blob.size));
+            fitNote = '已压缩 ' + window.fmtBytes(f.size) + ' → ' + window.fmtBytes(fit.blob.size);
+            f = new File([fit.blob], newName, { type: fit.blob.type || f.type, lastModified: f.lastModified || Date.now() });
+          }
+          const url = URL.createObjectURL(f);
+          /* 缩略图键里不能有 '#'：Wb.thumbs.keyOf 会先 split('#')[0]，
+             文件名带 # 时键被截断，缓存永远命不中（症状是每次开弹窗都重抽一遍帧）。 */
+          const fkey = encodeURIComponent(f.name) + '|' + f.size + '|' + (f.lastModified || 0);
+          added.push({ kind: 'local', localFav: true, localAsset: true, fromLocal: true, file: f, name: f.name,
+            type: t, provider: 'local', providerName: '本地文件', prompt: f.name.replace(/\.[^.]+$/, ''),
+            /* 排序用「刚传上来的时刻」而不是文件修改时间：重传一个旧文件沉到网格最底部，
+               缩略图要靠滚动才出得来，看着就像「传了文件但没有缩略图」。 */
+            src: url, dl: url, ts: Date.now(), _grp: 'local', duration: null,
+            format: (f.name.split('.').pop() || '').toLowerCase(),
+            _ukey: fkey, _tkey: 'fav-file:' + fkey, fitNote });
+        }
+        if (!added.length) {
+          say((wrongType ? '这个位置不收其中的 ' + wrongType + ' 个文件（类型不符）' : '')
+            + (tooBig ? (wrongType ? '　·　' : '') + (tooBig === 1 && denied[0] ? denied[0]
+              : '有 ' + tooBig + ' 个超过' + (ruleText || '平台声明的上限') + '，压不到这个大小') : ''));
+          return;
+        }
+        /* 单值槽位：上传 = 换选这一个，与点卡片同一套语义（先清后加）。
+           以前这里直接 finish(added[0]) 关窗：既和规则条上写的「点一张选中，按确定」对不上，
+           又会把用户刚点中的那一条无声丢掉（槽位里落的是新文件，不是他选的那个）。 */
+        if (!o.multiple) pick.clear();
+        added.forEach(e => { const i = upPool.findIndex(x => x._ukey === e._ukey); if (i >= 0) upPool.splice(i, 1); upPool.unshift(e); });
+        chBtn && chBtn.classList.add('on');
+        /* 上传的条目在**任何**一档都看得见（`inView` 里 `_grp==='local'` 恒真），
+           所以这里只重画、不切档 —— 以前那句 `setView(false)` 会把用户正看的「素材库」档
+           无声换成「资产库」，传完一个文件眼前整排换了内容。 */
+        refresh();
+        /* 传上来的条目**也要进选中集合**：以前只 upPool.unshift，于是
+           ① 计数条里没有它们，「已选 3 / 8」和实际拿到的 8 个对不上；
+           ② 点「确定」交出的是 pick.list()，一个都传不出去 → 选完「加不进参考文件」。 */
+        const got = pick.addMany(added);
+        const bits = [];
+        if (got) bits.push('已加入 ' + got + ' 个并选中');
+        if (shrunk.length) bits.push('已压缩' + (shrunk.length > 1 ? ' ' + shrunk.length + ' 个' : '') + '（' + shrunk.join('，') + '）');
+        if (added.length > got) bits.push('最多 ' + cap + ' 个，多传的 ' + (added.length - got) + ' 个没选中（先取消一个再传）');
+        if (tooBig) bits.push(tooBig === 1 && denied[0] ? '有 1 个没加进来：' + denied[0]
+          : '有 ' + tooBig + ' 个超过' + (ruleText || '平台声明的上限') + '，没加进来');
+        if (wrongType) bits.push('有 ' + wrongType + ' 个类型不符，没加进来');
+        say(bits.join('　·　') || null);
+      };
       const uploadFiles = chBtn => {
         const inp = document.createElement('input');
         inp.type = 'file';
         inp.accept = upAccept;
         if (o.multiple) inp.multiple = true;
-        inp.onchange = () => {
-          const files = [...(inp.files || [])];
-          if (!files.length) return;
-          const added = [];
-          let tooBig = 0, wrongType = 0;
-          files.forEach(f => {
-            const t = (/^video\//.test(f.type) || /\.(mp4|mov|webm|m4v)$/i.test(f.name)) ? '视频'
-              : (/^audio\//.test(f.type) || /\.(mp3|wav|m4a|ogg|oga|flac|aac)$/i.test(f.name)) ? '音频' : '图片';
-            if (!okType(t)) { wrongType++; return; }
-            /* 单文件体积按能力声明当场拦：传上去才发现超限，素材已经白传一遍了 */
-            if (maxBytes && f.size > maxBytes) { tooBig++; return; }
-            const url = URL.createObjectURL(f);
-            /* 缩略图键里不能有 '#'：Wb.thumbs.keyOf 会先 split('#')[0]，
-               文件名带 # 时键被截断，缓存永远命不中（症状是每次开弹窗都重抽一遍帧）。 */
-            const fkey = encodeURIComponent(f.name) + '|' + f.size + '|' + (f.lastModified || 0);
-            added.push({ kind: 'local', localFav: true, localAsset: true, fromLocal: true, file: f, name: f.name,
-              type: t, provider: 'local', providerName: '本地文件', prompt: f.name.replace(/\.[^.]+$/, ''),
-              /* 排序用「刚传上来的时刻」而不是文件修改时间：重传一个旧文件沉到网格最底部，
-                 缩略图要靠滚动才出得来，看着就像「传了文件但没有缩略图」。 */
-              src: url, dl: url, ts: Date.now(), _grp: 'local', duration: null,
-              format: (f.name.split('.').pop() || '').toLowerCase(),
-              _ukey: fkey, _tkey: 'fav-file:' + fkey });
-          });
-          if (!added.length) {
-            say((wrongType ? '这个位置不收其中的 ' + wrongType + ' 个文件（类型不符）' : '')
-              + (tooBig ? (wrongType ? '　·　' : '') + '有 ' + tooBig + ' 个超过' + (ruleText || '平台声明的上限') : ''));
-            return;
-          }
-          /* 单值槽位：上传 = 换选这一个，与点卡片同一套语义（先清后加）。
-             以前这里直接 finish(added[0]) 关窗：既和规则条上写的「点一张选中，按确定」对不上，
-             又会把用户刚点中的那一条无声丢掉（槽位里落的是新文件，不是他选的那个）。 */
-          if (!o.multiple) pick.clear();
-          added.forEach(e => { const i = upPool.findIndex(x => x._ukey === e._ukey); if (i >= 0) upPool.splice(i, 1); upPool.unshift(e); });
-          chBtn && chBtn.classList.add('on');
-          /* 上传的条目在**任何**一档都看得见（`inView` 里 `_grp==='local'` 恒真），
-             所以这里只重画、不切档 —— 以前那句 `setView(false)` 会把用户正看的「素材库」档
-             无声换成「资产库」，传完一个文件眼前整排换了内容。 */
-          refresh();
-          /* 传上来的条目**也要进选中集合**：以前只 upPool.unshift，于是
-             ① 计数条里没有它们，「已选 3 / 8」和实际拿到的 8 个对不上；
-             ② 点「确定」交出的是 pick.list()，一个都传不出去 → 选完「加不进参考文件」。 */
-          const got = pick.addMany(added);
-          const bits = [];
-          if (got) bits.push('已加入 ' + got + ' 个并选中');
-          if (added.length > got) bits.push('最多 ' + cap + ' 个，多传的 ' + (added.length - got) + ' 个没选中（先取消一个再传）');
-          if (tooBig) bits.push('有 ' + tooBig + ' 个超过' + (ruleText || '平台声明的上限') + '，没加进来');
-          if (wrongType) bits.push('有 ' + wrongType + ' 个类型不符，没加进来');
-          say(bits.join('　·　') || null);
-        };
+        inp.onchange = () => acceptFiles([...(inp.files || [])], chBtn);
         inp.click();
       };
+
+      /* ---------- 拖文件进弹窗 = 本地上传（与点「本地上传」同一份 acceptFiles） ----------
+         只收「从窗口外拖进来的文件」（isExternalFileDrag：页面里拖卡片带 text/html，不算）。
+         提示画在整块弹窗上（#apDlg.drop-on::after，样式在 ui.css），悬停时盖住网格说清去向。 */
+      if (wantUpload) {
+        const upChip = dlg.querySelector('#apChips .chip[data-act="upload"]');
+        const takesUpload = e => !!(window.isExternalFileDrag && window.isExternalFileDrag(e));
+        const overUpload = e => {
+          if (!takesUpload(e)) return;
+          e.preventDefault();
+          try { e.dataTransfer.dropEffect = 'copy'; } catch (err) { /* 设不上就按引擎默认效果走 */ }
+          dlg.classList.add('drop-on');
+        };
+        dlg.addEventListener('dragenter', overUpload);
+        dlg.addEventListener('dragover', overUpload);
+        dlg.addEventListener('dragleave', e => {
+          if (!e.relatedTarget || !dlg.contains(e.relatedTarget)) dlg.classList.remove('drop-on');
+        });
+        dlg.addEventListener('drop', e => {
+          dlg.classList.remove('drop-on');
+          if (!takesUpload(e)) return;
+          e.preventDefault();
+          acceptFiles([...((e.dataTransfer && e.dataTransfer.files) || [])], upChip);
+        });
+      }
 
       /* ---------- AI 搜索：把一句自然语言变成筛选条件（只筛现有条目，不生成） ---------- */
       const paintAiChip = () => {

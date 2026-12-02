@@ -65,6 +65,7 @@ const SettingsView = {
     const assistantBoxEl = ref(null);
     const polishBoxEl = ref(null);
     const sysRowsEl = ref(null);
+    const updRowsEl = ref(null);
     const usageRowsEl = ref(null);
     const usageGoSlotEl = ref(null);
     const histBoxEl = ref(null);
@@ -2476,6 +2477,10 @@ const SettingsView = {
     const sysCopyDisabled = ref(true);
     const sysBusy = ref(false);
     let lastSys = null;
+    /* ---------- 仓库更新（GET /repo-update-check，只检测不拉取）---------- */
+    const updInfo = ref('');
+    const updBusy = ref(false);
+    let lastUpd = null;
     /* 一行 = 名字 + 状态芯片 + 详情；芯片只有三档（ok / warn / err）。 */
     function chipRow(label, cls, chip, detail, title) {
       const e = s => window.esc(String(s == null ? '' : s));
@@ -2574,6 +2579,33 @@ const SettingsView = {
       const okc = await window.copyText(sysText(lastSys));
       Toast.status(okc ? '已复制 ' + sysText(lastSys).split('\n').length + ' 行体检结果'
         : '浏览器不让写剪贴板；体检结果还在上面这一栏，手动选也行', okc ? 'ok' : 'err');
+    }
+
+    /* ---------- 仓库更新（GET /repo-update-check，只检测不拉取）----------
+       跟上面本机环境那张卡走的是同一套样式（chipRow 一行徽标），但数据源不同：
+       这边问的是 git 仓库而不是代理进程。只检测不拉代码——真要更新，用户自己用
+       git 或别的工具操作；这里负责把「有没有新的」说清楚。 */
+    function writeUpdRows(html) {
+      if (updRowsEl.value) window.Wb.viewport.keep(setDocEl.value, () => { updRowsEl.value.innerHTML = html; });
+    }
+    async function refreshUpdate() {
+      updInfo.value = '';
+      let r = null;
+      try { r = await Api.repoUpdateCheck(); }
+      catch (e) {
+        lastUpd = null;
+        writeUpdRows('<div class="ui-note err">检查更新失败：' + window.esc(errText(e)) + '</div>');
+        return;
+      }
+      lastUpd = r;
+      const t = Api.repoUpdateText(r);
+      writeUpdRows(chipRow('仓库更新', t.cls, t.chip, t.line));
+      updInfo.value = r && r.checkedAt ? '上次检查：' + window.fmtHMS(r.checkedAt) : '';
+    }
+    async function checkUpdate() {
+      if (updBusy.value) return;
+      updBusy.value = true;
+      try { await refreshUpdate(); } finally { updBusy.value = false; }
     }
 
     /* ---------- 资产库磁盘用量（GET /assets-usage，纯读） ---------- */
@@ -3868,10 +3900,26 @@ const SettingsView = {
         h.appendChild(el);
       }
     }
+    let navWasFiltering = false;
     function syncNav() {
       const secs = groupEls();
       const terms = (setQ.value || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
       const filtering = !!terms.length;
+      /* P5.1：空搜索、且上一轮也没在筛选时，不必逐卡逐行再扫一遍——
+         terms 为空时 rowHits 必然返回 []，这一趟的落点与慢路径完全一致，
+         只是省掉整页卡片的 querySelectorAll + paintCardMark。
+         刚从「筛选中」切回空搜索的那一次仍走下面的慢路径，把标记收拾干净。 */
+      if (!filtering && !navWasFiltering) {
+        navHasFilter.value = false;
+        navSumErr.value = false;
+        navSum.value = '';
+        const total = navRows().length;
+        navSumShort.value = secs.length + ' 组 · ' + total + ' 项';
+        paintRail();
+        navFollow();
+        return;
+      }
+      navWasFiltering = filtering;
       qa('.set-hit').forEach(el => el.classList.remove('set-hit'));
       const groupHits = {};
       let hitCards = 0, hitRows = 0;
@@ -4080,7 +4128,10 @@ const SettingsView = {
       refreshCloudPanel();
       refreshBackupCenter();
       setupNav();
-      try { if (window.TextAI) await TextAI.warm(await Api.registry()); } catch (e) {}
+      /* P1.3：TextAI.warm 与 loadReg() 的注册表请求并发而不是串行——两者互不依赖，
+         warm 不必阻塞首屏其余渲染；registry() 本身带缓存，并发时第二次是缓存命中。 */
+      const warmReg = Api.registry().catch(() => null);
+      if (window.TextAI) warmReg.then(reg => { if (reg) return TextAI.warm(reg); }).catch(() => {});
       await loadReg();
       /* 「素材库」那张卡里有两行**型号下拉**：型号清单来自注册表，
          所以这一张卡必须等 loadReg() 之后才画（早画就是一个空下拉）。 */
@@ -4152,6 +4203,7 @@ const SettingsView = {
       saveCloud, cloudState,
       cloudBusy, cloudCall, cloudAbort, cloudPush, cloudSync, cloudPull, cloudConflictsEl,
       sysRowsEl, sysInfo, sysCopyDisabled, sysBusy, recheckSys, copySys,
+      updRowsEl, updInfo, updBusy, checkUpdate,
       usageRowsEl, usageInfo, usageCopyDisabled, usageBusy, recountUsage, copyUsage, usageGoSlotEl,
       cacheBusy, clearApiCache, clearMetaCache, clearThumbCache, clearMissedCache, histBoxEl, cacheUsage,
       promptDir, promptInfo, promptRefresh,

@@ -565,6 +565,17 @@
                   </div>
                 </div>
 
+                <div class="card card-surface" data-nav="update">
+                  <h2 class="card-h"><span class="card-ic" v-html="icRefresh"></span>仓库更新</h2>
+                  <div ref="updRowsEl"><span class="hint sm">还没检查 · 点下面「检查更新」看看有没有新版本</span></div>
+                  <div class="krow tight">
+                    <button class="ghost" :disabled="updBusy" @click="checkUpdate">{{ updBusy ? '检查中…' : '检查更新' }}</button>
+                    <span class="hint sm">{{ updInfo }}</span>
+                  </div>
+                  <p class="hint sm">只检测本地与远端仓库差了几个提交，不会自动拉取代码；要更新请自己用
+                    git 或你习惯的工具操作。</p>
+                </div>
+
                 <div class="card card-surface" data-nav="disk">
                   <h2 class="card-h"><span class="card-ic" v-html="icLayers"></span>资产库磁盘用量</h2>
                   <div ref="usageRowsEl"><span class="hint sm">数盘中…</span></div>

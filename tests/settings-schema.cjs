@@ -86,7 +86,7 @@ ok('UI_PREFS 求值成功（rows / setRows / families 三节齐全）',
 
 /* 方法依赖 this（对象方法调用自然带上），不要解构：直接 UP.syncOf(k)。 */
 const KEEP_WANT = ['dir_palette', 'dir_theme', 'sb_open', 'dir_asset_view', 'dir_fav_view',
-  'sk_media_local', 'sk_media_prefer', 'sk_media_badge', 'sk_media_cloud_hide',
+  'sk_media_local', 'sk_media_prefer', 'sk_media_badge', 'sk_media_cloud_hide', 'sk_auto_compress',
   'sk_media_local_scope', 'sb_bal_on', 'sb_mirror_on', 'ai_chat_off', 'sk_local_dir'];
 const ASSIST_WANT = [...UP.rows.map(r => r.key),
   'sk_polish_ask', 'sk_text_vision', 'sk_text_audio', 'sk_text_video'];
@@ -96,10 +96,10 @@ ok('rows 精确键三档全开（同步 / 导出 / 恢复默认不清）',
   UP.syncOf('dir_theme') === true && UP.exportOf('dir_theme') === true && UP.keepOf('dir_theme') === true,
   'dir_theme 的待遇 = ' + [UP.syncOf('dir_theme'), UP.exportOf('dir_theme'), UP.keepOf('dir_theme')].join(','));
 
-/* ---------- keepKeys：恰好 14 枚 ---------- */
+/* ---------- keepKeys：恰好 15 枚 ---------- */
 const kk = UP.keepKeys();
-ok('「恢复默认不清」恰好 14 枚（rows 9 + setRows 4 + families 1）',
-  kk.length === 14 && KEEP_WANT.every(k => kk.includes(k)),
+ok('「恢复默认不清」恰好 15 枚（rows 10 + setRows 4 + families 1）',
+  kk.length === 15 && KEEP_WANT.every(k => kk.includes(k)),
   'keep=' + kk.join(',') + '（应当恰好是 ' + KEEP_WANT.join(',') + '）');
 ok('安静档这类纯显示项可以被恢复默认清掉', !kk.includes('sk_quiet_ok'), 'sk_quiet_ok 被标了 keep');
 ok('「关掉助手」这一条恢复默认也不清', kk.includes('ai_chat_off'),

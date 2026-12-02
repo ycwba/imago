@@ -80,7 +80,8 @@ for (const p of R.pages || []) {
     preloadModule(p.src);
     for (const m of p.chunk || []) preloadModule(m);
     if (p.css) ensureCss(p.css, 'spa-' + p.id);
-    return Promise.all([window.__spaNeeds(p.needs), import(p.src)]).then(a => a[1]);
+    const reqs = p.scripts && p.scripts.length ? (p.needs || []).concat(p.scripts) : p.needs;
+    return Promise.all([window.__spaNeeds(reqs), import(p.src)]).then(a => a[1]);
   });
 }
 
@@ -95,16 +96,17 @@ window.__spaPrefetch = file => {
   preloadModule(p.src);
   for (const m of p.chunk || []) preloadModule(m);
   if (p.css) ensureCss(p.css, 'spa-' + p.id);
-  window.__spaNeeds(p.needs).catch(() => {});
+  const reqs = p.scripts && p.scripts.length ? (p.needs || []).concat(p.scripts) : p.needs;
+  window.__spaNeeds(reqs).catch(() => {});
 };
 
 /* 首屏完成之后再按固定节奏一页一页预取（当前这一页除外，它正在用）。
    第一页等 load 之后一小段（让这一页自己的首轮取数先发出去）再等一个空闲时段，
-   后面几页按 250ms 一拍往下排 —— 不逐页等空闲：切页之后页面自己在渲染、缩略图在解码，
+   后面几页按 80ms 一拍往下排 —— 不逐页等空闲：切页之后页面自己在渲染、缩略图在解码，
    空闲时段会变得稀少，等着等着就把「提前取」等成了「用户已经点下去」。
    取回来的只是字节（modulepreload 不解值、样式表按页根类作用域），
-   这一串在回环上通常一两秒就发完了。 */
-const idle = fn => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout: 1200 }) : setTimeout(fn, 150));
+   这一串在回环上通常几百毫秒就发完了。 */
+const idle = fn => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout: 400 }) : setTimeout(fn, 80));
 function schedulePrefetch() {
   const files = (R.pages || [])
     .map(p => p && p.file)
@@ -114,12 +116,12 @@ function schedulePrefetch() {
     const f = files[i++];
     if (!f) return;
     try { window.__spaPrefetch(f); } catch (e) { /* 预取只是提前：出错留给真正切页那一路 */ }
-    setTimeout(step, 250);
+    setTimeout(step, 80);
   };
   idle(step);
 }
-if (document.readyState === 'complete') setTimeout(schedulePrefetch, 600);
-else window.addEventListener('load', () => setTimeout(schedulePrefetch, 600), { once: true });
+if (document.readyState === 'complete') setTimeout(schedulePrefetch, 150);
+else window.addEventListener('load', () => setTimeout(schedulePrefetch, 150), { once: true });
 
 /* ---------- KeepAlive 里的页面宿主：记 / 还原滚动位置 ----------
    位置由**滚动事件**顺手记下（每条滚动 O(1)，只记当前前台页的容器），

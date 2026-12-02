@@ -411,6 +411,9 @@ const residentBytes = resident.reduce((a, s) => a + (fs.existsSync(path.join(roo
        `property X should not exist`），原来这一档永远「未报价」。现在按 400 点名把字段从报价体
        摘掉重试一次，并记进会话级 QUOTE_REJECT 让同一家后续报价先摘再发。报价是生成前的花钱闸门，
        必须常驻。实跑 28 枚 / 953973 字节（登记上限 955000）。
+     ·  +2.4KB（2026-11-28 过期签名风暴治理）：`web/ui/workbench.js` 的抽帧队列在开跑前先问 Api.mediaExpired，
+       过期任务不发必 403 的请求、走 _healJob 共享换新队列（攒 800ms 一批按平台整批回源，同一素材单飞）——
+       一屏十几张过期卡原来每张都要白跑一趟整包请求。实跑 28 枚 / 957350 字节（登记上限 958000）。
      ·  +4.5KB（2026-11-17，拆分镜图片栏收粘贴 / 拖图 / 统一缩略）：`web/ui/forms.js` —— PromptForm
        的 pics 多图栏长出拖图文件进弹窗（dragover 高亮 + drop 落图）与 `onFile` 字节钩子（调用方
        在这里做压缩；粘贴 / 拖入同走它）、空态文案与「按这句再改」的 note 通道 / 空底稿拦截 /
@@ -466,8 +469,13 @@ const residentBytes = resident.reduce((a, s) => a + (fs.existsSync(path.join(roo
        把统一配置接进规划与写回。三处都是全站唯一实现：配置条没有第二份 DOM，
        配置认领与报价键都只走 shot-cfg；forms.js / shot-cfg.js 首屏其它页面也直接读，
        没有按需拆载的落点。链.js 那份旧报价键同时删掉。
-       实跑 30 枚 / 949040 字节（登记上限 953000）。 */
-const FIRST_SCREEN_MAX_SCRIPTS = 30, FIRST_SCREEN_MAX_BYTES = 955000;
+       实跑 30 枚 / 949040 字节（登记上限 953000）。
+     ·  +6KB（2026-11-28，素材超限自动压缩 + 提醒就地化）：`web/domain/asset-transfer.js`
+       新增 `fitSlot`（图片按槽位 accept 与本机能力重编 / 缩尺寸压到 maxBytes 以内，
+       视频音频如实拒收不静默转有损）；`web/ui/ui.js` 多一枚本机开关 `sk_auto_compress`。
+       压缩只有这一份实现（选择器 / 工作台槽位 / 导演台三处都调它），首屏其它页面也直接读，
+       没有按需拆载的落点。实跑 28 枚 / 963330 字节（登记上限 968000）。 */
+const FIRST_SCREEN_MAX_SCRIPTS = 30, FIRST_SCREEN_MAX_BYTES = 968000;
 ok(`首屏同步脚本 ${resident.length} 枚 / ${(residentBytes / 1024).toFixed(0)}KB 不超登记（${FIRST_SCREEN_MAX_SCRIPTS} 枚 / ${(FIRST_SCREEN_MAX_BYTES / 1024).toFixed(0)}KB）`,
   resident.length <= FIRST_SCREEN_MAX_SCRIPTS && residentBytes <= FIRST_SCREEN_MAX_BYTES,
   `${resident.length} 枚 / ${residentBytes} 字节 —— 只许减：新挂一枚脚本要连着写下它为什么不能按需`);

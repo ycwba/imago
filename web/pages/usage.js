@@ -252,9 +252,42 @@ export default {
       const has = kid => configured.some(c => c.kid === kid);
       /* 「这一家列在用、但两把密钥都没有」= 刚添加完的自定义条目：别真去打一趟必然失败的接口 */
       const noKey = kid => (configured.find(c => c.kid === kid) || {}).source === '自己添加的';
-      const cards = [];
       const jobs = [];
       if (window.Api) window.Api.setRegistry(reg);
+
+      /* 供应商卡片改成「先出现（查询中占位）再更新内容」——不再等 Promise.all(jobs) 跑完
+         才一次性整批放出来，跟账单/AI 统计那条 onBatch 流式渲染是同一个思路。pushOrUpdate
+         既管「同一把密钥只留一张卡」的合并规则（原来在 Promise.all 之后那段收尾逐一对应），
+         也管「卡片已经在 balanceCards.value 这个响应式数组里就原地更新属性（触发重渲染），
+         不在就新增一张（立刻可见）」。 */
+      const lead = t => String(t || '').split('：')[0];
+      const hasHint = t => String(t || '').includes('用的是：');
+      function pushOrUpdate(card) {
+        const k = card.kid || card.name;
+        const arr = balanceCards.value;
+        const idx = arr.findIndex(c => (c.kid || c.name) === k);
+        if (idx < 0) { arr.push(card); return; }
+        const prev = arr[idx];
+        /* 占位卡（val 还是「…」）被第一次真实结果替换：整张覆盖，不跟「查询中…」那句合并——
+           否则会出现「431 积分 查询中… · 冻结 0 · ACTIVE」这种占位文案粘在真实结果前面的
+           怪状态（这正是本轮要修的 bug：曾经在真实浏览器里截图看到过）。只有当两条路径都已经
+           各自拿到真实结果时，才走下面的合并去重逻辑。 */
+        if (prev.val === '…') { Object.assign(prev, card); return; }
+        if (prev.val === '—' && card.val !== '—' && card.val !== '…') { prev.val = card.val; prev.unit = card.unit; }
+        if (!prev.model && card.model) prev.model = card.model;
+        /* 同一次失败会被两条路各报一遍：冒号前那段（失败类别）一样就当成同一次失败，只留带得动的那条。 */
+        if (card.ex && lead(prev.ex) && lead(prev.ex) === lead(card.ex)) {
+          if (hasHint(card.ex) || (!hasHint(prev.ex) && card.ex.length > prev.ex.length)) prev.ex = card.ex;
+        } else {
+          for (const s of String(card.ex || '').split(' · ')) {
+            if (s && !prev.ex.split(' · ').includes(s)) prev.ex = prev.ex ? prev.ex + ' · ' + s : s;
+          }
+        }
+      }
+
+      balanceLoading.value = false;
+      balanceTip.value = null;
+      balanceCards.value = [];   // 先清空再逐张填，避免切平台/刷新重入时残留上一轮的卡
 
       const genProvs = [];
       ((reg && reg.providers) || []).forEach(p => {
@@ -268,132 +301,131 @@ export default {
         if (!has(kid)) return;
         const name = provLabel(p);
         const ic = p.kind === 'video' ? window.icon('video', 15) : (p.kind === 'image' ? window.icon('film', 15) : window.icon('coin', 15));
+        if (noKey(kid)) { pushOrUpdate({ kid, ic, name, unit: '', val: '—', ex: '还没填密钥' }); return; }
+        pushOrUpdate({ kid, ic, name, unit: '', val: '…', ex: '查询中…' });
         jobs.push((async () => {
-          if (noKey(kid)) { cards.push({ kid, ic, name, unit: '', val: '—', ex: '还没填密钥' }); return; }
           try {
             const raw = await window.Api.request(p, 'credits');
             const b = window.Api.balance(p, raw);
-            if (!b.ok) { cards.push({ kid, ic, name, unit: '', val: '—', ex: b.err || '读取失败' }); return; }
+            if (!b.ok) { pushOrUpdate({ kid, ic, name, unit: '', val: '—', ex: b.err || '读取失败' }); return; }
             /* 单位跟着 balance 返回的 unit 走；数字怎么报（积分千分位 / 金额 ¥ 两位）
                只在 Api.balNum 一处定，卡片这里不再自己写第二套分支。 */
             const val = window.Api.balNum(b.available, b.unit);
             const ex = [b.frozen ? ('冻结 ' + window.Api.balNum(b.frozen, b.unit)) : '', b.note].filter(Boolean).join(' · ');
-            cards.push({ kid, ic, name, unit: b.unit, val, ex });
-          } catch (e) { cards.push({ kid, ic, name, unit: '', val: '—', ex: '查询失败：' + e.message }); }
+            pushOrUpdate({ kid, ic, name, unit: b.unit, val, ex });
+          } catch (e) { pushOrUpdate({ kid, ic, name, unit: '', val: '—', ex: '查询失败：' + e.message }); }
         })());
       });
 
       // 文字 AI：已配置的每个平台都单独查余额（展示名现读注册表）
       const textProvs = configured.filter(c => c.prov.kind === 'text');
-      textProvs.forEach(c => jobs.push((async () => {
-        if (noKey(c.kid)) { cards.push({ kid: c.kid, ic: window.icon('brain', 15), name: provLabel(c.prov) || c.kid, unit: '', val: '—', ex: '还没填密钥' }); return; }
-        const model = window.TextAI.model(c.prov);
+      textProvs.forEach(c => {
         const label = provLabel(c.prov) || c.kid;
-        const r = await window.TextAI.fetchBalance(reg, c.prov);
-        /* 型号不塞进卡片标题：标题只放平台名，型号作为一条说明（model） */
-        if (r.ok) {
-          cards.push({ kid: c.kid, ic: window.icon('brain', 15), name: label, model, unit: r.currency || 'CNY',
-            val: (r.currency === 'CNY' || !r.currency ? '¥' : '') + Number(r.amount).toFixed(2),
-            ex: [r.extra, c.source, r.available === false ? '不可用' : ''].filter(Boolean).join(' · ') });
-        } else if (r.unsupported) {
-          cards.push({ kid: c.kid, ic: window.icon('brain', 15), name: label, model, unit: '', val: '无余额接口', ex: c.source });
-        } else {
-          cards.push({ kid: c.kid, ic: window.icon('brain', 15), name: label, model, unit: '', val: '—', ex: '查询失败：' + r.reason });
-        }
-      })()));
+        if (noKey(c.kid)) { pushOrUpdate({ kid: c.kid, ic: window.icon('brain', 15), name: label, unit: '', val: '—', ex: '还没填密钥' }); return; }
+        const model = window.TextAI.model(c.prov);
+        pushOrUpdate({ kid: c.kid, ic: window.icon('brain', 15), name: label, model, unit: '', val: '…', ex: '查询中…' });
+        jobs.push((async () => {
+          const r = await window.TextAI.fetchBalance(reg, c.prov);
+          /* 型号不塞进卡片标题：标题只放平台名，型号作为一条说明（model） */
+          if (r.ok) {
+            pushOrUpdate({ kid: c.kid, ic: window.icon('brain', 15), name: label, model, unit: r.currency || 'CNY',
+              val: (r.currency === 'CNY' || !r.currency ? '¥' : '') + Number(r.amount).toFixed(2),
+              ex: [r.extra, c.source, r.available === false ? '不可用' : ''].filter(Boolean).join(' · ') });
+          } else if (r.unsupported) {
+            pushOrUpdate({ kid: c.kid, ic: window.icon('brain', 15), name: label, model, unit: '', val: '无余额接口', ex: c.source });
+          } else {
+            pushOrUpdate({ kid: c.kid, ic: window.icon('brain', 15), name: label, model, unit: '', val: '—', ex: '查询失败：' + r.reason });
+          }
+        })());
+      });
 
-      await Promise.all(jobs);
-      /* 没有余额接口的家也照实画一张卡，不能静默跳过。
-         ⚠ 必须放在 `await Promise.all(jobs)` **之后**：下面合卡是「同一个 kid 先到者赢」，
-           放在前面会把真正查得到的那张（以及它的金额）盖成「无余额接口」。 */
+      // 没有余额接口的家也照实画一张卡，不能静默跳过——这些不用等网络，直接画。
       {
-        const taken = new Set(cards.map(c => c.kid));
+        const taken = new Set(balanceCards.value.map(c => c.kid));
         ((reg && reg.providers) || []).forEach(p => {
           if (p.endpoints && p.endpoints.credits) return;
           const kid = p.keyId || p.id;
           if (!kid || !has(kid) || taken.has(kid)) return;
           taken.add(kid);
-          cards.push({ kid, ic: window.icon('coin', 15), name: p.displayName || p.name || kid, unit: '', val: '无余额接口',
+          pushOrUpdate({ kid, ic: window.icon('coin', 15), name: p.displayName || p.name || kid, unit: '', val: '无余额接口',
             ex: p.site ? '到 ' + p.site + ' 的账户页查' : '' });
         });
       }
-      /* 同一把密钥只画一张卡：保留先到的那张（生成平台那条更准），把另一条的说明并进来，型号只记一次。 */
-      const byKid = new Map();
-      for (const c of cards) {
-        const k = c.kid || c.name;
-        const prev = byKid.get(k);
-        if (!prev) { byKid.set(k, c); continue; }
-        if (prev.val === '—' && c.val !== '—') { prev.val = c.val; prev.unit = c.unit; }
-        if (!prev.model && c.model) prev.model = c.model;
-        /* 同一次失败会被两条路各报一遍：冒号前那段（失败类别）一样就当成同一次失败，只留带得动的那条。 */
-        const lead = t => String(t || '').split('：')[0];
-        const hasHint = t => String(t || '').includes('用的是：');
-        if (c.ex && lead(prev.ex) && lead(prev.ex) === lead(c.ex)) {
-          if (hasHint(c.ex) || (!hasHint(prev.ex) && c.ex.length > prev.ex.length)) prev.ex = c.ex;
-        } else {
-          for (const s of String(c.ex || '').split(' · ')) {
-            if (s && !prev.ex.split(' · ').includes(s)) prev.ex = prev.ex ? prev.ex + ' · ' + s : s;
-          }
-        }
-      }
-      const list = [...byKid.values()];
-      balanceLoading.value = false;
-      if (!list.length) {
+
+      /* 一家都没有（没配置任何平台）这件事在同步建卡这一步就能确定，不用等网络结果 */
+      if (!balanceCards.value.length) {
         // 区分三种情况，别把「读不到配置」说成「没配密钥」
         const envOk = envStatus !== null;
-        balanceCards.value = [];
         balanceTip.value = envOk ? { kind: 'none' } : { kind: 'warn' };
-      } else {
-        balanceTip.value = null;
-        balanceCards.value = list;
       }
-      return list.length;
+
+      await Promise.all(jobs);
+      return balanceCards.value.length;
     }
 
     /* ---------- 账单 ---------- */
+    /* P5.2：本地文字 AI 用量条目 → 账单行，供流式渲染与最终整份计算共用。 */
+    function usageRowOf(u) {
+      const pt = u.pt || 0, ct = u.ct || 0;
+      const desc = `${pt.toLocaleString()} 输入 + ${ct.toLocaleString()} 输出 tokens`;
+      return {
+        ts: u.at, platform: kidLabel(REG, u.prov), genId: '',
+        what: u.model || 'chat',
+        desc,
+        descShort: String(desc).slice(0, 60),
+        genShort: '',
+        status: 'succeeded',
+        tokens: pt + ct,          // 文字 AI 只统计 tokens，不算金额
+        cost: null, unit: '',
+      };
+    }
+    /* P5.2：平台返回的原始条目 → 账单行的转换单拎出来，`loadBills` 的 onBatch 流式渐进渲染
+       与最终整份覆盖都走同一份转换，不会出现「流式那段」与「最终那段」各自一套、彼此不一致。 */
+    function entryToRow(e) {
+      const c = window.AssetLib.costOf(e);
+      const isVoice = window.isAudioType(e.type);
+      const desc = [e.prompt || '', e.tier ? e.tier : '', e.res || '',
+        e.voice ? '音色 ' + e.voice : '',
+        e.chars ? e.chars + ' 字' : '',
+        e.tokens ? e.tokens + ' tokens' : '',
+        e.duration ? e.duration + 's' : '', e.format ? String(e.format).toUpperCase() : ''].filter(Boolean).join(' · ');
+      return {
+        ts: window.AssetLib.tsMs(e.ts), platform: e.providerName || e.provider || '—', provider: e.provider || '', genId: e.genId || e.id || '',
+        what: (e.type || '素材') + (e.model ? ' · ' + e.model : '') + (isVoice && e.voice ? ' · ' + e.voice : ''),
+        isVoice, chars: e.chars || null, tokens: e.tokens || null, duration: e.duration || null,
+        desc,
+        descShort: String(desc).slice(0, 60),
+        genShort: String(e.genId || e.id || '').slice(0, 8),
+        status: e.gstatus || (e.status === 'done' ? 'succeeded' : e.status || ''),
+        cost: c.cost, unit: c.unit,
+      };
+    }
     async function loadBills() {
       const out = [];
       billMore.value = false; billErrs.value = {}; billErr.value = '';
       try {
         upd.value = '加载中…';
         /* 只拉最近 2 页（每平台各 100 条）；hasMore / errors 必须接住 */
-        const res = await window.AssetLib.load({ pages: 2 });
+        /* P5.2：onBatch 每到一批就先渐进渲染一次——各平台到一批亮一批，不等全部平台都回来；
+           末尾仍用 res.entries 整份重算一次 `out` 兜底（双缓冲去重已在 AssetLib.settleEntries
+           里处理过，这里只是把同一份转换逻辑先跑一遍，不改变最终落点）。 */
+        const streamed = [];
+        const res = await window.AssetLib.load({
+          pages: 2,
+          onBatch(entries) {
+            const added = (entries || []).filter(e => e.kind === 'asset' || e.kind === 'task').map(entryToRow);
+            if (!added.length) return;
+            streamed.push(...added);
+            bills.value = streamed.concat(readUsage().map(u => usageRowOf(u)));
+            renderChart();
+            renderBills();
+          },
+        });
         billMore.value = !!res.hasMore;
         billErrs.value = res.errors || {};
-        (res.entries || []).filter(e => e.kind === 'asset' || e.kind === 'task').forEach(e => {
-          const c = window.AssetLib.costOf(e);
-          const isVoice = window.isAudioType(e.type);
-          const desc = [e.prompt || '', e.tier ? e.tier : '', e.res || '',
-            e.voice ? '音色 ' + e.voice : '',
-            e.chars ? e.chars + ' 字' : '',
-            e.tokens ? e.tokens + ' tokens' : '',
-            e.duration ? e.duration + 's' : '', e.format ? String(e.format).toUpperCase() : ''].filter(Boolean).join(' · ');
-          out.push({
-            ts: window.AssetLib.tsMs(e.ts), platform: e.providerName || e.provider || '—', provider: e.provider || '', genId: e.genId || e.id || '',
-            what: (e.type || '素材') + (e.model ? ' · ' + e.model : '') + (isVoice && e.voice ? ' · ' + e.voice : ''),
-            isVoice, chars: e.chars || null, tokens: e.tokens || null, duration: e.duration || null,
-            desc,
-            descShort: String(desc).slice(0, 60),
-            genShort: String(e.genId || e.id || '').slice(0, 8),
-            status: e.gstatus || (e.status === 'done' ? 'succeeded' : e.status || ''),
-            cost: c.cost, unit: c.unit,
-          });
-        });
+        (res.entries || []).filter(e => e.kind === 'asset' || e.kind === 'task').forEach(e => out.push(entryToRow(e)));
       } catch (e) { billErr.value = errText(e); }
-      readUsage().forEach(u => {
-        const pt = u.pt || 0, ct = u.ct || 0;
-        const desc = `${pt.toLocaleString()} 输入 + ${ct.toLocaleString()} 输出 tokens`;
-        out.push({
-          ts: u.at, platform: kidLabel(REG, u.prov), genId: '',
-          what: u.model || 'chat',
-          desc,
-          descShort: String(desc).slice(0, 60),
-          genShort: '',
-          status: 'succeeded',
-          tokens: pt + ct,          // 文字 AI 只统计 tokens，不算金额
-          cost: null, unit: '',
-        });
-      });
+      readUsage().forEach(u => out.push(usageRowOf(u)));
       out.sort((a, b) => b.ts - a.ts);
       return out;
     }
@@ -611,7 +643,14 @@ export default {
       const mine = () => seq === reloadSeq;
       reloading.value = true;
       try {
-        REG = await getJson('/registry');
+        /* 账单先起跑（它不依赖本页的 REG，AssetLib 自己有注册表缓存）：
+           账单/图表/AI 统计与余额并行，互不挡路 —— 原来四段串行，
+           余额接口动辄几秒，账单排在它后面就是进页 4 秒才出内容的全部原因。 */
+        const billsP = loadBills();
+        /* P5.2：renderAiStat() 只读本地 readUsage()，不依赖账单/注册表——不必等最慢的那一路
+           网络请求回来才画，先画掉。 */
+        renderAiStat();
+        try { REG = await window.Api.registry(); } catch (e) { REG = null; }
         /* 读不到注册表 = 代理不在（这一页所有数据都经它）：当场说清并收工 */
         if (!REG) { if (mine()) showProxyDown('代理没响应'); return; }
         if (!mine()) return;
@@ -635,13 +674,13 @@ export default {
             rootEl.value.querySelectorAll('.ddwrap select').forEach(s => window.Dropdowns.sync(s));
           } catch (e) { console.warn('[usage] 平台下拉装饰失败：', e && e.message); }
         });
-        await loadBalances(REG, configured);
-        if (!mine()) return;
-        const b = await loadBills();
+        /* 余额自己往 cards 里灌（内部本就并行打各平台），不 await：账单先到先画，
+           余额一家到账亮一家，谁慢都不挡谁。 */
+        loadBalances(REG, configured).catch(e => { console.warn('[usage] 余额加载失败：', e && e.message); });
+        const b = await billsP;
         if (!mine()) return;
         bills.value = b;
         renderChart();
-        renderAiStat();
         renderVoiceStat();
         renderBills();
         /* 状态行把这一趟的失败与截断一起说出来 */

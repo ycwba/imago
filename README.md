@@ -4,10 +4,70 @@
 收藏 / 资产库 / 用量 / 设置）由 Vue 3 SPA 统一承载，生成任务与数据全部经本机 Node
 代理转发与落盘。产品版本见 `package.json` 与 `CHANGELOG.md`。
 
-- 运行时零构建：浏览器直接加载静态文件。
-- 严格 CSP：运行时没有模板编译器，模板在开发期预编译成 render 函数。
-- 密钥、任务、素材、成片默认只留在本机；云同步与手动下载都是可选项。
-- 页面切换不刷新：KeepAlive 页面池保留筛选、滚动、多选与剪辑状态。
+- **本机优先**：密钥、任务、素材、成片默认只留在本机；云同步与手动下载都是可选项。
+- **运行时零构建**：浏览器直接加载静态文件，严格 CSP（运行时没有模板编译器，模板在开发期预编译成 render 函数）。
+- **页面切换不刷新**：KeepAlive 页面池保留筛选、滚动、多选与剪辑状态。
+- **一个供应商 = 一张账号卡**：添加一家平台只填一次地址与密钥，图片 / 视频 / 语音合成 / 文字 AI /
+  语音识别 / 联网搜索六档能力按需勾选，代理自动继承能力、上传与端点形状。
+
+## 界面预览
+
+### 导演台 —— 分镜剪辑与成片导出
+
+拆分镜、逐镜生成候选、时间线剪辑配音，一键导出成片或 FCPXML 工程：
+
+![导演台](docs/images/page_director.png)
+
+### 工作台 —— 视频 / 图像 / 语音三合一生成
+
+按 `?t=video|image|audio` 切类型，同一套结果列表、筛选与分页逻辑三端共用；原始请求可展开核对
+实际发给供应商的内容：
+
+![工作台](docs/images/page_studio.png)
+
+### 素材库 —— 角色、场景与道具管理
+
+角色 / 场景 / 道具三类素材的目录树、语义检索与批量操作，供导演台与工作台 `@` 引用：
+
+![素材库](docs/images/page_chars.png)
+
+### 我的收藏 —— 跨平台收藏与复用
+
+把看中的候选跨平台收进同一个收藏夹，按类型筛选、紧凑或列表两种视图切换：
+
+![我的收藏](docs/images/page_favorites.png)
+
+### 资产库 —— 本机与云端产物统一管理
+
+本机已存 / 云端在途的全部产物一张列表管混，支持任务状态筛选、分页与批量下载落盘：
+
+![资产库](docs/images/page_assets.png)
+
+### 用量与余额 —— 一屏看完所有供应商
+
+账户余额卡先出现、后台到一家就更新一家（不等最慢的那家卡住整屏）；下方账单与 AI 调用统计
+同样流式渲染：
+
+![用量与余额](docs/images/page_usage.png)
+
+### 设置 —— 供应商、密钥与本机环境
+
+一个供应商一张账号卡，六档能力（图片 / 视频 / 语音合成 / 文字 AI / 语音识别 / 联网搜索）独立
+勾选与配置；本机环境体检、仓库更新检查、磁盘用量、缓存清理都在这一页：
+
+![设置](docs/images/page_settings.png)
+
+### 公共交互 —— 侧栏悬浮展开
+
+左侧导航收起时，鼠标悬停页头就能直接浮出完整侧栏（账户余额、七个导航项），移开立即收起，不占
+标题栏按钮位、不影响内容区布局：
+
+![侧栏悬浮展开](docs/images/sidebar_peek_hover.png)
+
+账户余额卡「先出现再更新」的效果——加载中的供应商单独显示占位，不拖慢已返回的那几家：
+
+![余额加载中](docs/images/usage_balance_loading.png)
+![余额已返回](docs/images/usage_balance_resolved.png)
 
 ## 快速开始
 
@@ -44,8 +104,8 @@ npm install
 
 开关：`WB_LAUNCHER_DRYRUN=1` 只检查不启动，`WB_NOCOLOR=1` 关掉彩色输出。
 
-仓库更新走 `更新.bat`（唯一入口，`更新.bat check` 只比较不拉取）：工作区脏先 stash 再 pull、
-冲突保留现场不硬重置；拉完只在依赖变了时 `npm ci`，然后必跑 `npm run build`。
+仓库本身要不要更新（有没有新提交），在设置页「本机环境」旁边的「仓库更新」卡里点
+「检查更新」看——只检测，不自动拉取代码，真要更新用 git 或你习惯的工具操作。
 
 ## 页面
 
@@ -77,14 +137,14 @@ npm install
   时间线保留镜头顺序、入出点、倍速、转场（按 FCPXML 语义写成居中重叠的 Cross Dissolve）、配音与字幕样式；
   缺的素材逐条列在文件头与 `missing.txt`。导入到 Final Cut Pro 或其他支持 FCPXML 的软件由用户自己完成，
   这里不启动、也不假装能替用户点导入。
-- **项目文件（完整工程）**：页头短片名那颗下拉的底部有一行默认折叠的「项目文件 · 导入 / 导出」，摊开后整组缩进在一条竖线里：上面是一颗导出拆分按钮（主钮「导出当前短片」、尾钮摊开「导出当前项目组短片 / 导出全部短片」），下面一行「导入项目文件」。
+- **项目文件（完整工程）**：页头短片名那颗下拉的底部有一行默认折叠的「项目文件 · 导入 / 导出」，摊开后整组缩进在一条竖线里：上面是一颗导出拆分按钮（主键「导出当前短片」、尾键摊开「导出当前项目组短片 / 导出全部短片」），下面一行「导入项目文件」。
   导出的是作品本身 —— 每一镜的全部候选（含没选用、失败、草稿）、提示词与台词、参考图与首尾帧、
   选用 / 裁剪 / 锁定、成片轨（画面 / 配音 / 字幕 / 标记 / 轨道状态）、画幅与项目组名；
   只认当前一版并带校验和，文件没下完整或被人改过会拒绝且一个字节都不写。导入一律追加为新短片，
-  不覆盖现有作品；撞 id 换一枚、撞名字按「（导入）」→「（导入 2）」往后编号（同一个包导两次也不会重名）、在途生成标成可重试。
-  项目组跟着包一起回来但只认组名：本机没有同名组就新建，已有同名组会先问你「并入那个组 / 给导入的组改名」。
-  内容与本机某部完全一致的短片也会先问「跳过 / 照导并重命名」，选跳过就一部都不写
-  （比对的是作品内容，名字与 id 不算，导出那台机器的组 id 也不会跟着走）。
+  不覆盖现有作品；撞 id 换一枚、撞名字按「（导入）」→「（导入 2）」往后编号（同一个包导两次也不会重名）、
+  在途生成标成可重试。项目组跟着包一起回来但只认组名：本机没有同名组就新建，已有同名组会先问你
+  「并入那个组 / 给导入的组改名」。内容与本机某部完全一致的短片也会先问「跳过 / 照导并重命名」，
+  选跳过就一个字都不写（比对的是作品内容，名字与 id 不算，导出那台机器的组 id 也不会跟着走）。
   视频字节不进包：换机器时把视频文件（或「导出媒体包」里的 `media\`）放进本机资产库，
   再导入项目文件就会按包里的素材线索认回旧号，不用重新导入一遍。
 - **本机素材只认一个目录**：设置页「本机资产库」选的那个库根（默认 `下载\成像`）下面按类型分
@@ -96,66 +156,6 @@ npm install
   导演台生成的产物一律自动存这个目录（开关只管历史产物要不要补齐；工作台的产物仍听这个开关）；
   收藏页「上传本地文件」是浏览器
   自己的一份收藏库（IndexedDB），不写库根 —— 只有在工作台 / 导演台真正用到它时才转存成本机资产。
-
-## 目录
-
-```text
-启动.bat / launcher.ps1       Windows 启动器（环境自检 + 图形界面，双击即用）
-更新.bat / update.ps1         仓库更新唯一入口（fetch → stash → pull → pop → build）
-proxy.js                      薄入口（require server/app.js）
-server/
-  app.js                      组合根：配置、依赖装配、路由分发
-  registry-config.js          供应商注册表（新平台只改这里）
-  routes/                     每组本机路由一个模块
-  local-root.js               本机资产库根的唯一算法（ASSETS_DIR > 设置页那一格 > 下载\成像）
-  local-assets-store.js       资产本体落点、双身份（fid + 采样签名）、磁盘对账
-  index-store.js              资产索引（快照 + 追加日志 + 串行写队列），账在 .data\local-assets\
-  user-dirs.js                用户可见目录根（系统下载文件夹 → 下载\成像 / 提示词）
-  data-hub.js                 数据层唯一实现：原子写原语 + state.json 状态仓 + backup.json 快照仓 +
-                              /data、/backup、/cloud、/prompts 与 ASR / 搜索 / Skill 设置
-  security.js / outbound.js   同源 / Cookie / 出站护栏
-  static.js                   ETag / brotli→gzip→原文 / HTML CSP 头
-shell.html                    SPA 外壳
-web/
-  app.js                      路由 + KeepAlive 页面池
-  core/                       路由表、页面桥、页面上下文、动作注册表
-  pages/                      七个 Vue 页面组件（导演台在 director/index.js）
-  director/                   导演台作用域岛 + 引擎 + 纯算法模块
-  render/                     预编译 render 函数（生成物）
-  ui/ net / store / kv / toast / datasync / skills / workbench / sidebar
-  domain/                     资产、本机优先、能力、文字 AI、素材库、语义检索
-  features/chat.js            AI 助手外壳（悬浮球 / 抽屉 / 会话 / 引用队列）
-  features/chat-tools.js      助手工具循环与动作目录
-  styles/                     设计令牌与页面样式
-  vendor/                     vendored 第三方（运行时零构建的唯一例外）：mediabunny / asr
-tools/
-  precompile-vue.cjs          模板 → render 函数
-  vue-templates/              模板源（开发期）
-  migrate-skills.cjs          一次性：用户 Skill 目录换根
-skills/<id>/SKILL.md          内置 Skill
-tests/                        常驻判据 + 单元 + e2e
-```
-
-完整结构与硬约束见 `AGENTS.md`。
-
-## 严格 CSP 与模板预编译
-
-`shell.html` 与代理的 HTML 响应都下发：
-
-```text
-script-src 'self'; object-src 'none'; base-uri 'self'
-```
-
-运行时加载的是 `vue.runtime.esm-browser.prod.js`（无编译器）。页面模板源在
-`tools/vue-templates/*.html`，构建生成 `web/render/*.js`：
-
-```bash
-npm run build        # 改了模板之后
-npm run build:check  # 校验生成物
-```
-
-不要在 `web/` 里写 `template:` 字符串；不要加内联 `<script>` / 内联事件处理器。
-`style-src` 仍允许 `unsafe-inline`（现有页面大量使用内联样式与动态样式元素）。
 
 ## 本机优先
 
@@ -274,3 +274,4 @@ PORT=6300 DATA_DIR=.data-probe ASSETS_DIR=.assets-probe \
   切点 roll 刀法与转场预设、离线导出管线形状（`web/media-export.js` 照其 `offlineVideoExport.js`：
   帧计划 → 逐帧合成 → 混音 → 编码）、WSOLA 变速不变调（照其 `pitchPreservingTimeStretch.js`），
   以及取帧的两处坑与解法（`web/media-backend.js`：远程稀疏关键帧不做定点 seek、首 GOP 黑帧补拍）。
+</content>

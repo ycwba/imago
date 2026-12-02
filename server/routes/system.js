@@ -4,6 +4,9 @@
 'use strict';
 
 const { sendJson } = require('./http.js');
+const { execFile } = require('child_process');
+const fs = require('fs');
+const path = require('path');
 
 function createSystemRoutes(ctx) {
   const sysStatus = ctx.sysStatus;
@@ -14,6 +17,47 @@ function createSystemRoutes(ctx) {
   const caches = ctx.caches || {};
   const readBody = ctx.readBody;
   const noteFault = ctx.noteFault;
+  const repoRoot = ctx.repoRoot || process.cwd();
+
+  /* ---------- /repo-update-check（检查更新，只读）----------
+     设置页「本机环境」旁边那张「仓库更新」卡的后端：git fetch 一下远端，
+     算本地 HEAD 与 origin/<branch> 差了几个提交，不做 pull、不碰工作区——
+     真要更新交给用户自己用 git 或别的工具拉，这里只回答「有没有新的」。
+     有超时（防止网络卡住整条请求线）；不是 git 仓库 / 没装 git / 没网，
+     都照实回一条 ok:false + why，不让前端去猜错误原因。 */
+  const GIT_TIMEOUT_MS = 12000;
+  function git(args) {
+    return new Promise(resolve => {
+      execFile('git', args, { cwd: repoRoot, timeout: GIT_TIMEOUT_MS, windowsHide: true },
+        (err, stdout) => resolve({ err, out: String(stdout || '').trim() }));
+    });
+  }
+  async function checkRepoUpdate() {
+    if (!fs.existsSync(path.join(repoRoot, '.git'))) {
+      return { ok: false, isGitRepo: false, why: '这份不是 git 仓库（没有 .git 目录），检查不了更新。' };
+    }
+    const branchR = await git(['rev-parse', '--abbrev-ref', 'HEAD']);
+    if (branchR.err) return { ok: false, isGitRepo: true, why: '读不到当前分支：' + (branchR.err.message || branchR.err) };
+    const branch = branchR.out || 'HEAD';
+    const fetchR = await git(['fetch', '--quiet', 'origin', branch]);
+    if (fetchR.err) {
+      return { ok: false, isGitRepo: true, branch, why: '拉不到远端（检查网络或仓库地址）：' + (fetchR.err.message || fetchR.err) };
+    }
+    const countR = await git(['rev-list', '--left-right', '--count', 'HEAD...origin/' + branch]);
+    if (countR.err) return { ok: false, isGitRepo: true, branch, why: '对不上远端分支 origin/' + branch + '：' + (countR.err.message || countR.err) };
+    const [aheadS, behindS] = countR.out.split(/\s+/);
+    const ahead = Number(aheadS) || 0;
+    const behind = Number(behindS) || 0;
+    const [localR, remoteR] = await Promise.all([
+      git(['rev-parse', '--short', 'HEAD']),
+      git(['rev-parse', '--short', 'origin/' + branch]),
+    ]);
+    return {
+      ok: true, isGitRepo: true, branch, ahead, behind,
+      localCommit: localR.out || '', remoteCommit: remoteR.out || '',
+      checkedAt: Date.now(),
+    };
+  }
 
   /* /client-error 的限流两道（见下面那条路由的注释）。 */
   const ERR_DEDUP_MS = 30 * 1000;
@@ -46,6 +90,11 @@ function createSystemRoutes(ctx) {
           res.end(JSON.stringify(body));
         } catch { /* 连接已经断了 */ }
       }, e => send(res, 500, { error: { message: '本机体检失败：' + ((e && e.message) || e) } }));
+      return true;
+    }
+    if (dataPath === '/repo-update-check') {
+      checkRepoUpdate().then(body => send(res, 200, body),
+        e => send(res, 200, { ok: false, why: '检查更新失败：' + ((e && e.message) || e) }));
       return true;
     }
     if (dataPath === '/whoami') {
