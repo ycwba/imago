@@ -272,7 +272,7 @@
   const toggle = () => setWant(!wantOpen());
   /* 展开按钮：挂 body + fixed，不进各页面的模板。桌面收起态改成悬浮在页头（.phead）上
      展开侧栏预览，不再占标题栏一个按钮位——触摸设备没有 hover，手机端仍要靠点它打开抽屉，
-     所以只在 html.sb-mobile 下显示（见 vercel.css），这里的 DOM/逻辑照常保留。 */
+     所以只在 html.sb-mobile 下显示（见 sidebar.css），这里的 DOM/逻辑照常保留。 */
   const expandBtn = document.createElement('button');
   expandBtn.type = 'button';
   expandBtn.className = 'sb-expand';

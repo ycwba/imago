@@ -39,7 +39,7 @@
 /* 网格档里格子不展开：展开的内容落在行下面那条带子上（.band）。 */
 .assets-page .view-compact .task .cdet { display: none; }
 /* 音频资产：音符方块（点击在灯箱里播放） */
-.assets-page .task .timg.audio { background: linear-gradient(135deg, var(--acc-soft), var(--acc2-soft)); color: var(--acc); }
+.assets-page .task .timg.audio { background: linear-gradient(135deg, var(--acc-soft), var(--acc-soft)); color: var(--acc); }
 
 .assets-page .task .timg.audio .dur { font-size: var(--fs-11); color: var(--sub); margin-top: var(--sp-4); }
 @media (max-width: 760px) { .assets-page .task .tmain { flex: 1; min-width: 0; display: flex; flex-direction: column; } }
@@ -67,8 +67,7 @@
 .assets-page .as-range .dsep { color: var(--sub); font-size: var(--fs-12); line-height: 1; flex: 0 0 auto; }
 .assets-page .as-range .datepick { position: relative; display: inline-flex; align-items: center; width: 116px; height: 32px;
   border: var(--hair) solid var(--line); border-radius: var(--radius-4); background: var(--panel); cursor: pointer;
-  transition: border-color var(--dur-180); }
-.assets-page .as-range .datepick:hover { border-color: var(--acc); }
+  transition: border-color var(--dur-180); }.assets-page .as-range .datepick:hover { border-color: var(--line-strong); }
 .assets-page .as-range .datepick:focus-within { border-color: var(--acc); }
 .assets-page .as-range .datepick input[type="date"] { position: absolute; inset: 0; width: 100%; height: 100%;
   opacity: 0; border: 0; padding: 0; margin: 0; cursor: pointer; pointer-events: none; }
@@ -101,5 +100,4 @@
 .assets-page .badge.run { color: var(--warn); background: var(--warn-tint); }
 .assets-page .badge.fail { color: var(--err); background: var(--err-tint); }
 .assets-page .badge.done { color: var(--ok); background: var(--ok-tint); }
-.assets-page .det-refs img { width: 100%; height: 84px; object-fit: cover; border-radius: var(--radius-6); border: var(--hair) solid var(--line); cursor: zoom-in; }
-.assets-page .det-refs img:hover { border-color: var(--acc); }
+.assets-page .det-refs img { width: 100%; height: 84px; object-fit: cover; border-radius: var(--radius-6); border: var(--hair) solid var(--line); cursor: zoom-in; }.assets-page .det-refs img:hover { border-color: var(--line-strong); }

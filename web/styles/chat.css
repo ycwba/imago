@@ -47,17 +47,13 @@ html.ac-dock #acPanel{box-shadow:none}
 .ac-grip{position:absolute;left:0;top:0;bottom:0;width:6px;cursor:col-resize;z-index:5;touch-action:none;
   display:flex;align-items:center;justify-content:center}
 .ac-grip::after{content:'';width:var(--hair-3);height:var(--sp-32);border-radius:var(--radius-4);
-  background:var(--line);transition:background var(--dur-120) var(--ease)}
-.ac-grip:hover{background:var(--sel-bg)}
-.ac-grip:hover::after{background:var(--acc)}
+  background:var(--line);transition:background var(--dur-120) var(--ease)}.ac-grip:hover {background: var(--control-hover)}.ac-grip:hover::after {background: var(--line-strong)}
 /* 下沿把手只在悬浮档出现：固定档 top:0 / bottom:0 是「撑满一列」，没有高度可调。
    输入框自己也有 resize:vertical —— 浮窗档把它关掉，高度只留面板这一根把手，免得拉到错的那个。 */
 .ac-grip-b{position:absolute;left:0;right:0;bottom:0;height:6px;cursor:row-resize;z-index:5;touch-action:none;
   display:flex;align-items:flex-end;justify-content:center}
 .ac-grip-b::after{content:'';height:var(--hair-3);width:var(--sp-32);border-radius:var(--radius-4);
-  background:var(--line);transition:background var(--dur-120) var(--ease)}
-.ac-grip-b:hover{background:var(--sel-bg)}
-.ac-grip-b:hover::after{background:var(--acc)}
+  background:var(--line);transition:background var(--dur-120) var(--ease)}.ac-grip-b:hover {background: var(--control-hover)}.ac-grip-b:hover::after {background: var(--line-strong)}
 html.ac-dock .ac-grip-b{display:none}
 html:not(.ac-dock) .ac-ta{resize:none}
 @media (max-width:520px){html.ac-dock #acPanel{width:100vw!important}.ac-grip{display:none}}
@@ -79,13 +75,11 @@ html:not(.ac-dock) .ac-ta{resize:none}
   border:var(--hair) solid var(--line);border-radius:var(--radius-10);padding:var(--sp-8) var(--sp-8)}
 .ac-q{display:flex;flex-wrap:wrap;gap:var(--sp-8)}
 .ac-qi{border:var(--hair) solid var(--line);background:var(--panel);color:var(--txt);
-  border-radius:var(--radius-999);padding:var(--sp-4) var(--sp-8);font-size:var(--fs-12);cursor:pointer;white-space:normal;text-align:left}
-.ac-qi:hover{border-color:var(--acc);color:var(--acc)}
+  border-radius:var(--radius-999);padding:var(--sp-4) var(--sp-8);font-size:var(--fs-12);cursor:pointer;white-space:normal;text-align:left}.ac-qi:hover {border-color:var(--line-strong);color: var(--txt)}
 /* 「先体检这台机器」：空态第一颗，摆在所有问句之上。
    要显眼一点 —— 它是给「刚打开、还不知道能问什么」的那个人准备的入口，
    跟下面那排举例问句不是一类东西（一颗是动作，六颗是问题的样本）。 */
-.ac-qi.ac-dr{background:var(--sel-bg);color:var(--acc);border-color:transparent;font-weight:600}
-.ac-qi.ac-dr:hover{background:color-mix(in srgb,var(--acc) var(--a-24),transparent);color:var(--acc)}
+.ac-qi.ac-dr{background:var(--sel-bg);color:var(--acc);border-color:transparent;font-weight:600}.ac-qi.ac-dr:hover {background:var(--control-hover);color: var(--txt)}
 /* 「正在写…（已等 N 秒）」那一行：挂在正在流式那块的最后。
    它随那一块一起被替换掉（收尾时整块换成正式气泡），所以不用自己去清。 */
 .ac-live-tip{flex:0 0 auto;margin-top:var(--sp-4);font-size:var(--fs-11);color:var(--sub);
@@ -137,8 +131,7 @@ html:not(.ac-dock) .ac-ta{resize:none}
   padding-left:var(--sp-8);border-left:var(--hair) dashed var(--line);overflow-wrap:anywhere}
 .ac-spine.open .ac-sp-more{display:block}
 .ac-sp-toggle{border:0;background:transparent;cursor:pointer;font:inherit;font-size:var(--fs-11);
-  color:var(--sub);padding:var(--sp-2) 0;text-align:left;align-self:flex-start}
-.ac-sp-toggle:hover{color:var(--acc)}
+  color:var(--sub);padding:var(--sp-2) 0;text-align:left;align-self:flex-start}.ac-sp-toggle:hover {color: var(--txt)}
 /* 消息里的引用：正文里的一段高亮文字（跟输入框那一个同款手法）。
    底色按所在容器翻过来 —— 紫底上用白底 + accent 描边，不然高亮与气泡糊在一起。 */
 .ac-mref{background:var(--panel);color:var(--acc);box-shadow:inset 0 0 0 var(--hair) var(--acc-line-32);
@@ -164,8 +157,7 @@ html:not(.ac-dock) .ac-ta{resize:none}
 .ac-card-ft{display:flex;align-items:center;gap:var(--sp-8);flex-wrap:wrap}
 .ac-card-id{font-size:var(--fs-11);line-height:var(--lh-1-5);color:var(--sub);overflow-wrap:anywhere;min-width:0}
 .ac-card-go{border:var(--hair) solid var(--line);background:var(--panel);color:var(--txt);
-  border-radius:var(--radius-6);padding:var(--sp-2) var(--sp-8);font-size:var(--fs-11);line-height:var(--lh-1-5);cursor:pointer;white-space:nowrap}
-.ac-card-go:hover{border-color:var(--acc);color:var(--acc)}
+  border-radius:var(--radius-6);padding:var(--sp-2) var(--sp-8);font-size:var(--fs-11);line-height:var(--lh-1-5);cursor:pointer;white-space:nowrap}.ac-card-go:hover {border-color:var(--line-strong);color: var(--txt)}
 /* ---------- 选择框（ASK 画的） ----------
    面板本体是 InlinePolish.ask 画的，样式在 ui.css 的 .pinl 那一套 —— 这里只管它在这条消息里的位置。 */
 .ac-ask{width:100%}
@@ -180,8 +172,7 @@ html:not(.ac-dock) .ac-ta{resize:none}
 .ac-dot.new{background:var(--acc);animation:acPulse var(--dur-1200) ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){.ac-dot.new{animation:none}}
 .ac-ft{display:flex;align-items:center;gap:var(--sp-8);font-size:var(--fs-11);color:var(--sub)}
-.ac-ft button{border:0;background:transparent;color:var(--sub);font-size:var(--fs-11);padding:0;cursor:pointer}
-.ac-ft button:hover{color:var(--acc)}
+.ac-ft button{border:0;background:transparent;color:var(--sub);font-size:var(--fs-11);padding:0;cursor:pointer}.ac-ft button:hover {color: var(--txt)}
 .ac-step{align-self:flex-start;font-size:var(--fs-11);line-height:var(--lh-1-5);color:var(--sub);
   background:var(--panel2);border:var(--hair) dashed var(--line);border-radius:var(--radius-6);padding:var(--sp-4) var(--sp-8);max-width:100%;overflow-wrap:anywhere}
 /* 「工具活动」那张折叠卡退役了：那一轮的工序现在收成一条**脊**（.ac-spine），
@@ -218,13 +209,11 @@ html:not(.ac-dock) .ac-ta{resize:none}
 .ac-run-st.uncertain{background:var(--warn-tint);border:var(--hair) solid color-mix(in srgb, var(--warn) var(--a-28), transparent);color:var(--warn)}
 .ac-run-changed{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-4);margin-top:var(--sp-8);font-size:var(--fs-11);color:var(--sub)}
 .ac-loc{border:var(--hair) solid var(--line);background:var(--panel2);color:var(--txt);
-  font-size:var(--fs-11);line-height:var(--lh-1-3);padding:var(--sp-2) var(--sp-8);border-radius:var(--radius-999);cursor:pointer}
-.ac-loc:hover{border-color:var(--acc);color:var(--acc)}
+  font-size:var(--fs-11);line-height:var(--lh-1-3);padding:var(--sp-2) var(--sp-8);border-radius:var(--radius-999);cursor:pointer}.ac-loc:hover {border-color:var(--line-strong);color: var(--txt)}
 .ac-skills{display:flex;flex-wrap:wrap;gap:var(--sp-4);align-self:flex-start;max-width:100%}
 .ac-skill{display:inline-flex;align-items:center;gap:var(--sp-4);font-size:var(--fs-11);line-height:var(--lh-1-5);
   padding:var(--sp-2) var(--sp-8);border-radius:var(--radius-999);border:var(--hair) solid var(--line);background:var(--panel);
-  color:var(--txt);cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ac-skill:hover{border-color:var(--acc);color:var(--acc)}
+  color:var(--txt);cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ac-skill:hover {border-color:var(--line-strong);color: var(--txt)}
 .ac-skill-tag{font-style:normal;font-size:var(--fs-11);line-height:var(--lh-1-5);padding:0 var(--sp-4);border-radius:var(--radius-6);
   background:var(--warn-tint);color:var(--warn);flex:0 0 auto}
 .ac-skill-tag.off{background:var(--panel2);color:var(--sub)}

@@ -30,7 +30,15 @@
   function resolveTheme() {
     var root = document.documentElement;
     var mode = prefMode();
-    root.dataset.theme = mode === 'system' ? (mq && mq.matches ? 'dark' : 'light') : mode;
+    var next = mode === 'system' ? (mq && mq.matches ? 'dark' : 'light') : mode;
+    /* 切档那一帧禁过渡：否则带 transition 的元素慢慢变色、没写的瞬间跳，整屏波浪式换色。 */
+    if (root.dataset.theme && root.dataset.theme !== next) {
+      root.classList.add('theme-switching');
+      requestAnimationFrame(function () { requestAnimationFrame(function () { root.classList.remove('theme-switching'); }); });
+    }
+    root.dataset.theme = next;
+    /* 冷启动首帧背景：tokens.css 到达前变量未定义，先按解析结果铺底，深色不闪白。 */
+    root.style.background = next === 'dark' ? 'rgb(8, 9, 10)' : 'rgb(247, 247, 248)';
     var pal = readPref('dir_palette');
     root.dataset.palette = PALETTES.indexOf(pal) >= 0 ? pal : 'ocean';
     try { if (window.__sbThemePaint) window.__sbThemePaint(); } catch (e) {
@@ -49,6 +57,11 @@
       if (prefMode() === 'system') resolveTheme();
     });
   }
+
+  /* 跨标签同步：另一窗口改了主题/配色，本窗口跟上（storage 事件只在别的标签触发）。 */
+  window.addEventListener('storage', function (e) {
+    if (!e.key || e.key === 'dir_theme' || e.key === 'dir_palette') resolveTheme();
+  });
 
   resolveTheme();
   window.__SB_SHELL = true;

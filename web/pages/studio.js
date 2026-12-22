@@ -686,7 +686,7 @@ const StudioView = {
         if (!chips) { row.hidden = true; row.innerHTML = ''; return; }
         row.hidden = false;
         row.innerHTML = chips;
-        row.querySelectorAll('.ui-pill').forEach(b => { b.onclick = () => setCombo(b.dataset.cid); });
+        row.querySelectorAll('.chip').forEach(b => { b.onclick = () => setCombo(b.dataset.cid); });
       }
       function modelSlots() {
         ensureCombo();

@@ -22,7 +22,7 @@
    顶部那条统一页头 .phead 跨两栏（但它自己内缩一枚 --shell-px，见下），所以这一层是纵向的：
    页头（定高那一枚）→ .layout（占满剩下）。标题因此不再跟着左栏一起滚走。 */
 .wb { position: absolute; inset: 0; height: 100%; overflow: hidden; box-sizing: border-box;
-  display: flex; flex-direction: column; --shell-px: var(--sp-32); }
+  display: flex; flex-direction: column; }
 /* 页头这一格：**左右各外缩一枚 --shell-px，跟另外六页逐像素同一位置**（限宽居中的是下面那块，不是这一条）。
    以前它跟着两栏块一起「定宽 1440 + margin:0 auto」→ 窗口比 1440 宽时整条被推到中间，
    实测首字 x：1440 窗 = 88（看不出问题）、1920 窗 = 300、2560 窗 = 620，
@@ -112,5 +112,4 @@ html[data-theme="dark"] .wb .col-right #result::-webkit-scrollbar-thumb { backgr
   .wb .wb-dock { position: sticky; bottom: 0; }
   .wb .col-right #result { overflow: visible; scrollbar-gutter: auto; }
 }
-@media (max-width: 760px) { .wb { --shell-px: var(--sp-16); } }
 @media (max-width: 760px) { .wb .layout { padding: var(--sp-12) var(--shell-px); gap: var(--sp-16); } }

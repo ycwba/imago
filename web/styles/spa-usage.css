@@ -38,8 +38,7 @@
 html[data-theme="dark"] .usage-page .ub-right #bills { scrollbar-color: var(--line) transparent; }
 .usage-page .ub-right #bills::-webkit-scrollbar { width: 10px; }
 .usage-page .ub-right #bills::-webkit-scrollbar-track { background: var(--panel2); border-radius: var(--radius-4); }
-.usage-page .ub-right #bills::-webkit-scrollbar-thumb { background: var(--sub); border-radius: var(--radius-4); border: var(--hair-2) solid var(--panel2); }
-.usage-page .ub-right #bills::-webkit-scrollbar-thumb:hover { background: var(--acc); border-color: var(--panel2); }
+.usage-page .ub-right #bills::-webkit-scrollbar-thumb { background: var(--sub); border-radius: var(--radius-4); border: var(--hair-2) solid var(--panel2); }.usage-page .ub-right #bills::-webkit-scrollbar-thumb:hover { background: var(--line-strong); border-color: var(--panel2); }
 @media (max-width: 1200px) {
   .usage-page .bills-panel { position: static; max-height: none; }
   .usage-page .ub-right #bills { max-height: 60vh; }

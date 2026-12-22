@@ -14,7 +14,6 @@
 <link rel="stylesheet" href="web/styles/sidebar.css">
 <link rel="stylesheet" href="web/styles/chat.css">
 <link rel="stylesheet" href="web/styles/spa-director.css">
-<link rel="stylesheet" href="web/styles/vercel.css">
 <!-- 外壳自己的 ESM 图（web/app.js → 本地 Vue runtime → render/*、core/*）现在就取。
      下面 body 里的常驻经典脚本是一段段解析阻塞的，模块脚本排在它们末尾 = 首屏最深的三条腿串行；
      modulepreload 只取字节与解析，执行时机仍由 body 末尾那枚模块脚本定，顺序约束一点没动。

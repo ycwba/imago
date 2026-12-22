@@ -307,7 +307,7 @@
                           <h3 class="sk-d-title">{{ skillScene.label }}</h3>
                           <div class="sk-meta">
                             <code class="sk-code">{{ skillScene.contract || '（不占固定位）' }}</code>
-                            <span class="ui-tag ok" v-if="skillSceneNow.active">正在生效：{{ skillSceneNow.active.name }}</span>
+                            <span class="ui-tag is-ok" v-if="skillSceneNow.active">正在生效：{{ skillSceneNow.active.name }}</span>
                             <span class="sk-cnt">{{ skillSceneNow.list.length }} 份 Skill</span>
                           </div>
                         </div>
@@ -341,7 +341,7 @@
                             <div class="sk-line1"><b class="sk-name">{{ s.name }}</b><span class="sk-id">{{ s.id }} · v{{ s.version || 1 }}</span></div>
                             <div class="sk-desc">{{ s.description }}</div>
                             <div class="sk-tags">
-                              <span class="ui-tag acc" v-if="isSceneActive(s)">正在生效</span>
+                              <span class="ui-tag is-acc" v-if="isSceneActive(s)">正在生效</span>
                               <span class="ui-tag">{{ s.source === 'builtin' ? '内置（只读）' : '我的 Skill' }}</span>
                               <span class="ui-tag" :class="{ ok: s.enabled }">{{ s.enabled ? '已启用' : '已停用' }}</span>
                               <span class="ui-tag mono" v-for="p in s.pages" :key="p">{{ p }}</span>

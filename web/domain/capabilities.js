@@ -665,7 +665,7 @@ window.Capabilities = {  /* 把上游 models 结构归一化成前端用的 opti
   comboChipsHTML(list, currentId) {
     if (!list || list.length < 2) return '';
     const E = window.esc;
-    return (list || []).map(c => '<button type="button" class="ui-pill' + (c.id === currentId ? ' on' : '')
+    return (list || []).map(c => '<button type="button" class="chip' + (c.id === currentId ? ' on' : '')
       + '" data-cid="' + E(c.id) + '">' + E(this.comboLabel(c)) + '</button>').join('');
   },
   /* 当前模式下这一组参数的**取值范围与默认值**：有模式声明就按那一档的，

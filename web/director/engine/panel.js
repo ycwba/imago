@@ -1356,7 +1356,7 @@ function mentionPicked(c, pick, info) {
   else setStatus('<span class="warn">提示词里的 ' + esc(token) + ' 已经写上；' + esc(res.why) + '</span>');
 }
 
-/* 画「输入模式」那一排（与工作台同一份判据、同一套画法，样式在 ui.css 的 .mode-row / .ui-pill）：
+/* 画「输入模式」那一排（与工作台同一份判据、同一套画法，样式在 ui.css 的 .mode-row / .chip）：
    · 没有模式声明的家整块不出现 —— 与「这一排存在但一个芯片都没有」是两件事，后者让人以为功能坏了；
    · 只有一档时**不画芯片**（点下去什么都不变的按钮就是「看着能点、其实什么都不做」的死控件）。
    档位收哪些素材不再配说明行：素材槽磁贴自己写着「已有 N / max」——组件本身就是说明。 */
@@ -1370,7 +1370,7 @@ function modeChipsHTML(sh) {
 function bindModeChips(sh) {
   const row = $('modeRow');
   if (!row) return;
-  row.querySelectorAll('.ui-pill').forEach(b => { b.onclick = () => setShotCombo(sh, b.dataset.cid); });
+  row.querySelectorAll('.chip').forEach(b => { b.onclick = () => setShotCombo(sh, b.dataset.cid); });
 }
 /* 每一镜的台词块窗口（成片秒）现算一次就留在这张表里：台词行本身不改变几何 ——
    打字时只照着它把那个读数补一遍（`paintLineWhen`），不必为一次击键把整片账重算。

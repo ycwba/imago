@@ -393,7 +393,7 @@ export default {
       try { return cardHTML(c); } catch (e) {
         console.error('[chars] 这一条画不出来：', e, c);
         return '<div class="mbody card-shell-body"><div class="mrow"><span class="mname">这一条画不出来</span></div>'
-          + '<div class="ui-hint">' + esc((c && c.name) || '（这一条没有名字）') + '：'
+          + '<div class="hint">' + esc((c && c.name) || '（这一条没有名字）') + '：'
           + esc(errText(e))
           + '<br>这一条的数据还在库里。</div></div>';
       }
@@ -645,7 +645,7 @@ export default {
           + '<div class="rail-sec"><div class="rail-st"><span>素材分组</span>'
           + '<button class="ui-linkbtn rail-new-btn" type="button" data-rail="newgroup">' + icon('plus', 12) + ' 新建组</button></div>'
           + draftHTML
-          + (grpRows || (groupDraft ? '' : '<div class="ui-hint">暂无分组</div>')) + '</div>';
+          + (grpRows || (groupDraft ? '' : '<div class="hint">暂无分组</div>')) + '</div>';
       });
       const inp = el.querySelector('.rail-new-inp');
       if (inp) {
@@ -1205,7 +1205,7 @@ export default {
         const el = host.value; if (!el) return;
         let h = '';
         try { h = D.Pipe.modelSelectHTML(REG, { kind: kind, mode: mode, value: effKey(kind, mode, val), emptyText: empty }); }
-        catch (e) { h = '<span class="ui-hint">' + empty + '</span>'; }
+        catch (e) { h = '<span class="hint">' + empty + '</span>'; }
         el.innerHTML = h.replace('<select ', '<select class="bk-model" ');
         const s = el.querySelector('select');
         if (s) s.onchange = () => { onpick(s.value); };

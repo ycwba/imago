@@ -17,3 +17,32 @@
 }
 .director-fallback { position: absolute; inset: 0; display: flex; flex-direction: column; gap: var(--sp-8); padding: var(--sp-12); }
 .director-fallback iframe { flex: 1 1 auto; width: 100%; border: 0; background: var(--bg); }
+
+/* ---------- 原覆盖层规则回原籍：与基样式同文件、靠文件内顺序生效 ---------- */
+.director-page .col { border-radius: var(--radius-10); }
+.director-page .cand-pager { border-color: transparent; background: transparent; }
+.director-page .cand-pager .cand-count { border-color: transparent; background: transparent; }
+/* 5c. 导演台：接上一镜那一行、编辑区、加场景 —— 不画框 */
+.director-page .chain-row { border-color: transparent; padding-left: 0; padding-right: 0; }
+.director-page .chain-row.on { border-color: transparent; background: transparent; }
+.director-page .col-left.editing > #editLeft { background: transparent; }
+.director-page .add-scene { border: 0; border-radius: var(--radius-6); }
+.director-page .add-scene:hover { background: var(--control-hover); }
+/* ---------- 6e. 导演台列表选中态 / 设置页分节标题：去色条 ----------
+   选中项用一块浅灰底表示（与左栏同一套），不再在左边画一根强调色竖条。 */
+.director-page .shot-item { border-radius: var(--radius-6); }
+.director-page .shot-item:hover:not(.sel) { background: var(--control-hover); }
+.director-page .shot-item.sel { background: var(--sel-bg); color: var(--acc); }
+.director-page .shot-item.sel::before { display: none; }
+.director-page .strip-item.sel { background: transparent; }
+.director-page .cand-thumb { border-width: var(--hair-1-5); }
+.director-page .cand-thumb.sel { box-shadow: none; }
+.director-page .cand-thumb.addcand { border-width: var(--hair); border-color: var(--line); }
+/* ---------- 6i. 导演台细节 ---------- */
+/* 高级设置标题与摘要之间留空 */
+.director-page .adv .adv-head { gap: var(--sp-8); }
+/* 素材格里的格式说明最多两行，不再把格子撑成三四行高 */
+.director-page .asset-slot .sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: var(--lh-1-3); }
+/* 中栏 / 右栏滚动条：细、平时淡，不在两栏之间立一根粗条 */
+.director-page :is(.mid-body, .ed-body) { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+.director-page :is(.mid-body, .ed-body):hover { scrollbar-color: var(--scroll) transparent; }

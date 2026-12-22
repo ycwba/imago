@@ -46,7 +46,7 @@
   border: 0; border-left: var(--accent-bar) solid var(--acc); border-radius: 0;
   background: transparent; color: var(--txt); font-family: inherit; outline: none; }
 .fav-page .card .note textarea:focus { background: var(--acc-tint-10); }
-.fav-page .card .note textarea::placeholder { color: var(--sub); opacity: .75; }
+.fav-page .card .note textarea::placeholder { color: var(--sub); opacity: 1; }
 .fav-page .card .note.empty::before { content: "＋ 写备注";
   display: block; font-size: var(--fs-12); color: var(--sub);
   border-left: var(--hair) dashed var(--line); padding: var(--sp-2) var(--sp-8); }
@@ -90,3 +90,8 @@ body.drop { outline: var(--hair-2) dashed var(--acc); outline-offset: calc(-1 * 
 
 /* 收藏网格：视口外的卡跳过布局与绘制（与资产库网格同一条做法） */
 .fav-page .grid .fav-card { content-visibility: auto; contain-intrinsic-size: auto 200px; }
+
+/* ---------- 原覆盖层规则回原籍：与基样式同文件、靠文件内顺序生效 ---------- */
+.fav-page .grid { gap: var(--card-gap); }
+.fav-page .grid.view-compact .fav-row { grid-template-columns: repeat(var(--fav-cols), minmax(min(100%, var(--card-w)), 1fr)); gap: var(--card-gap); }
+.fav-page .grid.view-compact .card .card-shell-media { height: auto; aspect-ratio: 2 / 1; }

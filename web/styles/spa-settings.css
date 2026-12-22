@@ -32,7 +32,6 @@
    版面是「通栏页头 + 下面两栏」：网格两行（第一行是那条通栏页头 .phead，
    第二行才是目录轨与文档），页头因此钉在顶上，不再随文档滚走。 */
 .settings-page.page-shell {
-  --shell-px: var(--sp-32);
   padding: 0 var(--shell-px);
   overflow: hidden;
   display: grid;
@@ -59,7 +58,6 @@
 }
 /* ≤760 那一档 ui.css 的 `.page-shell` 把左右留白收到 --sp-14，这一页跟着同一档 */
 @media (max-width: 760px) {
-  .settings-page.page-shell { --shell-px: var(--sp-16); }
   /* 账号卡流退回一列：这一档的可用宽放不下两张 330px 的卡 */
   .settings-page .acct-grid { grid-template-columns: 1fr; }
 }
@@ -132,8 +130,7 @@
 /* 「全部 / 图片 / 视频 / …」这排按档筛的芯片：与「多选 / 刷新」同档小圆角，不再是胶囊。 */
 .settings-page .fchip { height: var(--sz-chip); padding: 0 var(--sp-8); border-radius: var(--radius-6);
   border: var(--hair) solid var(--line); background: var(--panel); color: var(--txt);
-  font-size: var(--fs-12); }
-.settings-page .fchip:hover { border-color: var(--acc); color: var(--acc); }
+  font-size: var(--fs-12); }.settings-page .fchip:hover { border-color: var(--line-strong); color: var(--txt); }
 .settings-page .fchip.on { background: var(--sel-bg); border-color: var(--acc-line-32); color: var(--acc); font-weight: 600; }
 .settings-page .fchip .n { margin-left: var(--sp-4); color: var(--sub); font-family: var(--font-mono); font-size: var(--fs-11); }
 .settings-page .fchip.on .n { color: var(--acc); }
@@ -152,8 +149,7 @@
   gap: var(--sp-12); align-items: start; }
 /* 卡片骨架（账号卡 / 添加卡共用这一副）：卡高固定，中段滚。 */
 .settings-page .fcard { display: flex; flex-direction: column; gap: var(--sp-8);
-  padding: var(--sp-16); border: var(--hair) solid var(--line); border-radius: var(--radius-10); background: var(--panel); }
-.settings-page .fcard:hover { border-color: var(--acc-line-32); }
+  padding: var(--sp-16); border: var(--hair) solid var(--line); border-radius: var(--radius-10); background: var(--panel); }.settings-page .fcard:hover { border-color: var(--line-strong); }
 .settings-page .acct { height: var(--sz-acct); box-sizing: border-box; }
 /* 摊开型号面板的这一张卡按内容长高：面板本就比卡内那段滚区高，等高只会把清单裁成一条缝。
    上限兜住「几档面板一起摊开」的极端情形 —— 超过上限的部分照旧由 .acct-mid 内滚。 */
@@ -186,8 +182,7 @@
 
 /* 密钥开关：就在名字右边（收着是常态 —— 地址不再单独可编辑，密钥是这一张卡唯一要填的东西）。 */
 .settings-page .keytoggle { height: var(--sz-chip); padding: 0 var(--sp-8); border-radius: var(--radius-6);
-  border: var(--hair) solid var(--line); background: var(--panel2); color: var(--sub); font-size: var(--fs-11); }
-.settings-page .keytoggle:hover { border-color: var(--acc); color: var(--acc); }
+  border: var(--hair) solid var(--line); background: var(--panel2); color: var(--sub); font-size: var(--fs-11); }.settings-page .keytoggle:hover { border-color: var(--line-strong); color: var(--txt); }
 .settings-page .keytoggle.on { background: var(--sel-bg); border-color: var(--acc-line-32); color: var(--acc); }
 /* 卡里的键值行：这一张卡只有 330px 宽，标签列与输入框都窄一档。 */
 .settings-page .acct .krow { gap: var(--sp-8); margin: 0; padding: var(--sp-8) 0; }
@@ -227,8 +222,7 @@
 .settings-page .st.ok { background: var(--ok-tint); border-color: var(--ok); color: var(--ok); }
 .settings-page .st.warn { background: var(--warn-tint); border-color: var(--warn); color: var(--warn); }
 .settings-page .st.err { background: var(--err-tint); border-color: var(--err); color: var(--err); }
-.settings-page .st-btn { font-family: inherit; cursor: pointer; }
-.settings-page .st-btn:hover { border-color: var(--acc); }
+.settings-page .st-btn { font-family: inherit; cursor: pointer; }.settings-page .st-btn:hover { border-color: var(--line-strong); }
 .settings-page .st-btn.pri:hover { filter: brightness(1.06); }
 
 /* 卡顶那一排能力格：只画这家会的几档，点一格 = 切 / 停这一档（语义见 plateTitle）。 */
@@ -236,8 +230,7 @@
 .settings-page .capcell { width: var(--sz-chip); height: var(--sz-chip); border-radius: var(--radius-6);
   border: var(--hair) solid var(--line); background: var(--panel2); color: var(--sub);
   font-family: var(--font-mono); font-size: var(--fs-11); display: flex; align-items: center; justify-content: center; }
-.settings-page button.capcell { cursor: pointer; }
-.settings-page button.capcell:hover { border-color: var(--acc); }
+.settings-page button.capcell { cursor: pointer; }.settings-page button.capcell:hover { border-color: var(--line-strong); }
 .settings-page .capcell.alt { background: var(--panel); color: var(--txt); }
 .settings-page .capcell.on { background: var(--sel-bg); border-color: var(--acc-line-32); color: var(--acc); font-weight: 600; }
 .settings-page .capcell.pri { background: var(--panel); border-color: var(--acc); color: var(--acc); font-weight: 600; }
@@ -280,7 +273,7 @@
 .settings-page .text-model .mrow-line { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; flex: 1 1 100%; }
 .settings-page .text-model .mrow-line > span:first-child { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 型号的输入能力：文 / 图 / 音 / 视。自动 = 空心，支持 = 淡强调底，不支持 = 压暗划线。
-   四枚都是公共小胶囊按钮（.ui-chipbtn），这里只补「方形单字 + 居中 + 不可点那一枚 + 划线」；统一 flex 居中 —— 「文」是一枚固定 span（不是按钮），不居中时字会顶到
+   四枚都是公共小胶囊按钮（.chip.sm），这里只补「方形单字 + 居中 + 不可点那一枚 + 划线」；统一 flex 居中 —— 「文」是一枚固定 span（不是按钮），不居中时字会顶到
    上边框外面（实测被裁掉半截）。 */
 .settings-page .med-tags { display: flex; align-items: center; gap: var(--sp-4); padding-left: var(--sp-4); }
 .settings-page .med-tag { min-width: var(--sz-chip); padding: 0 var(--sp-4); justify-content: center; line-height: 1; }
@@ -445,8 +438,7 @@
   font-size: var(--fs-11); transition: transform var(--dur-180); }
 .settings-page .foldable.open .fold-toggle::before, .settings-page .fold-toggle[aria-expanded="true"]::before { transform: rotate(90deg); }
 .settings-page .polish-block { border: var(--hair) solid var(--line); border-radius: var(--radius-10); padding: var(--sp-12) var(--sp-16); margin-bottom: var(--sp-12);
-  background: var(--panel); transition: border-color var(--dur-180); }
-.settings-page .polish-block:hover { border-color: var(--acc); }
+  background: var(--panel); transition: border-color var(--dur-180); }.settings-page .polish-block:hover { border-color: var(--line-strong); }
 .settings-page .polish-block .pb-head { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; margin-bottom: var(--sp-8); }
 .settings-page .polish-block .pb-head b { font-size: var(--fs-13); }
 .settings-page .polish-block .pb-head .ghost.mini { margin-left: auto; font-size: var(--fs-12); padding: var(--sp-4) var(--sp-8); border-radius: var(--radius-6); }
@@ -510,8 +502,7 @@
 .settings-page .set-rail-ic { display: inline-flex; align-items: center; justify-content: center;
   flex: 0 0 auto; width: var(--sp-16); height: var(--sp-16); color: var(--sub); }
 .settings-page .set-rail-ic svg { width: var(--sz-ico); height: var(--sz-ico); }
-.settings-page .set-rail-i:hover { background: var(--panel2); }
-.settings-page .set-rail-i:hover .set-rail-ic { color: var(--acc); }
+.settings-page .set-rail-i:hover { background: var(--panel2); }.settings-page .set-rail-i:hover .set-rail-ic { color: var(--txt); }
 .settings-page .set-rail-i.on { background: var(--acc-tint-10); color: var(--acc); font-weight: 600; }
 .settings-page .set-rail-i.on .set-rail-ic { color: var(--acc); }
 .settings-page .set-rail-i.on::before { content: ''; position: absolute; left: 0; top: var(--sp-8); bottom: var(--sp-8);
@@ -785,7 +776,7 @@
   /* 窄屏那一档的轨底是 --panel、每行自己是 --panel2 的胶囊：
      悬停不能再铺 --panel（会跟轨底连成一片、等于消失），改成描边 + 字色亮起。
      只给**没选中**的行：同特异性下写在 .on 之后，不加这一枚就会把选中胶囊的淡底盖掉。 */
-  .settings-page .set-rail-i:not(.on):hover { background: var(--panel2); border-color: var(--acc-line-32); color: var(--acc); }
+  .settings-page .set-rail-i:not(.on):hover { background: var(--control-hover); border-color: var(--line-strong); color: var(--txt); }
   .settings-page .set-rail-foot { display: none; }
   .settings-page .set-rail-note { font-size: var(--fs-12); padding: 0 var(--sp-8) var(--sp-8); }
   .settings-page .set-doc-scroll { padding-right: 0; }
@@ -809,3 +800,72 @@
 @media (prefers-reduced-motion: reduce) {
   .settings-page .set-flash { animation: none; }
 }
+
+/* ---------- 原覆盖层规则回原籍：与基样式同文件、靠文件内顺序生效 ---------- */
+/* ---------- 4. 卡片 / 面板 / 弹窗 ----------
+   容器一律 1px 细线、无投影；圆角：卡片与面板 10、弹窗 14、控件 6。 */
+/* 5e. 设置页：外层那张大卡去掉（只留标题 + 内容），里面的账号卡就是唯一一层卡 */
+.settings-page .card { background: transparent; border: 0; box-shadow: none; padding-left: 0; padding-right: 0; border-radius: 0; }
+.settings-page .card + .card { border-top: var(--hair) solid var(--line); }
+.settings-page :is(.incard, .mpanel) { border-color: transparent; background: var(--panel2); }
+.settings-page .set-rail { background: transparent; border-color: transparent; box-shadow: none; }
+html.sb-sub-settings .settings-page.page-shell { grid-template-columns: minmax(0, 1fr); }
+html.sb-sub-settings .settings-page > .set-doc { grid-column: 1; }
+html.sb-sub-settings .settings-page > .set-rail { position: fixed; z-index: 91; left: 0; top: var(--sb-sub-top); bottom: 0;
+  width: var(--sbw-full); max-width: none; max-height: none; height: auto; margin: 0; padding: var(--sp-4) var(--sp-8) var(--sp-8);
+  display: flex; flex-direction: column; background: var(--bg); border: 0; border-right: var(--hair) solid var(--line); border-radius: 0; box-shadow: none; }
+html.sb-sub-settings .settings-page .set-rail-h { display: none; }
+html.sb-sub-settings .settings-page .set-rail-top { padding: 0; margin-bottom: var(--sp-8); }
+html.sb-sub-settings .settings-page .set-rail-top input[type=search] { height: var(--sz-ctl); background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-6); box-shadow: none; }
+html.sb-sub-settings .settings-page .set-rail-scroll { padding: 0; margin: 0; }
+/* 目录的滚动条：细、平时透明，鼠标进到目录里才出现（Vercel 侧栏不常驻滚动条） */
+html.sb-sub-settings .settings-page .set-rail-scroll { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+html.sb-sub-settings .settings-page .set-rail-scroll:hover { scrollbar-color: var(--scroll) transparent; }
+html.sb-sub-settings .settings-page .set-rail-scroll::-webkit-scrollbar { width: var(--hair-6); }
+html.sb-sub-settings .settings-page .set-rail-scroll::-webkit-scrollbar-thumb { background: transparent; }
+html.sb-sub-settings .settings-page .set-rail-scroll:hover::-webkit-scrollbar-thumb { background: var(--scroll); }
+html.sb-sub-settings .settings-page .set-rail-foot { border-top: var(--hair) solid var(--line); padding: var(--sp-8) var(--sp-8) 0; margin: 0 calc(-1 * var(--sp-8)); }
+/* 目录行与主导航同一套：32 高、圆角 6、当前项浅灰底正文色、不要左色条 */
+.settings-page .set-rail-g { padding: var(--sp-12) var(--sp-8) var(--sp-4); }
+.settings-page .set-rail-g .t { font-size: var(--fs-12); font-weight: 500; color: var(--sub); }
+.settings-page .set-rail-g .n { display: none; }
+.settings-page .set-rail-i { height: var(--sz-ctl); min-height: 0; padding: 0 var(--sp-8); border-radius: var(--radius-6); border: 0;
+  color: var(--sub); font-size: var(--fs-14); font-weight: 500; background: transparent; }
+.settings-page .set-rail-i:hover { background: var(--control-hover); color: var(--txt); }
+.settings-page .set-rail-i:hover .set-rail-ic { color: inherit; }
+.settings-page .set-rail-i.on { background: var(--sel-bg); color: var(--acc); font-weight: 600; box-shadow: inset 0 0 0 var(--hair) var(--acc-line-32); }
+.settings-page .set-rail-i.on .set-rail-ic { color: inherit; }
+/* ---------- 6c. 设置页正文：去掉卡里的小框 ----------
+   账号卡是唯一一层框；卡里的状态、能力、型号数、余额都改成纯文字 / 文字按钮，不再各带一圈描边和底色。 */
+.settings-page .fsum { border: 0; background: transparent; padding-left: 0; padding-right: 0; }
+.settings-page .fcard-ic { background: transparent; border: var(--hair) solid var(--line); }
+.settings-page :is(.keytoggle, .capcell, .st, .st-btn, .balnow, .crow .ghost.mini) { border-color: transparent; box-shadow: none; }
+.settings-page :is(.keytoggle, .crow .ghost.mini) { background: transparent; color: var(--sub); }
+.settings-page :is(.keytoggle, .crow .ghost.mini):hover:not(:disabled) { background: var(--control-hover); color: var(--txt); }
+.settings-page .crow .ghost.mini b { color: var(--txt); }
+.settings-page :is(.st, .st-btn) { background: transparent; color: var(--sub); padding-left: var(--sp-4); padding-right: var(--sp-4); }
+.settings-page :is(.st, .st-btn).on { color: var(--acc); }
+.settings-page :is(.st, .st-btn).on, .settings-page .fcard-badge .st { background: transparent; border-color: transparent; }
+.settings-page .st-btn.on:hover:not(:disabled) { background: var(--control-hover); }
+.settings-page .capcell.on { background: var(--sel-bg); border-color: var(--acc-line-32); color: var(--acc); }
+.settings-page .capcell:not(.on) { border-color: transparent; }
+.settings-page .keytoggle { background: transparent; border-color: transparent; }
+/* 筛选胶囊（全部 / 图片生成 …）：Vercel 式标签条 —— 未选只是文字，选中是一块浅灰底 */
+.settings-page .filters .fchip { border-color: transparent; background: transparent; color: var(--sub); box-shadow: none; }
+.settings-page .filters .fchip:hover { background: var(--control-hover); color: var(--txt); }
+.settings-page .filters .fchip.on { background: var(--sel-bg); color: var(--acc); border-color: var(--acc-line-32); }
+.settings-page :is(.st, .st-btn).on::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: var(--radius-999);
+  background: currentColor; margin-right: var(--sp-4); vertical-align: middle; }
+.settings-page .st-btn:hover:not(:disabled) { background: var(--control-hover); }
+.settings-page .capcell { background: transparent; color: var(--sub); }
+.settings-page .capcell.on { background: var(--sel-bg); color: var(--acc); }
+.settings-page .balnow { background: transparent; padding-right: 0; }
+.settings-page .crow { border-color: transparent; }
+.settings-page .cg { background: transparent; color: var(--sub); }
+.settings-page .set-group > .set-group-h::before { display: none; }
+.settings-page .set-group > .set-group-h { gap: 0; }
+/* ---------- 6h. 右边空着：内容铺满可用宽度 ---------- */
+/* 设置页：分组不再限 1040px，供应商卡片按宽度自动排成 2～4 列 */
+.settings-page .set-group { max-width: none; }
+/* 卡片底部的勾选项：框和字之间留空 */
+.settings-page label:has(> input[type=checkbox]) { display: inline-flex; align-items: center; gap: var(--sp-4); }

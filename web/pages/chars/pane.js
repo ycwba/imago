@@ -92,7 +92,7 @@ export function createPane(ctx) {
     let html = '';
     /* 下拉里显示的是**现在生效的那一个**（这一处挑的 → 设置页那个默认 → 注册表里第一个）。 */
     try { html = D.Pipe.modelSelectHTML(ctx.REG, { kind: kind, mode: mode, value: ctx.effKey(kind, mode, cur), emptyText: empty }); }
-    catch (e) { html = '<span class="ui-hint">' + empty + '</span>'; }
+    catch (e) { html = '<span class="hint">' + empty + '</span>'; }
     return html.replace('<select ', '<select class="gen-model"'
       + (rowId ? ' data-row-model="' + esc(rowId) + '"' : '') + ' ');
   }
@@ -181,7 +181,7 @@ export function createPane(ctx) {
     }
     out.push('<label class="pane-field"><span>' + esc(kf.bio.lab) + '</span>'
       + '<input class="ui-inp" data-f="bio" value="' + esc(c.bio || '') + '" placeholder="' + esc(kf.bio.ph) + '"></label>');
-    if (D.isPropItem(c)) out.push('<div class="ui-hint">道具只有一张图。</div>');
+    if (D.isPropItem(c)) out.push('<div class="hint">道具只有一张图。</div>');
     return out.join('');
   }
 
@@ -222,13 +222,13 @@ export function createPane(ctx) {
     /* 身份锚点：认人最准的那一张 */
     const anchors = faces.length > 1
       ? '<div class="pane-mrow"><div class="pane-mt">身份锚点</div>'
-        + '<div class="ui-hint">出图与参考优先用它。</div>'
+        + '<div class="hint">出图与参考优先用它。</div>'
         + '<div class="pane-anchors">' + faces.map((f, i) => {
           const on = f.src === c.anchor;
           return '<button class="pane-anchor' + (on ? ' on' : '') + '" type="button" data-d-act="setanchor" data-src="' + esc(f.src) + '">'
             + ctx.thumbImg(f.src) + '<span>' + (f.src === pic ? '预览图' : '候选 ' + (i + 1)) + '</span></button>';
         }).join('') + '</div>'
-        + '<div class="ui-hint" style="margin-top:var(--sp-8)">参考图质量：<span data-q="' + esc(c.id) + '">正在量…</span></div>'
+        + '<div class="hint" style="margin-top:var(--sp-8)">参考图质量：<span data-q="' + esc(c.id) + '">正在量…</span></div>'
         + '</div>'
       : '';
     return hero + (errHTML ? '<div class="pane-err">' + errHTML + '</div>' : '') + bar + anchors + cands;
@@ -258,7 +258,7 @@ export function createPane(ctx) {
         + countHTML(cap, rg.count || 1, '张', a.id) + '</span>'
         + '<button type="button" class="ui-linkbtn" data-a="assetregen" data-id="' + esc(a.id) + '">重出这一张</button>'
         + '<button type="button" class="ui-linkbtn" data-a="assetclear" data-id="' + esc(a.id) + '" data-label="' + esc(lab) + '">去掉这一张</button>'
-        + (libProps.length ? '<span class="pane-props">' + props + '</span>' : '<span class="ui-hint sm">还没有道具</span>')
+        + (libProps.length ? '<span class="pane-props">' + props + '</span>' : '<span class="hint sm">还没有道具</span>')
         + '</div>';
     }).join('');
     /* 加一张：名字 / 模板 / 自定义描述 / 型号 / 张数 —— 五样各管一件事。
@@ -294,7 +294,7 @@ export function createPane(ctx) {
   function useBody(c) {
     const uses = ctx.refUse.get(String(c.name || '')) || [];
     return uses.slice(0, 12).map(u => '<div class="pane-use"><span>' + esc(u.pname) + '</span><span>' + esc(u.shname) + '</span><span>' + esc(u.sname) + '</span></div>').join('')
-      + (uses.length > 12 ? '<div class="ui-hint">还有 ' + (uses.length - 12) + ' 处</div>' : '');
+      + (uses.length > 12 ? '<div class="hint">还有 ' + (uses.length - 12) + ' 处</div>' : '');
   }
 
   /* ---------- 各区标题行上的计数与生成中 ---------- */

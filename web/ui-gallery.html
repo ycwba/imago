@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="styles/fonts.css">
 <link rel="stylesheet" href="styles/tokens.css">
 <link rel="stylesheet" href="styles/ui.css">
-<link rel="stylesheet" href="styles/vercel.css">
+<script src="shell-boot.js"></script>
 <link rel="stylesheet" href="styles/ui-gallery.css">
 <script src="ui-gallery.js" defer></script>
 </head>
@@ -30,8 +30,8 @@
 <section class="gal-sec"><h2>标签 · 小胶囊按钮 · 胶囊选项</h2><div class="gal-row">
   <span class="ui-tag">默认</span><span class="ui-tag is-line">描边</span><span class="ui-tag is-acc">强调</span>
   <span class="ui-tag is-ok">完成</span><span class="ui-tag is-warn">待确认</span><span class="ui-tag is-err">失败</span>
-  <button class="ui-chipbtn" type="button">重新搜</button><button class="ui-chipbtn on" type="button">高级 (3)</button>
-  <button class="ui-pill" type="button">胶囊选项</button>
+  <button class="chip sm" type="button">重新搜</button><button class="chip sm on" type="button">高级 (3)</button>
+  <button class="chip" type="button">胶囊选项</button>
 </div></section>
 
 <section class="gal-sec"><h2>输入 · 分段 · 勾选</h2><div class="gal-row">
@@ -40,16 +40,16 @@
   <label class="pf-check-l"><input type="checkbox" checked><span>带文字的勾选</span></label>
   <select><option>原生下拉（页面里由 Dropdowns 包装）</option></select>
 </div>
-<div class="ui-toolbar gal-mt"><input class="ui-inp" placeholder="工具行：搜索框吃满"><button class="ui-chipbtn" type="button">只用 AI 选的</button><button class="ui-chipbtn" type="button">全不选</button></div>
+<div class="ui-toolbar gal-mt"><input class="ui-inp" placeholder="工具行：搜索框吃满"><button class="chip sm" type="button">只用 AI 选的</button><button class="chip sm" type="button">全不选</button></div>
 </section>
 
 <section class="gal-sec"><h2>卡片</h2><div class="gal-grid2">
-  <section class="ui-card"><div class="ui-card-head"><b>中国联通标志</b><span class="ui-tag is-line">物品</span><span class="ui-tag is-warn">待确认</span><button class="ui-chipbtn ui-card-act" type="button">不要这一项</button></div>
+  <section class="ui-card"><div class="ui-card-head"><b>中国联通标志</b><span class="ui-tag is-line">物品</span><span class="ui-tag is-warn">待确认</span><button class="chip sm ui-card-act" type="button">不要这一项</button></div>
     <div class="hint">剧本点明吉祥物通通的场景，服装与背景板上会出现官方标志。</div>
-    <div class="ui-toolbar"><input class="ui-inp" value="China Unicom logo"><button class="ui-chipbtn" type="button">重新搜</button></div>
+    <div class="ui-toolbar"><input class="ui-inp" value="China Unicom logo"><button class="chip sm" type="button">重新搜</button></div>
     <div class="ui-tilegrid"><button class="ui-tile on" type="button"><span class="gal-ph"></span><span class="ui-tile-cap">chinaunicom.com</span></button><button class="ui-tile" type="button"><span class="gal-ph"></span><span class="ui-tile-cap">wikipedia.org</span></button><button class="ui-tile" type="button"><span class="gal-ph"></span><span class="ui-tile-cap">brand.cn</span></button></div>
   </section>
-  <section class="ui-card off"><div class="ui-card-head"><b>置灰的一项</b><span class="ui-tag">风格</span><button class="ui-chipbtn ui-card-act" type="button">恢复</button></div><div class="empty sm">没搜到可用的图，换个词试试</div></section>
+  <section class="ui-card off"><div class="ui-card-head"><b>置灰的一项</b><span class="ui-tag">风格</span><button class="chip sm ui-card-act" type="button">恢复</button></div><div class="empty sm">没搜到可用的图，换个词试试</div></section>
   <div class="card-surface gal-pad"><b>浮起卡片 .card-surface</b><div class="hint">网格里的作品 / 素材卡</div></div>
 </div></section>
 

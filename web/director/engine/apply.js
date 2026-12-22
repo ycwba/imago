@@ -715,7 +715,7 @@ async function webPicPick(S, items, v) {
     if (!root) return;
     root.innerHTML = items.map((it, k) => '<section class="ui-card wsp-item' + (it.skip ? ' off' : '') + '" data-k="' + k + '">'
       + '<div class="ui-card-head"><b>' + window.esc(it.name) + '</b>' + tags(it, k)
-      + '<button type="button" class="ui-chipbtn ui-card-act" data-skip="' + k + '">' + (it.skip ? '恢复' : '不要这一项') + '</button></div>'
+      + '<button type="button" class="chip sm ui-card-act" data-skip="' + k + '">' + (it.skip ? '恢复' : '不要这一项') + '</button></div>'
       + (it.why ? '<div class="wsp-why">' + window.esc(it.why) + '</div>' : '')
       + (it.skip ? '' : (
         (it.use.includes('confirm') && it.question

@@ -1582,7 +1582,7 @@ window.UI_PREFS = {
     { id: 'store', name: '产物存哪、读哪' },
   ],
   rows: [
-    { key: 'dir_palette', group: 'look', name: '主题配色', kind: 'seg', def: 'ocean', keep: 1,
+    { key: 'dir_palette', group: 'look', name: '主题配色', kind: 'seg', def: 'ocean', keep: 1, swatches: 1,
       opts: [['ocean', '海洋'], ['teal', '青碧'], ['berry', '莓果'], ['amber', '琥珀']] },
     { key: 'dir_theme', group: 'look', name: '日间 / 夜间', kind: 'seg', def: 'system', keep: 1,
       opts: [['light', '浅色'], ['dark', '深色'], ['system', '跟随系统']] },

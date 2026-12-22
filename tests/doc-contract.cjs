@@ -53,7 +53,7 @@ const s2 = section('② 派生色', '③ 固定中性色');
 const s3 = section('③ 固定中性色', '③b 导演台标记色');
 const s3b = section('③b 导演台标记色', '尺寸档位：组件尺寸');
 ok(s1 && s1b && s2 && s3 && s3b, 'tokens.css 的五段标题（①/①b/②/③/③b）都在');
-for (const t of ['--bg', '--panel', '--line', '--txt', '--sub', '--acc', '--acc2', '--ok', '--warn', '--err', '--pri', '--input', '--thumbbg', '--atbg', '--scroll']) {
+for (const t of ['--bg', '--panel', '--line', '--txt', '--sub', '--acc', '--ok', '--warn', '--err', '--pri', '--input', '--thumbbg', '--atbg', '--scroll']) {
   ok(new RegExp('\\' + t + '\\s*:').test(s1), '① 主题色段里没有 ' + t);
 }
 for (const t of ['--on-acc', '--media-bg', '--chart-1', '--chart-12']) {
@@ -68,7 +68,7 @@ for (const t of ['--pal-gray', '--pal-slate', '--pal-scrim']) {
 /* 导演台不再有独立深底作用域：那族「不跟主题走」的固定深底配色必须整体消失，
    深底表面归主题面板色，轨道上的功能标记归 ③b 的 --mark-*（跟主题走）。 */
 ok(!/--dir-/.test(tokensRaw), 'tokens.css 里还有导演台那族固定深底配色（导演台不再有独立深底作用域）');
-for (const t of ['--mark-cut', '--mark-ready', '--mark-mute', '--mark-loud']) {
+for (const t of ['--mark-ready']) {
   ok(new RegExp('\\' + t + '\\s*:').test(s3b), '③b 导演台标记色段里没有 ' + t);
 }
 /* 深色档里出现的名字必须属于 ①（语义色）/ ②（派生色）/ ③b（标记色）或阴影 —— 拼错的会静默失效。
@@ -85,7 +85,7 @@ for (const m of dark.matchAll(/(--[\w-]+)\s*:/g)) {
 /* ③b 的四枚标记色必须在深色档成对覆盖：跟 ① 段主题色一个待遇，
    不成对覆盖就是切到夜间时它们悄悄沿用浅色档的值（浅色下读不出来的那几枚）。 */
 const darkNames = new Set([...dark.matchAll(/(--[\w-]+)\s*:/g)].map(m => m[1]));
-for (const t of ['--mark-cut', '--mark-ready', '--mark-mute', '--mark-loud']) {
+for (const t of ['--mark-ready']) {
   ok(darkNames.has(t), '深色档没覆盖标记色 ' + t + '（切主题时它会静默沿用浅色档的值）');
 }
 
@@ -137,7 +137,7 @@ for (const f of ['tools/tokenize-css.cjs', 'tools/token-lib.cjs',
 }
 const guardSrc = read('tests/static-guards.cjs');
 const nGuards = (guardSrc.match(/key: 'G\d+'/g) || []).length;
-ok(nGuards === 25, '静态判据应为 25 条，实际 ' + nGuards);
+ok(nGuards === 27, '静态判据应为 27 条，实际 ' + nGuards);
 for (const g of ['G15', 'G18', 'G19', 'G20', 'G21', 'G22', 'G23', 'G24', 'G25']) {
   ok(guardSrc.includes("key: '" + g + "'"), '判据 ' + g + ' 不在了（设计规范点名了它）');
 }

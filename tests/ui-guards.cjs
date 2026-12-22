@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* 界面统一判据（docs/设计规范.md 第 5、6 节）：防止页面样式里再长出第二份组件。
    G1 页面样式（web/styles/spa-*.css、sidebar.css、chat.css）不定义「胶囊组件指纹」：
-      同一条规则里同时有 radius-999 + 高度 sz-chip —— 那是 .ui-tag / .ui-chipbtn 的活儿。
+      同一条规则里同时有 radius-999 + 高度 sz-chip —— 那是 .ui-tag / .chip.sm 的活儿。
    G2 圆角 14 只给弹窗与浮动面板（dialog / #acPanel / #apDlg），页面容器一律 10。
    G3 页面样式不重写禁用态（:disabled 的透明度由公共层统一给）。
    G4 导演台与公共表单不再给下拉加 data-native（绕开公共下拉样式）—— 只认配置条组件自己的那一处。
@@ -40,7 +40,7 @@ for (const f of ['web/director/engine/gen.js', 'web/director/engine/apply.js', '
 ok('G4 导演台不再给下拉加 data-native', !nativeHits.length, nativeHits.join('；'));
 
 const gal = fs.existsSync(path.join(root, 'web/ui-gallery.html')) ? read('web/ui-gallery.html') : '';
-const comps = ['ui-tag', 'ui-chipbtn', 'ui-card', 'ui-card-head', 'ui-toolbar', 'ui-tilegrid', 'ui-tile', 'ui-pickgrid', 'ui-pickrow', 'empty sm', 'ui-note', 'ui-seg', 'ui-pill', 'card-surface'];
+const comps = ['ui-tag', 'chip sm', 'ui-card', 'ui-card-head', 'ui-toolbar', 'ui-tilegrid', 'ui-tile', 'ui-pickgrid', 'ui-pickrow', 'empty sm', 'ui-note', 'ui-seg', 'chip', 'card-surface'];
 const miss = comps.filter(c => gal.indexOf(c) < 0);
 ok('G5 样例页覆盖公共组件层', !!gal && !miss.length, gal ? '样例页缺：' + miss.join('、') : '没有 web/ui-gallery.html');
 

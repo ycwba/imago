@@ -128,15 +128,15 @@ frame-ancestors 'none'; worker-src 'self' blob:
   与压在图片 / 视频上的用 `--pri` + `--on-acc`，压在语义实底上的字墨用 `--panel`。
   卡片动作行不实心（一屏多颗太重）：卡内主操作走 `.card-act-primary`（浅强调底 + 描边）。
 - 状态淡底只有 `--ok-tint` / `--warn-tint` / `--err-tint` 三枚，且必须不透明。
-- 配色块只覆盖 `--acc-base` / `--acc2-base` / `--pri-base`；基色就是 `ocean`（缺省），外置配色只有 `teal` / `berry` / `amber`。
-- 固定色只用于品牌砖、媒体底与图表；导演台用主题语义色，没有独立深底配色一族；只保留 `--mark-*` 四枚标记色（浅深两档成对覆盖）。
+- 配色块只覆盖 `--acc-base` / `--pri-base`（强调族一族：`--acc` 文字档、`--pri` 实心档同源）；基色就是 `ocean`（缺省），外置配色只有 `teal` / `berry` / `amber`。
+- 固定色只用于品牌砖、媒体底与图表；导演台用主题语义色，没有独立深底配色一族；只保留 `--mark-ready` 一枚标记色（浅深两档成对覆盖）。
 - 页面品牌差异只在该页根类下覆盖一个变量，并写明理由。
 
 ### 主题
 - 两根轴：`html[data-theme]` 只放 `light` / `dark`；`html[data-palette]` 放配色名。
 - 解析只有 `web/shell-boot.js` 的 `window.__themeApply`（含跟随系统）；直接写 `dataset.theme` 会绕过它。
 - 日夜三档（浅色 / 深色 / 跟随系统）只有设置页「外观与界面」与左下角那颗主题按钮两处入口，写的是同一个键 `dir_theme`；左下角那颗点一下换一档（浅色 → 深色 → 跟随系统），当前档由 `__sbThemePaint` 画成图标与名字。
-- `tokens.css` 同时按两轴声明 `color-scheme`。
+- `tokens.css` 按 `data-theme` 轴声明 `color-scheme`（配色轴不影响它）。
 
 ### 布局
 - 页面外壳只有三种：`.page-shell`（素材库 / 资产库 / 收藏 / 用量 / 设置）、`.wb`（工作台）、`.sidebar`（全站外壳）。
@@ -146,7 +146,7 @@ frame-ancestors 'none'; worker-src 'self' blob:
 - 页面根恒用 `--bg` 平色；主体与页头铺满内容区，不限宽、不居中。
 - 工作台左栏 = `.wb-body`（滚）+ `.wb-dock`（钉底：估价 / 生成 / 状态）；谁在滚用 `Wb.viewport.host(el)` 现问；原始请求归正文。
 - 素材库与工作台整屏不滚；导演台整页不滚；设置页左目录轨（272px，`--setrail-w`）与右 15 卡文档各滚各的，滚动只走 `scrollToEl`。
-- 卡片网格统一走 vercel 卡片主题的 `--card-w`（248px）作**最小列宽**：同一排的卡等宽拉伸到贴满整行（`minmax(min(100%, --card-w), 1fr)`），右缘不留死空间，最后一行天然留一个卡位；`--sz-card`（268px）与 `--sz-card-sm`（200px）仍是部件尺寸档。竖排卡等高由网格 stretch 得到，不钉动作区行数。
+- 卡片网格统一走令牌 `--card-w`（248px）作**最小列宽**：同一排的卡等宽拉伸到贴满整行（`minmax(min(100%, --card-w), 1fr)`），右缘不留死空间，最后一行天然留一个卡位；`--sz-card`（268px）与 `--sz-card-sm`（200px）仍是部件尺寸档。竖排卡等高由网格 stretch 得到，不钉动作区行数。
 - 翻页行：普通页在页底；工作台并在右栏结果区上方，与搜索同一排。
 - 页面根元素统一 `class="page-main <id>-page <外壳类>"`；页面差异只在 `web/styles/spa-<id>.css` 且挂在该页根类下。
 - 断点：媒体查询不能引用变量，**当前登记的 6 档：340 / 520 / 760 / 900 / 1100 / 1200**；改档位同步 `tests/support.cjs` 的 `BREAKPOINTS` 与本行（G22 / doc-contract）。
@@ -160,8 +160,8 @@ frame-ancestors 'none'; worker-src 'self' blob:
   - 页头：`.phead` `.phead-id` `.phead-meta` `.phead-sub` `.phead-acts` `.phead-chip`
   - 卡片：`.card` `.card-surface` `.task` `.ap-item` `.plate` `.exp` `.why` `.exp-acts` `.band`
   - 按钮：`.pri` `.ghost` `.tool` `.ui-linkbtn`
-  - 分段 / 芯片：`.ui-seg` `.chip`
-  - 徽标 / 提示：`.ui-tag` `.ui-note` `.list-note` `.srcbadge`；说明行 `.hint`；行内彩色文字 `.t-sub` `.t-ok` `.t-warn` `.t-err` `.t-acc`
+  - 分段 / 芯片：`.ui-seg` `.chip`（小档 `.chip.sm`；原 ui-pill/ui-chipbtn 已并入）
+  - 徽标 / 提示：`.ui-tag` `.ui-note` `.list-note` `.srcbadge`；说明行 `.hint`（原 ui-hint 已并入）；行内彩色文字 `.t-sub` `.t-ok` `.t-warn` `.t-err` `.t-acc`
   - 表单：`.pgroup` `.dd` `.dd-list` `.dd-btn` `.search` `.ui-inp` `.ui-in` `.pinl` `.split-opts`
   - 空态 / 加载：`.empty` `.ui-wait`
   - 工具条 / 视图 / 分页：`.toolbar` `.viewtoggle` `.pager-row` `.pginfo`

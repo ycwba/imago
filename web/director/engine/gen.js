@@ -1072,7 +1072,7 @@ async function genAllScopeDialog(plan) {
       + '<div class="bcfg" data-u="' + esc(u) + '" data-sh="' + esc(sh.id) + '">'
       + CfgStrip.html({ u: u }, shotAdapter(sh), { u: u, model: false })
       + '</div>'
-      + '<button type="button" class="ui-chipbtn bcfg-clear" data-role="cfg-clear" data-sh="' + esc(sh.id) + '">清除单独设置</button>'
+      + '<button type="button" class="chip sm bcfg-clear" data-role="cfg-clear" data-sh="' + esc(sh.id) + '">清除单独设置</button>'
       + '</div></details>';
   };
   /* 这一镜最后会用哪一型 / 哪一档 / 几秒：镜头行上直接写出来，不展开也能看见。 */

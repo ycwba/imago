@@ -18,6 +18,8 @@
      G16 `createElement('video')` 只许出现在 web/media-backend.js
      G24 公共件之外不许手写「滚动位存取对」（读 scrollTop → 重画 → 原样写回；还原只许 Wb.viewport 一份，表必须空）
      G25 样式表里不许有「没有选择器的孤儿声明块」（选择器那一行被删掉 = 整块被 CSS 错误恢复吞掉）
+     G26 悬浮是中性信号：:hover 规则不许引用强调令牌（选中/实心/链接除外）
+     G27 --pri 只作实底，不许当文字墨（color: var(--pri) 深色下读不出字）
    存量违例一律**登记在案**（下面的表），基线只许减不许增：新出现一条身份就直接红。
    表是数据表，不是一堆 `|| true`；`GUARD_WRITE=1 node tests/static-guards.cjs` 会按现状重打表，
    收敛之后照抄粘回来即可。
@@ -542,7 +544,7 @@ function styleSources() {
 }
 /* G19 主题是三层：① 段只放别名（--bg: var(--bg-base)），①a 放全站唯一的浅色真值
    （--bg-base:#f2f3f9），深色档由基色现算（--bg: oklch(from var(--bg-base) 0.160 c h)）。
-   配色块只覆盖 --acc-base / --acc2-base / --pri-base 三枚，且只能单挂 data-palette。
+   配色块只覆盖 --acc-base / --pri-base 两枚，且只能单挂 data-palette。
    三层各有各的坏法，分开数：
      · 别名不指基色 / 基色没定义 / 基色没有别名 —— 换色时有一层空转；
      · 深色档里写 *-base 或写死色值 —— 浅色那份真值被盖掉、深色不再跟着配色走；
@@ -625,11 +627,11 @@ function detectThemePair(file, src) {
     if (!hit) { out[file + '#配色块的选择器必须单挂 data-palette：' + sel.slice(0, 60)] = 1; continue; }
     if (hit[1] === 'ocean') out[file + '#ocean 就是 ①a 的基色，不该有自己的块'] = 1;
     const body = declsOf(m[2]);
-    const extra = [...body.keys()].filter(k => !['--acc-base', '--acc2-base', '--pri-base'].includes(k));
+    const extra = [...body.keys()].filter(k => !['--acc-base', '--pri-base'].includes(k));
     if (extra.length) out[file + '#' + hit[1] + ' 块里多写了 ' + extra.join(' / ') + '（配色只换强调色）'] = 1;
     const acc = body.get('--acc-base') || '';
     if (!/^#[0-9a-fA-F]{6}$/.test(acc)) out[file + '#' + hit[1] + ' 的 --acc-base 不是六位色值：' + acc] = 1;
-    for (const k of ['--acc2-base', '--pri-base']) {
+    for (const k of ['--pri-base']) {
       if (body.get(k) !== 'var(--acc-base)') out[file + '#' + hit[1] + ' 的 ' + k + ' 必须等于 var(--acc-base)'] = 1;
     }
   }
@@ -680,7 +682,7 @@ function publicClasses() {
   for (const f of ['web/styles/ui.css', 'web/styles/wb.css']) {
     try {
       const src = S.read(f);
-      for (const m of src.matchAll(/(^|[},])\s*\.(-?[_a-zA-Z][\w-]*)/g)) publicClassCache.add(m[2]);
+      for (const m of src.matchAll(/(^|[},])\s*\.(-?[_a-zA-Z][\w-]*)/g)) if (!m[2].endsWith('-page')) publicClassCache.add(m[2]); /* 页根类不是公共件 */
     } catch (e) { /* 公共层读不到：集合为空，等于不报（保守） */ }
   }
   return publicClassCache;
@@ -960,6 +962,37 @@ function detectHookBackdoor(file, src) {
   return out;
 }
 
+
+/* G26 悬浮 = 中性、选中 = 强调：hover 规则引用强调族令牌，就会和选中态撞脸，
+   用户分不清「划过去了」还是「已经选中」。豁免只有三类：选择器本身带选中态
+   （.on/.active/.sel/.is-sel，不是 :not(.on)）、实心主按钮（.pri/.tool.acc 本来就是强调底）、
+   纯链接 a:hover（链接没有选中态，强调色是它的可点信号）。现状 0 处，守住不回潮。 */
+const G26_HOVER_ACC = [];
+function detectHoverAcc(file, src) {
+  const out = {};
+  for (const r of cssRulesOf(src)) {
+    if (!r.sel.includes(':hover')) continue;
+    if (!/var\(--(?:acc|sel-bg|pri)/.test(r.body)) continue;
+    const parts = r.sel.split(',').map(x => x.trim());
+    const bad = parts.filter(sel => sel.includes(':hover')
+      && !/\.(?:on|active|sel|is-sel)(?![\w-])/.test(sel.replace(/:not\([^)]*\)/g, ''))
+      && !sel.includes('.tool.acc') && !/(^|[\s>+~])\.pri(?![\w-])/.test(sel)
+      && !/(^|[\s>+~])a:hover/.test(sel));
+    if (bad.length) out[file + '#hover 引用强调令牌：' + bad[0].slice(0, 60)] = 1;
+  }
+  return out;
+}
+/* G27 --pri 是实心档（深色下压暗给白字），当文字墨压在选中底上只有约 2:1。
+   文字墨只许 --acc；--pri 只出现在 background/border/accent-color。现状 0 处。 */
+const G27_PRI_INK = [];
+function detectPriInk(file, src) {
+  const out = {};
+  for (const r of cssRulesOf(src)) {
+    if (/(?:^|;)\s*color\s*:\s*var\(--pri\)/.test(r.body)) out[file + '#color: var(--pri)：' + r.sel.slice(0, 60)] = 1;
+  }
+  return out;
+}
+
 const GUARDS = [
   { key: 'G1', title: 'innerHTML 串里的内联事件', table: G1_INLINE_HANDLER, kind: 'entries', detect: detectInlineHandler,
     sample: `const h = '<button onclick="doThing()">按</button>';`,
@@ -1027,8 +1060,8 @@ const GUARDS = [
     ok: `.demo-a { padding: var(--sp-8); font-size: var(--fs-12); border-radius: var(--radius-6); color: var(--pri); }` },
   { key: 'G19', title: '主题色深浅两档（基色 + 推导 + 配色块）必须成对覆盖', table: G19_THEME_PAIR, kind: 'entries', detect: detectThemePair,
     sources: () => ['web/styles/tokens.css'], sampleFile: 'web/styles/tokens.css', okFile: 'web/styles/tokens.css',
-    sample: `:root { /* ① 主题色 */ --bg: var(--bg-base); --txt: #000; --bg-base:#f2f3f9; --txt-base:#23262f; /* ①b */ }\n/* ② 派生色 */\nhtml[data-theme="dark"] { --bg: #111; --txt: oklch(from var(--txt-base) 0.955 c h); }\nhtml[data-theme="dark"][data-palette="teal"] { --acc-base:#2563eb; --acc2-base:var(--acc-base); --pri-base:var(--acc-base); }`,
-    ok: `:root { /* ① 主题色 */ --bg: var(--bg-base); --txt: var(--txt-base); --bg-base:#f2f3f9; --txt-base:#23262f; /* ①b */ }\n/* ② 派生色 */\nhtml[data-theme="dark"] { --bg: oklch(from var(--bg-base) 0.160 c h); --txt: oklch(from var(--txt-base) 0.955 c h); --shadow-1:0 1px 2px rgba(0,0,0,.35); }\nhtml[data-palette="teal"] { --acc-base:#2563eb; --acc2-base:var(--acc-base); --pri-base:var(--acc-base); }` },
+    sample: `:root { /* ① 主题色 */ --bg: var(--bg-base); --txt: #000; --bg-base:#f2f3f9; --txt-base:#23262f; /* ①b */ }\n/* ② 派生色 */\nhtml[data-theme="dark"] { --bg: #111; --txt: oklch(from var(--txt-base) 0.955 c h); }\nhtml[data-theme="dark"][data-palette="teal"] { --acc-base:#2563eb; --pri-base:var(--acc-base); }`,
+    ok: `:root { /* ① 主题色 */ --bg: var(--bg-base); --txt: var(--txt-base); --bg-base:#f2f3f9; --txt-base:#23262f; /* ①b */ }\n/* ② 派生色 */\nhtml[data-theme="dark"] { --bg: oklch(from var(--bg-base) 0.160 c h); --txt: oklch(from var(--txt-base) 0.955 c h); --shadow-1:0 1px 2px rgba(0,0,0,.35); }\nhtml[data-palette="teal"] { --acc-base:#2563eb; --pri-base:var(--acc-base); }` },
   { key: 'G21', title: '透明度只许从 --a-* 阶梯里取（不许自己编百分比）', table: G21_ALPHA, kind: 'counts', detect: detectAlphaLadder,
     sources: styleSources, sampleFile: 'web/styles/synthetic.css', okFile: 'web/styles/synthetic.css',
     sample: `.demo-a { background: color-mix(in srgb, var(--acc) 7%, transparent); }`,
@@ -1053,6 +1086,14 @@ const GUARDS = [
     sources: cssFiles, sampleFile: 'web/styles/synthetic.css', okFile: 'web/styles/synthetic.css',
     sample: `.demo-a { color: var(--pri); }\nheight: var(--sz-chip); border: var(--hair) solid var(--line); }`,
     ok: `.demo-a { color: var(--pri); }\ninput:focus { border-color: var(--acc); }\n@media (max-width: 760px) { .demo-a { color: var(--acc); } }\n@keyframes demo-spin { from { opacity: 0; } to { opacity: 1; } }\n.demo-b { background: url("data:image/svg+xml;charset=utf8,%3Csvg%3E"); content: "}"; }` },
+  { key: 'G26', title: '悬浮不许引用强调令牌（悬浮中性、选中强调）', table: G26_HOVER_ACC, kind: 'entries', detect: detectHoverAcc,
+    sources: () => [...cssFiles(), 'web/director/template.html'], sampleFile: 'web/styles/synthetic.css', okFile: 'web/styles/synthetic.css',
+    sample: `.demo-a:hover { border-color: var(--acc); }\n.demo-b:hover:not(.on) { background: var(--sel-bg); }`,
+    ok: `.demo-a:hover { border-color: var(--line-strong); background: var(--control-hover); }\n.demo-a.on:hover { background: var(--sel-bg); color: var(--acc); }\n.demo-l a:hover { color: var(--acc); }` },
+  { key: 'G27', title: '--pri 只作实底，不许当文字墨', table: G27_PRI_INK, kind: 'entries', detect: detectPriInk,
+    sources: () => [...cssFiles(), 'web/director/template.html'], sampleFile: 'web/styles/synthetic.css', okFile: 'web/styles/synthetic.css',
+    sample: `.demo-a.is-sel { background: var(--sel-bg); color: var(--pri); }`,
+    ok: `.demo-a.is-sel { background: var(--sel-bg); color: var(--acc); }\n.demo-p { background: var(--pri); color: var(--on-acc); }` },
 ];
 
 /* ============================ 跑 ============================ */

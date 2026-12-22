@@ -79,9 +79,9 @@ for (const p of R.pages || []) {
   VIEWS[p.file] = lazy(() => {
     preloadModule(p.src);
     for (const m of p.chunk || []) preloadModule(m);
-    if (p.css) ensureCss(p.css, 'spa-' + p.id);
+    const cssP = p.css ? ensureCss(p.css, 'spa-' + p.id) : Promise.resolve();
     const reqs = p.scripts && p.scripts.length ? (p.needs || []).concat(p.scripts) : p.needs;
-    return Promise.all([window.__spaNeeds(reqs), import(p.src)]).then(a => a[1]);
+    return Promise.all([window.__spaNeeds(reqs), import(p.src), cssP]).then(a => a[1]);
   });
 }
 

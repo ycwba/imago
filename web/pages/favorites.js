@@ -551,13 +551,13 @@ export default {
       if (!box) return;
       if (view.value !== 'compact') { cols.value = 1; box.style.setProperty('--fav-cols', '1'); return; }
       const w = box.clientWidth || 1;
-      /* 格宽与缝读 CSS 令牌（--card-w / --card-gap，vercel.css 6k）：与其他几页同一张卡 */
+      /* 格宽与缝读 CSS 令牌（--card-w / --card-gap）：与其他几页同一张卡 */
       const cs = getComputedStyle(box);
       const cw = parseFloat(cs.getPropertyValue('--card-w')) || 248;
       /* P5.3：同一只容器重复调 getComputedStyle 是两次强制布局读数，这里复用上面那份。 */
       const gp = parseFloat(cs.rowGap) || 16;
       const c = window.matchMedia && window.matchMedia('(max-width: 760px)').matches
-        ? (window.innerWidth <= 340 ? 1 : 2)                                   /* 手机：一 / 两列铺满（与 vercel.css 6l 同口径） */
+        ? (window.innerWidth <= 340 ? 1 : 2)                                   /* 手机：一 / 两列铺满（与窄窗卡片规则同口径） */
         : Math.max(1, Math.floor((w + gp) / (cw + gp)));
       cols.value = c;
       box.style.setProperty('--fav-cols', String(c));

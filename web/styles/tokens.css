@@ -24,10 +24,10 @@
   /* ---------- ① 主题色：深浅两档**必须成对覆盖** ----------
      这一段只有**别名**（--bg: var(--bg-base)）：语义名不变，取值指到 ①a 的同名基色。
      浅色那一份真值只在 ①a 写一次；深色那一份在文件末尾**由基色现算**（oklch 只换亮度），
-     换配色只覆盖三枚基色（--acc-base / --acc2-base / --pri-base，见文件末尾的配色块）。
+     换配色只覆盖强调族两枚基色（--acc-base / --pri-base，见文件末尾的配色块）。
      凡是界面上的「文字 / 描边 / 底色 / 状态」都从这里取，别再挑固定色。 */
   --bg: var(--bg-base); --panel: var(--panel-base); --panel2: var(--panel2-base); --line: var(--line-base);
-  --txt: var(--txt-base); --sub: var(--sub-base); --acc: var(--acc-base); --acc2: var(--acc2-base);
+  --txt: var(--txt-base); --sub: var(--sub-base); --acc: var(--acc-base);
   --ok: var(--ok-base); --warn: var(--warn-base); --err: var(--err-base); --pri: var(--pri-base); --input: var(--input-base);
   --thumbbg: var(--thumbbg-base);
   --atbg: var(--atbg-base);
@@ -38,23 +38,20 @@
        oklch(from var(--x-base) <L> c h)
      只换亮度，色相与彩度跟着基色走 —— 换一套配色，深浅两档一起换。
      ⚠ 相对色语法要 Chrome / Edge 119+。 */
-  --bg-base:#f3f6fb; --panel-base:#ffffff; --panel2-base:#e9eff7; --line-base:#d7e0eb;
-  --txt-base:#182333; --sub-base:#465568; --acc-base:#2f52ab; --acc2-base:#2f52ab;
-  --ok-base:#167449; --warn-base:#955a06; --err-base:#b8383b; --pri-base:#2f52ab; --input-base:#e9f0f9;
-  /* 红与橙比「好看的那一档」更深一档：这两枚不只当底色，还直接当**文字墨**用
-     （「删除 / 卸载」这类危险按钮、状态牌、警告条），而它们落的那几块浅底本身就不是白的 ——
-     `--panel2` / `--input` 是 (233,239,247) 那一档。旧值当墨压上去是红 4.39 / 橙 4.26，读不出正文。
-     压深之后同一格是红 4.95 / 橙 4.85，浅档的「掏白墨压实底」也跟着从 5.08 / 4.92 抬到 5.73 / 5.61。
-     深色档不受这一档影响：那里写的是 `oklch(from var(--x-base) <固定L> c h)`，
-     换的又基本只是亮度，彩度与色相几乎原地 —— 实测深色那一枚红仍是 5.75:1（离 panel）。
-     绿（`--ok-base`）没跟着压：它当墨在最暗的那块浅底上已有 5.00:1。 */
-  --thumbbg-base:#dfe7f2;
-  --atbg-base: rgba(34, 42, 54, .12);
-  --scroll-base:#8493a6;
+  --bg-base:#f7f7f8; --panel-base:#ffffff; --panel2-base:#f0f0f2; --line-base:#e4e4e7;
+  --txt-base:#17181a; --sub-base:#62666d; --acc-base:#4a55c4;
+  --ok-base:#077a42; --warn-base:#8a5a0d; --err-base:#c81e1e; --pri-base:#4a55c4; --input-base:#eceef1;
+  /* 中性灰阶为底、单一靛蓝强调：状态墨取同族深一档，压在 panel2 与各自淡底上仍读得出正文；
+     亮一档的那组色只作图形与深色推导的色相来源，不直接当浅色文字墨。 */
+  --thumbbg-base:#e8e8ec;
+  --atbg-base: rgba(23, 24, 26, .12);
+  --scroll-base:#9a9ea6;
 
   /* ---------- ①b 两档一致的固定色：跟主题无关 ----------
      反白字、媒体黑底、图表调色板 —— 它们在深浅两档里都该是同一个值。 */
   --on-acc:#fff; --media-bg:#000;
+  /* 配色色块预览：与配色块的 --acc-base 同值，改配色时两处一起改。 */
+  --sw-ocean:#4a55c4; --sw-teal:#0d655e; --sw-berry:#a91252; --sw-amber:#92400e;
   /* 图表调色板：用量页按平台名稳定取色（唯一一份；深浅主题共用这 12 枚）。
      12 枚同一条「彩度带」：oklch L 0.65 / C 0.115、色相每 30° 一档 ——
      一屏摆出来是同一族颜色（之前那串饱和彩虹与界面的灰蓝调完全两个世界）。
@@ -69,13 +66,9 @@
   --acc-tint-10:color-mix(in srgb, var(--acc) 10%, transparent);
   --acc-tint-18:color-mix(in srgb, var(--acc) 18%, transparent);
   --acc-line-32:color-mix(in srgb, var(--acc) 32%, transparent);
-  /* 选中态那一格底色：唯一一份「被选中」的写法（浅 18% / 深 12%）。
-     深浅两档的透明度不一样不是疏忽：深色档的底本身是深灰，强调色是亮色，
-     同一档 18% 抬起来会把格子推到强调色文字的近邻亮度 —— 量出来 berry 深色只有 4.18:1，读不出字。
-     深色压到 12%：最薄的一格（berry 的 panel2 / input）精确合成 4.69:1 起，
-     画布反解 alpha 的舍入（约 ±0.06）也吃得住；抬升仍有 1.23（选中照样看得出来）。
-     14% 那一档精确值 4.55 起，但浏览器实测被舍入拖到 4.49，贴着 4.5 门槛过不了。 */
-  --sel-bg:color-mix(in srgb, var(--acc) var(--a-18), transparent);
+  /* 选中态那一格底色：唯一一份「被选中」的写法，深浅同为 12%。
+     更浓会把强调色文字压近底色亮度：18% 时浅色压 panel2 只剩 4.24:1，12% 时最薄一格 4.62:1。 */
+  --sel-bg:color-mix(in srgb, var(--acc) var(--a-12), transparent);
   /* 语义色淡底：状态牌那一族（成功 / 失败 / 警告）与警告条。
      ⚠ 底要压在**不透明的面板**上，不是 transparent：状态牌（`.plate--*`）铺满整格，
      背后是缩略图槽（`--thumbbg`）甚至还没落定的画面 —— 透明淡底等于把「墨 × 底」这一对
@@ -90,7 +83,6 @@
      强调色表面用（音频占位牌、配音块、转场菱形）。必须走令牌引用：声明里直接写
      color-mix(…) 会被强制夜间模式那类扩展整条跳过，浅底留在变黑了的页面上。 */
   --acc-soft:color-mix(in srgb, var(--acc) var(--a-16), var(--panel));
-  --acc2-soft:color-mix(in srgb, var(--acc2) var(--a-16), var(--panel));
   /* 次按钮 = 与面板同色的白底 + 一圈细描边（--shadow-ctl），悬停只深一点点灰。 */
   --control-bg:var(--panel);
   --control-hover:color-mix(in srgb, var(--txt) var(--a-4), var(--panel));
@@ -107,18 +99,12 @@
   --pal-scrim:#0c0e16;
 
   /* ---------- ③b 导演台标记色：轨道里的**功能标记**，不是主题色 ----------
-     切点 / 就绪 / 静音 / 音量高 —— 这四个颜色在时间轴上说的是状态，
-     混进主题强调色会分不清「选中了」和「这里有一个切点」。
+     就绪状态在时间轴上说的是状态，混进主题强调色会分不清「选中了」和「这里已就绪」。
+     其余标记色无引用，已删，不留死令牌。
      与 ① 同一套写法：浅色真值只在 *-base，深色档由基色现算 —— 两档都跟档走。
      命名按**用途**不按色相 —— 用途名才扛得住换色。 */
-  --mark-cut: var(--mark-cut-base);      /* 剪切点（轨上那条竖线） */
   --mark-ready: var(--mark-ready-base);  /* 已就绪 / 生成成功 */
-  --mark-mute: var(--mark-mute-base);    /* 静音 */
-  --mark-loud: var(--mark-loud-base);    /* 音量偏高 */
-  --mark-cut-base: #0f9e94;
   --mark-ready-base: #16a34a;
-  --mark-mute-base: #dc2626;
-  --mark-loud-base: #d97706;
 
   /* ---------- 透明度阶梯（名字即值）----------
      淡底 / 描边 / 遮罩的透明度只有这一份：color-mix(…, var(--a-10), transparent)。
@@ -135,7 +121,7 @@
   --sz-ctl-sm:28px;       /* 小控件高（.ghost.mini / .tool.mini / .iconbtn / 小输入框） */
   --sz-ctl:32px;          /* 控件高（输入框 / 按钮 / 下拉按钮 / 卡片动作行） */
   --sz-ctl-lg:36px;       /* 大控件高（设置行大按钮 / 侧栏导航行 / 大图标格） */
-  --sz-chip:24px;         /* 胶囊/标签行高（.ui-tag / .ui-pill / .phead-chip / 分段按钮） */
+  --sz-chip:24px;         /* 胶囊/标签行高（.ui-tag / .chip / .phead-chip / 分段按钮） */
   --sz-head:56px;         /* 页头横带高（.phead 定高：槽里装 25px 的标题还是 32px 的按钮都不改它） */
   --sz-pname:320px;       /* 导演台页头那颗「当前短片名」按钮的宽度上限（名字再长也截断，全文在 title 里） */
   --sz-tile:132px;        /* 素材磁贴宽 */
@@ -220,6 +206,7 @@
      展开时 sidebar.js 把同名变量写在 documentElement 的行内样式上覆盖它，
      #app / 悬浮球 / lightbox 都读这一枚 —— 所以它必须是令牌，不能只活在 CSS 的兜底值里。
      `--sbw-full` 是「满」那一态的宽度（窄窗浮层时也用它 —— 那是盖在内容上的一整条）。 */
+  --shell-px:var(--sp-32); --card-w:248px; --card-gap:var(--sp-16);
   --sbw:56px; --sbw-full:232px; --sb-sub-top:var(--sz-head);
 }
 
@@ -233,32 +220,26 @@
    会把浅色那份真值盖掉（判据 G19）。 */
 html[data-theme="dark"] {
   color-scheme: dark;
-  --bg: oklch(from var(--bg-base) 0.190 c h);
-  --panel: oklch(from var(--panel-base) 0.280 c h);
-  --panel2: oklch(from var(--panel2-base) 0.340 c h);
-  --line: oklch(from var(--line-base) 0.360 c h);
-  --txt: oklch(from var(--txt-base) 0.960 c h);
-  --sub: oklch(from var(--sub-base) 0.800 c h);
-  --acc: oklch(from var(--acc-base) 0.860 c h);
-  --acc2: oklch(from var(--acc2-base) 0.860 c h);
-  --ok: oklch(from var(--ok-base) 0.800 c h);
-  --warn: oklch(from var(--warn-base) 0.837 c h);
-  --err: oklch(from var(--err-base) 0.735 c h);
-  --pri: oklch(from var(--pri-base) 0.530 c h);
-  /* 输入面在浅色档是**收进**面板的那一格（#e9f0f9 压在白面板上），深色档同一条关系
-     只能落在面板之下近旁：0.405 比 0.280 的面板亮出一大截，那一格既不像「收进去」，
-     又把落在它上面的强调色文字压到 3.7:1（选中那一格读不出字）。 */
-  --input: oklch(from var(--input-base) 0.340 c h);
-  --thumbbg: oklch(from var(--thumbbg-base) 0.370 c h);
+  --bg: oklch(from var(--bg-base) 0.139 c h);
+  --panel: oklch(from var(--panel-base) 0.168 c h);
+  --panel2: oklch(from var(--panel2-base) 0.196 c h);
+  --line: oklch(from var(--line-base) 0.243 c h);
+  --txt: oklch(from var(--txt-base) 0.970 c h);
+  --sub: oklch(from var(--sub-base) 0.649 c h);
+  --acc: oklch(from var(--acc-base) 0.670 c h);
+  --ok: oklch(from var(--ok-base) 0.760 c h);
+  --warn: oklch(from var(--warn-base) 0.790 c h);
+  --err: oklch(from var(--err-base) 0.650 c h);
+  --pri: oklch(from var(--pri-base) 0.500 c h);
+  /* 输入面比 panel2 深一档：坐在 panel2 表面上也分得清底色，不只剩一根细线。 */
+  --input: oklch(from var(--input-base) 0.170 c h);
+  --thumbbg: oklch(from var(--thumbbg-base) 0.220 c h);
   /* 文字底纹：深色档就是「深底上的浅字」按透明度铺一层 */
   --atbg: color-mix(in srgb, var(--txt) var(--a-14), transparent);
   --sel-bg: color-mix(in srgb, var(--acc) var(--a-12), transparent);
-  --scroll: oklch(from var(--scroll-base) 0.580 c h);
+  --scroll: oklch(from var(--scroll-base) 0.550 c h);
   /* ③b 标记色：同一条推导（亮度换到深底上读得出来的那一档） */
-  --mark-cut: oklch(from var(--mark-cut-base) 0.847 c h);
   --mark-ready: oklch(from var(--mark-ready-base) 0.800 c h);
-  --mark-mute: oklch(from var(--mark-mute-base) 0.735 c h);
-  --mark-loud: oklch(from var(--mark-loud-base) 0.837 c h);
   --shadow-1:0 1px 2px rgba(0,0,0,.35);
   --shadow-2:0 0 0 1px rgba(255,255,255,.08), 0 16px 24px -8px rgba(0,0,0,.6);
   --shadow-3:0 0 0 1px rgba(255,255,255,.08), 0 24px 40px -12px rgba(0,0,0,.7);
@@ -271,13 +252,17 @@ html[data-theme="dark"] {
 
 /* ---------- 配色块：只换强调色，其余语义色不动 ----------
    ocean 就是 ①a 的基色（因此没有自己的块）；外置配色只有 teal / berry / amber 三套。
-   换配色只覆盖三枚基色，
+   换配色只覆盖强调族两枚基色（--acc 文字档与 --pri 实心档同源），
    深色档由上面的推导自动跟上（不需要在块里再写一遍深色）。
    ⚠ 选择器必须**单挂** data-palette：和 data-theme 叠在一起写，换配色就只在一档里生效。 */
-html[data-palette="teal"] { --acc-base:#0d655e; --acc2-base:var(--acc-base); --pri-base:var(--acc-base); }
-html[data-palette="berry"] { --acc-base:#a91252; --acc2-base:var(--acc-base); --pri-base:var(--acc-base); }
-html[data-palette="amber"] { --acc-base:#92400e; --acc2-base:var(--acc-base); --pri-base:var(--acc-base); }
+html[data-palette="teal"] { --acc-base:#0d655e; --pri-base:var(--acc-base); }
+html[data-palette="berry"] { --acc-base:#a91252; --pri-base:var(--acc-base); }
+html[data-palette="amber"] { --acc-base:#92400e; --pri-base:var(--acc-base); }
 
+@media (max-width: 760px) { :root { --shell-px:var(--sp-16); --card-gap:var(--sp-8); } }
 @media (prefers-reduced-motion: reduce) {
-  :root { --dur-120:0ms; --dur-180:0ms; --dur-280:0ms; --dur-800:0ms; --dur-1200:0ms; }
+  /* 转圈与脉冲保留周期：归零会让加载指示静止成一截弧，失去「在动」的信号。 */
+  :root { --dur-120:0ms; --dur-180:0ms; --dur-280:0ms; }
 }
+
+html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after { transition: none !important; }

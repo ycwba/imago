@@ -827,7 +827,7 @@ window.Chars = (function () {
   function modelSelectHTML(REG, o) {
     o = o || {};
     const groups = modelGroups(REG, o.kind, o.mode);
-    if (!groups.length) return '<span class="ui-hint">' + esc(o.emptyText || '注册表里没有这一类平台') + '</span>';
+    if (!groups.length) return '<span class="hint">' + esc(o.emptyText || '注册表里没有这一类平台') + '</span>';
     const cur = String(o.value || '');
     return '<select id="' + esc(o.id || '') + '">' + groups.map(g =>
       '<optgroup label="' + esc(g.label) + '">' + g.items.map(it =>
@@ -2127,14 +2127,14 @@ window.Chars = (function () {
      没配语音平台时明说「设置页配好语音接口才有音色」，不摆三个假的「声音 1/2/3」。 */
   function voiceChips(REG, opts, c) {
     const vs = voices(REG, opts, c && c.voiceMode);
-    if (!vs.length) return '<span class="ui-hint">这个语音型号没有可选的预设音色</span>';
+    if (!vs.length) return '<span class="hint">这个语音型号没有可选的预设音色</span>';
     /* 角色身上那个 id 可能是**别家的**（换了语音型号、或从素材库拉进来的）：
        配音时会退回这个型号的第一个音色，但这件事必须当场说出来，不能让人以为还在用自己挑的那个。 */
     const v = voiceOf(REG, { opts: opts }, c);
-    return (v.stale ? `<span class="ui-tag warn">存的「${esc(v.saved)}」不是这个型号的声音，这次按「${esc((v.list[0] || {}).name || '')}」念</span>` : '')
-      + vs.slice(0, 6).map(x => `<button type="button" class="ui-pill${c.voice === x.id ? ' on' : ''}" data-act="voice" data-vid="${esc(x.id)}"
+    return (v.stale ? `<span class="ui-tag is-warn">存的「${esc(v.saved)}」不是这个型号的声音，这次按「${esc((v.list[0] || {}).name || '')}」念</span>` : '')
+      + vs.slice(0, 6).map(x => `<button type="button" class="chip${c.voice === x.id ? ' on' : ''}" data-act="voice" data-vid="${esc(x.id)}"
         title="${esc([x.name, x.lang, x.gender].filter(Boolean).join(' · '))}">${esc(x.name)}</button>`).join('')
-      + (vs.length > 6 ? `<span class="ui-hint">共 ${vs.length} 个</span>` : '');
+      + (vs.length > 6 ? `<span class="hint">共 ${vs.length} 个</span>` : '');
   }
   /* 「这一位用哪种方式定声音」那一排：只列**这一家真有型号**的方式（ttsWays 现算），
      只有一种时整排不出现（摆一个只有一项的开关等于骗人点一下）。
@@ -2163,10 +2163,10 @@ window.Chars = (function () {
   function voiceBoxHTML(REG, opts, c) {
     const w = voiceWay(c, REG, opts);
     const vm = w.mode;
-    if (vm === 'none') return '<span class="ui-hint">还没配语音接口：到设置页填一个语音平台的密钥</span>';
+    if (vm === 'none') return '<span class="hint">还没配语音接口：到设置页填一个语音平台的密钥</span>';
     const mn = esc((w.model || {}).name || '这个型号');
     /* 要的方式这一家没有型号：界面必须说「其实这次按 X 念」，不能继续显示复刻上传框 */
-    const fb = w.fellback ? `<span class="ui-tag warn">这位想用「${esc(WAY_LABEL[w.want] || w.want)}」，这个平台没有对应型号，现在按「${esc(WAY_LABEL[vm])}」出声</span>` : '';
+    const fb = w.fellback ? `<span class="ui-tag is-warn">这位想用「${esc(WAY_LABEL[w.want] || w.want)}」，这个平台没有对应型号，现在按「${esc(WAY_LABEL[vm])}」出声</span>` : '';
     /* 「用素材库里的另一位」这两条（用户要求：「使用素材进行描述或克隆」）：
        · description 档 —— 拿别人写好的**音色描述**填进这一格（不另造一段）；
        · clone 档 —— 拿别人挂着的**参考音频**当这一位的嗓子。
@@ -2180,14 +2180,14 @@ window.Chars = (function () {
       ? `<button type="button" class="ghost mini" data-act="vaudiopick" title="从素材库挑一位">${ic('users', 12)} 用素材的声音克隆</button>` : '';
     if (vm === 'design') return fb + '<input class="ui-inp ui-in" data-act="voicenote" placeholder="描述这个人的声音：男/女、年纪、清亮还是沙哑、语速快慢、情绪底子" '
       + 'value="' + esc(c.voiceNote || '') + '">'
-      + `<span class="ui-hint">「${mn}」按这段描述出声${(c.voiceBy === 'ai' && String(c.voiceNote || '').trim()) ? '（AI 按人设写的）' : ''}`
+      + `<span class="hint">「${mn}」按这段描述出声${(c.voiceBy === 'ai' && String(c.voiceNote || '').trim()) ? '（AI 按人设写的）' : ''}`
       /* 说清它会跟着这一位走（用户要求「同一个角色下次用之前的音色提示词」）：
          描述随角色进素材库、拉进下一集时一起带过去，所以同一个人不用每集重写一遍。 */
       + '。这段描述随这一位进素材库，下一集也带过去</span>'
       + takeNote;
     if (vm === 'clone') return fb + (c.refAudio
-        ? `<span class="ui-tag ok">参考音频：${esc(String(c.refAudioName || '已挂的那一段').slice(0, 18))}</span>`
-        : '<span class="ui-hint">还没有参考音频：这一段要 3~10 秒干净的人声</span>')
+        ? `<span class="ui-tag is-ok">参考音频：${esc(String(c.refAudioName || '已挂的那一段').slice(0, 18))}</span>`
+        : '<span class="hint">还没有参考音频：这一段要 3~10 秒干净的人声</span>')
       + `<button type="button" class="ghost mini" data-act="refaudio">${c.refAudio ? '换一段' : ic('upload', 12) + ' 上传参考音频'}</button>`
       + (c.refAudio ? '<button type="button" class="ui-linkbtn" data-act="refclear">去掉</button>' : '')
       + takeAudio;
@@ -2307,11 +2307,11 @@ window.Chars = (function () {
         + '</span>';
     }).join('');
     const gen = cap.n > 1 ? '<button type="button" class="ghost mini" data-act="vgen" data-n="' + cap.n + '">一次出 ' + cap.n + ' 条试听</button>' : '';
-    const why = cap.why ? '<span class="ui-hint">' + esc(cap.why) + '</span>' : '';
+    const why = cap.why ? '<span class="hint">' + esc(cap.why) + '</span>' : '';
     const bad = failed.length
-      ? '<span class="ui-hint err">有 ' + failed.length + ' 条没出来：' + esc(failed.map(x => x.err).join('；').slice(0, 160)) + '</span>' : '';
+      ? '<span class="hint err">有 ' + failed.length + ' 条没出来：' + esc(failed.map(x => x.err).join('；').slice(0, 160)) + '</span>' : '';
     const note = (!cap.pickable && list.length)
-      ? '<span class="ui-hint">这几条是同一种声音'
+      ? '<span class="hint">这几条是同一种声音'
         + (canClone ? '；想固定一条按「拿这条去克隆」' : '') + '</span>' : '';
     return '<div class="ui-cands"><span class="lab">声音候选</span>' + rows + bad + gen + why + note + '</div>';
   }
@@ -2333,7 +2333,7 @@ window.Chars = (function () {
       + voiceWaySeg(REG, opts, c)
       /* 两条留痕：定成了说一句「AI 按人设定的」（人可以直接改），没定成写清**为什么** ——
          不写的话「自动定音色」失败在界面上就是无声消失，用户到第 4 步才发现没人说话。 */
-      + (c.voiceAuto ? '<div class="ui-hint">画完角色时 AI 按人设定成了这个声音：' + esc(String(c.voiceAuto).slice(0, 40))
+      + (c.voiceAuto ? '<div class="hint">画完角色时 AI 按人设定成了这个声音：' + esc(String(c.voiceAuto).slice(0, 40))
           + '</div>' : '')
       + (c.voiceErr ? '<div class="ui-note err">没定成声音：' + esc(String(c.voiceErr).slice(0, 160))
           + '<button type="button" class="ui-linkbtn" data-act="revoice">再让 AI 定一次</button></div>' : '')
@@ -2346,12 +2346,12 @@ window.Chars = (function () {
     const who = c && c.voiceBy === 'ai' ? 'AI 定' : (way || '');
     const tag = who ? who + ' · ' : '';
     return c.refAudio
-      ? `<span class="ui-tag ok">${tag}参考音频 · ${esc(String(c.refAudioName || '已存的那一段').slice(0, 12))}</span>`
+      ? `<span class="ui-tag is-ok">${tag}参考音频 · ${esc(String(c.refAudioName || '已存的那一段').slice(0, 12))}</span>`
       : (c.voice
         ? `<span class="ui-tag">${tag}音色 · ${esc(String(c.voiceName || c.voice).slice(0, 14))}</span>`
         : (String(c.voiceNote || '').trim()
           ? `<span class="ui-tag">${tag}声音描述 · ${esc(c.voiceNote.trim().slice(0, 14))}</span>`
-          : '<span class="ui-tag warn">还没有声音</span>'));
+          : '<span class="ui-tag is-warn">还没有声音</span>'));
   }
   /* 参考音频「能收哪些」：类型 / 单个大小都现读**复刻那个型号**的能力声明（不是界面上当前选中的
      那个预设型号 —— 它压根没有 reference_audio 这一槽，规则会算成空）。 */

@@ -10,17 +10,30 @@ function mountLink(rel, href, key, as) {
   l.href = href;
   if (key) l.setAttribute('data-' + key, '1');
   document.head.appendChild(l);
+  return l;
 }
 
+/* 页面样式挂进 head 末尾：公共层（ui/sidebar/chat）在 shell.html 里先加载，
+   页面根类作用域的规则后到胜出是设计意图，不再需要覆盖层压它。
+   返回 Promise：切页挂载等它 load 完再画，首切不闪一帧无页面样式的版；
+   加载失败也 resolve（退化成没有私有样式，不挡页面）。已挂过的直接 resolve。 */
+const cssReady = new Map();
 export function ensureCss(href, tag) {
-  if (typeof document === 'undefined') return;
+  if (typeof document === 'undefined') return Promise.resolve();
   const file = String(href || '').split('/').pop();
   const key = String(tag || '');
+  if (cssReady.has(file)) return cssReady.get(file);
   const sel = (key ? 'link[data-' + key + '], ' : '') + 'link[href$="' + file + '"]';
+  let p;
   try {
-    if (document.querySelector(sel)) return;
-    mountLink('stylesheet', href, key);
-  } catch (e) { /* 只是补一张样式表：重复 / 被 CSP 拦都退化成没有这一页的私有样式，不该让页面挂不上 */ }
+    if (document.querySelector(sel)) p = Promise.resolve();
+    else {
+      const l = mountLink('stylesheet', href, key);
+      p = new Promise(res => { l.addEventListener('load', res, { once: true }); l.addEventListener('error', res, { once: true }); });
+    }
+  } catch (e) { /* 只是补一张样式表：重复 / 被 CSP 拦都退化成没有这一页的私有样式，不该让页面挂不上 */ p = Promise.resolve(); }
+  cssReady.set(file, p);
+  return p;
 }
 
 /* 已发过预取的地址（绝对 URL）。href 属性会被浏览器归一成绝对地址，选择器比不回来时的相对写法，

@@ -626,7 +626,7 @@ window.CfgStrip = (function () {
     }).join('');
     const adv = (A.advDecls && A.advDecls(row)) || { count: 0 };
     const advBtn = adv.count
-      ? '<button type="button" class="ui-chipbtn bcfg-adv" data-adv="' + window.esc(id) + '">高级 (' + adv.count + ')</button>' : '';
+      ? '<button type="button" class="chip sm bcfg-adv" data-adv="' + window.esc(id) + '">高级 (' + adv.count + ')</button>' : '';
     const advBox = adv.count
       ? '<div class="bcfg-advbox" data-advbox="' + window.esc(id) + '" hidden>'
         + ((A.advHTML && A.advHTML(row)) || '') + '</div>' : '';

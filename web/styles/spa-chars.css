@@ -45,7 +45,7 @@
 .chars-page .rail-row.on > svg { color: var(--acc); }
 .chars-page .rail-row .n { margin-left: auto; font-family: var(--font-mono); font-size: var(--fs-12); color: var(--sub); font-variant-numeric: tabular-nums; }
 .chars-page .rail-row.on .n { color: var(--acc); }
-.chars-page .rail-scroll .ui-hint { padding: var(--sp-8) var(--sp-12); }
+.chars-page .rail-scroll .hint { padding: var(--sp-8) var(--sp-12); }
 .chars-page .rail-new-btn { display: inline-flex; align-items: center; gap: var(--sp-4);
   margin-left: auto; padding: var(--sp-2) var(--sp-4); font-size: var(--fs-12); }
 .chars-page .rail-new { display: flex; align-items: center; gap: var(--sp-8); margin: var(--sp-4) 0;
@@ -290,3 +290,43 @@
 
 /* 视口外的素材卡跳过布局与绘制（与资产库网格同一条做法） */
 .chars-page .mat-grid > .mcard { content-visibility: auto; contain-intrinsic-size: auto 240px; }
+
+/* ---------- 原覆盖层规则回原籍：与基样式同文件、靠文件内顺序生效 ---------- */
+/* 5g. 素材库右栏 / 工作台结果卡里的小块：只用浅底，不再描边 */
+.chars-page :is(.pane-anchor, .pane-asset, .gen-bar) { border-color: transparent; }
+/* ---------- 6g. 素材库：目录进左栏（与设置页同一种子页模式） ---------- */
+html.sb-sub-chars .chars-page .mat { grid-template-columns: minmax(0, 1fr); }
+html.sb-sub-chars .chars-page .mat.pane-on { grid-template-columns: minmax(0, 1fr) var(--pane-w); }
+html.sb-sub-chars .chars-page .mat-rail { position: fixed; z-index: 91; left: 0; top: var(--sb-sub-top); bottom: 0;
+  width: var(--sbw-full); display: flex !important; margin: 0; padding: var(--sp-4) var(--sp-8) var(--sp-8);
+  background: var(--bg); border: 0; border-right: var(--hair) solid var(--line); border-radius: 0; box-shadow: none; }
+html.sb-sub-chars .chars-page :is(.rail-toggle, .rail-close, .rail-scrim) { display: none !important; }
+html.sb-sub-chars .chars-page .rail-top { display: none; }
+html.sb-sub-chars .chars-page .rail-scroll { padding: 0; scrollbar-width: thin; scrollbar-color: transparent transparent; }
+html.sb-sub-chars .chars-page .rail-scroll:hover { scrollbar-color: var(--scroll) transparent; }
+html.sb-sub-chars .chars-page .rail-sub { margin: var(--sp-8) 0 0; padding: var(--sp-8); }
+/* 目录行：和主导航一样 32 高、圆角 6、当前项浅灰底，不要左色条（展开 / 收起两种状态都用这套） */
+.chars-page .rail-sec { margin-top: var(--sp-16); }
+.chars-page .rail-st { padding: var(--sp-4) var(--sp-8); font-weight: 500; }
+.chars-page .rail-row { min-height: 0; height: var(--sz-ctl); padding: 0 var(--sp-8); margin-bottom: var(--sp-2); gap: var(--sp-8);
+  border-radius: var(--radius-6); color: var(--sub); font-size: var(--fs-14); font-weight: 500; }
+.chars-page .rail-row:hover { background: var(--control-hover); color: var(--txt); }
+.chars-page .rail-row.on { background: var(--sel-bg); color: var(--acc); font-weight: 600; box-shadow: inset 0 0 0 var(--hair) var(--acc-line-32); }
+.chars-page .rail-row.on::before { display: none; }
+.chars-page .rail-row.on > svg, .chars-page .rail-row:hover > svg { color: inherit; }
+.chars-page .rail-row.on .n { color: var(--sub); }
+/* 素材库：卡片列宽撑满一行，不在右边剩一截 */
+/* 卡片最小宽度：同一排的卡等宽拉伸到贴满整行（右缘不再留死空间）；
+   右栏展开 / 收起只改变一行放几张，单张大小在 --card-w 起步上随窗口微涨 */
+.chars-page .mat-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--card-w)), 1fr));
+  column-gap: var(--card-gap); row-gap: var(--card-gap); }
+.chars-page .mat-grid > .empty { grid-column: 1 / -1; }
+/* 素材右栏底部：删除按钮与「改完就地存」并排，不叠在一起 */
+.chars-page .mat-pane .pane-foot { display: flex; align-items: center; gap: var(--sp-12); flex-wrap: wrap; }
+:is(.studio-page #result, .assets-page #grid.view-compact) > .task,
+.fav-page .grid.view-compact .card,
+.chars-page .mat-grid .mcard {
+  border: var(--hair) solid var(--line); border-radius: var(--radius-10); background: var(--panel); box-shadow: none; overflow: hidden; }
+:is(.studio-page #result, .assets-page #grid.view-compact) > .task:is(:hover, :focus-within),
+.fav-page .grid.view-compact .card:hover,
+.chars-page .mat-grid .mcard:hover { border-color: var(--line-strong); box-shadow: none; }

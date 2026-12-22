@@ -301,7 +301,7 @@ const _hoisted_159 = { class: "sk-meta" }
 const _hoisted_160 = { class: "sk-code" }
 const _hoisted_161 = {
 key: 0,
-class: "ui-tag ok"
+class: "ui-tag is-ok"
 }
 const _hoisted_162 = { class: "sk-cnt" }
 const _hoisted_163 = { class: "sk-acts" }
@@ -336,7 +336,7 @@ const _hoisted_179 = { class: "sk-desc" }
 const _hoisted_180 = { class: "sk-tags" }
 const _hoisted_181 = {
 key: 0,
-class: "ui-tag acc"
+class: "ui-tag is-acc"
 }
 const _hoisted_182 = { class: "ui-tag" }
 const _hoisted_183 = { class: "sk-acts" }
