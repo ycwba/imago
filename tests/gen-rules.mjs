@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* 生成前校验一致性判据（常驻）—— 跑法：`node tests/gen-rules.mjs`
-   治的毛病：同一件「能不能提交」的事，工作台（`web/pages/studio.js` 的
+   治的毛病：同一件「能不能提交」的事，工作台（`web/pages/studio/params.js` 的
    `submitBlockReason`）与助手（`web/features/chat-tools.js` 的 `genCheck`）各写一套，
    于是同一组参数一边拦一边放。现在判据只有 `web/domain/gen-rules.js` 一份，
    两侧各自把 code 翻成自己那句中文。
@@ -29,7 +29,7 @@ const read = p => fs.readFileSync(abs(p), 'utf8');
 
 const MODULE = 'web/domain/gen-rules.js';
 const CAPS = 'web/domain/capabilities.js';
-const STUDIO = { file: 'web/pages/studio.js', re: /function\s+(submitBlockReason)\s*\(\s*\)\s*\{/ };
+const STUDIO = { file: 'web/pages/studio/params.js', re: /function\s+(submitBlockReason)\s*\(\s*\)\s*\{/ };
 const CHAT = { file: 'web/features/chat-tools.js', re: /(?:async\s+)?function\s+(genCheck)\s*\([^)]*\)\s*\{/ };
 
 let bad = 0, checks = 0;

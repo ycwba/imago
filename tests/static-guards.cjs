@@ -38,12 +38,12 @@ const G1_INLINE_HANDLER = [];
 
 /* G2 创建调用点没有「结果未知」判据：现状 7 处。每条都要说清「判据在哪儿」。 */
 const G2_CREATE_NO_GUARD = [
-  { id: 'web/pages/studio.js#createImageOnce', max: 1, why: '创建的错误出口在外层 submit（studio.js 顶层闭包里的 maybeSubmitErr），这一层只发不判；要补的是并到同一个出口' },
-  { id: 'web/pages/studio.js#createVideoOnce', max: 1, why: '同上：视频那一路也靠外层 submit 兜「结果未知」' },
+  { id: 'web/pages/studio/submit.js#createImageOnce', max: 1, why: '创建的错误出口在外层 submit（同域 maybeSubmitErr），这一层只发不判；要补的是并到同一个出口' },
+  { id: 'web/pages/studio/submit.js#createVideoOnce', max: 1, why: '同上：视频那一路也靠外层 submit 兜「结果未知」' },
   { id: 'web/domain/gen-forms.js#create', max: 1, why: 'AiGen.create 只把 Api.create 的错误往上透传；「结果未知」的判据在 Api.maybeSubmitted（api.js）与调用方，本层不重复判' },
   { id: 'web/domain/assetlib.js#retry', max: 1, why: '重试的调用方 pages/assets.js:583 在外面判 uncertain；本层只透传错误' },
-  { id: 'web/domain/gen-forms.js#synthTts', max: 1, why: '语音合成的调用方（pages/studio.js:1629 AiGen.synthTts）在上一层处理；本层只透传（拆文件后随 AiGen 进 gen-forms.js）' },
-  { id: 'web/domain/gen-forms.js#synthTtsAsync', max: 1, why: '异步音频（拾帧）走同一条 AiGen.synthTts 入口，调用方 pages/studio.js 的 synthAudio→submitAudio 用 maybeSubmitErr 兜「结果未知」；本层只透传，与同步 synthTts 同口径' },
+  { id: 'web/domain/gen-forms.js#synthTts', max: 1, why: '语音合成的调用方（pages/studio/submit.js 的 synthAudio）在上一层处理；本层只透传（拆文件后随 AiGen 进 gen-forms.js）' },
+  { id: 'web/domain/gen-forms.js#synthTtsAsync', max: 1, why: '异步音频（拾帧）走同一条 AiGen.synthTts 入口，调用方 pages/studio/submit.js 的 synthAudio→submitAudio 用 maybeSubmitErr 兜「结果未知」；本层只透传，与同步 synthTts 同口径' },
   { id: 'web/domain/chars.js#ttsOnce', max: 1, why: '角色配音两条出口（chars.js:1564/1659）的调用方在外面收错误；本层只透传' },
   { id: 'web/features/chat-tools.js#runGenerate', max: 1, why: '助手生成动作的另一个出口（会话里 3588 行那一路有 Api.maybeSubmitted 判据）；拆文件后随动作表进 chat-tools.js，待并到同一收口' },
 ];
@@ -63,7 +63,13 @@ const G3_EMPTY_CATCH = [
   { file: 'web/features/chat-tools.js', max: 7, why: '存量：随工具循环与动作表搬过来的一批（拆文件不改行为，逐处补原因或显式处理）' },
   { file: 'web/domain/assetlib.js', max: 7, why: '存量：AssetLib 列表归一化吞错的一批（拆出后只剩列表层与费用）' },
   { file: 'web/pages/settings.js', max: 21, why: '存量：设置页读盘/探测吞错的一批' },
-  { file: 'web/pages/studio.js', max: 23, why: '存量：工作台吞错的一批' },
+  { file: 'web/pages/studio.js', max: 7, why: '存量：工作台装配吞错的一批（原 studio.js 23 处随拆分分到各域，合计不变）' },
+  { file: 'web/pages/studio/boot.js', max: 5, why: '存量：随启动域从 studio.js 原样搬来的一批（拆文件不改行为）' },
+  { file: 'web/pages/studio/core.js', max: 3, why: '存量：随左栏底座域从 studio.js 原样搬来的一批（拆文件不改行为）' },
+  { file: 'web/pages/studio/slots.js', max: 3, why: '存量：随素材槽域从 studio.js 原样搬来的一批（拆文件不改行为）' },
+  { file: 'web/pages/studio/history-cards.js', max: 2, why: '存量：随右栏卡片域从 studio.js 原样搬来的一批（拆文件不改行为）' },
+  { file: 'web/pages/studio/history-tools.js', max: 2, why: '存量：随右栏控件域从 studio.js 原样搬来的一批（拆文件不改行为）' },
+  { file: 'web/pages/studio/polish.js', max: 1, why: '存量：随润色域从 studio.js 原样搬来的一处（拆文件不改行为）' },
   { file: 'web/ui/workbench.js', max: 1, why: '存量：门面尾巴可见性切换吞错一处（原 workbench.js 21 处随拆分分到各域，合计不变）' },
   { file: 'web/ui/workbench/thumbs.js', max: 9, why: '存量：随缩略图域从 workbench.js 原样搬来的一批（拆文件不改行为）' },
   { file: 'web/ui/workbench/lightbox.js', max: 3, why: '存量：随灯箱域从 workbench.js 原样搬来的一批（拆文件不改行为）' },

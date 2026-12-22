@@ -32,7 +32,7 @@
     if (!e || e.kind !== 'asset' || e.localAsset) return false;
     /* 「导演台刚生成的产物」一律存：这是 `announce` 打上的 `mustSave`（候选 / 关键帧等
        自己这一轮花钱做出来的东西），不受「历史产物自动存本机」开关与「只存新生成的」边界管。
-       工作台不传这个标记 —— 那边仍听开关（见 pages/studio.js 的 announceMirror）。
+       工作台不传这个标记 —— 那边仍听开关（见 pages/studio/history-data.js 的 announceMirror）。
        开关管的是**历史产物与列表里的云端条目要不要补齐** —— 作品本身没落盘，导出项目文件、
        换机器、剪辑回看全靠不住，不能让一个开关把它关掉。 */
     if (e.mustSave) return true;

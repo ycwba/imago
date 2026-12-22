@@ -8,7 +8,7 @@
         磁贴 / 按钮用光标与 hover 表达可点。
      ③ 素材磁贴的数量句必须来自声明：任何「已有 N / max」两头都是数字字面量的写法都算
         写死（N 现算、max 现读 sl.max / ic.maxRef / ic.roleMax —— 与提交拦截同一把尺）。
-     ④ 渲染素材磁贴的两个文件（director 的 panel.js / 工作台 studio.js）非注释行不得出现
+     ④ 渲染素材磁贴的两个文件（director 的 panel.js / 工作台 studio/slots.js）非注释行不得出现
         写死的大小文案（「≤ … MB」进字符串）—— 大小只有 ruleText / fmtBytes 一份出处。
      ⑤ 不防御性描述：根级规范文档的「组件自述」条目必须直说「组件本身应该体现功能」，
         且不得出现防御性措辞（保留项 / 例外 / 只补后果语义 / 逐项列举例外）——
@@ -47,7 +47,7 @@ const COUNT_LIT = /已有\s*\d+\s*\/\s*\d+/;
 /* ③ 大小文案写死进磁贴渲染层：非注释行里「≤ … MB」进了字符串。 */
 const SIZE_LIT = /(['"`])[^'"`]*≤[^'"`]*MB/;
 
-const SLOT_FILES = ['web/director/engine/panel.js', 'web/pages/studio.js'];
+const SLOT_FILES = ['web/director/engine/panel.js', 'web/pages/studio/slots.js'];
 /* 同义异名收敛：计数说「已选 N 项」、重试就说「重试」（注释里叙述过程不受此限）。 */
 const SYNONYMS = ['已选择', '再试一次'];
 const isCommentLine = line => {

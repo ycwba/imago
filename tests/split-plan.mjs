@@ -78,7 +78,7 @@ assert.ok(/hidden/.test(SplitPlan.html('wb')) && !/hidden/.test(SplitPlan.html('
   '「自定义…」那一格不是按 dimKey 决定显隐');
 
 const WB = SplitPlan.ids('wb');
-const studio = read('web/pages/studio.js');
+const studio = read('web/pages/studio.js') + '\n' + read('web/pages/studio/polish.js');
 /* 页面里那些写死的 `$('splitXxx')` 必须就是这张表里的哪一个 —— 改了名而页面还按旧名取，
    `$()` 静默给 null，那一排就再也没人接线。 */
 ['splitDim', 'splitDimCustom', 'splitGo', 'splitCancel'].forEach(n => {

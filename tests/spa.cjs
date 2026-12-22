@@ -486,7 +486,10 @@ const residentBytes = resident.reduce((a, s) => a + (fs.existsSync(path.join(roo
      ·  +674B（2026-12-22，workbench 按域拆分）：涨的只有常驻的 routes.js——chunk 点名
        workbench 门面与 13 枚域文件预取字节、补载器按 module 挂门面；域文件本身走
        needs/chunk 按需补载、不常驻 shell.html，枚数不变。实跑 27 枚 / 969568 字节
-       （登记上限 27 枚 / 970000 不变）。 */
+       （登记上限 27 枚 / 970000 不变）。
+     ·  +268B（2026-12-22，工作台页面按域拆分）：同理只有常驻的 routes.js 涨——chunk
+       点名 studio/ 十四枚域文件预取字节；域文件走页面模块图按需加载、不常驻
+       shell.html，枚数不变。实跑 27 枚 / 969836 字节（登记上限 27 枚 / 970000 不变）。 */
 const FIRST_SCREEN_MAX_SCRIPTS = 27, FIRST_SCREEN_MAX_BYTES = 970000;
 ok(`首屏同步脚本 ${resident.length} 枚 / ${(residentBytes / 1024).toFixed(0)}KB 不超登记（${FIRST_SCREEN_MAX_SCRIPTS} 枚 / ${(FIRST_SCREEN_MAX_BYTES / 1024).toFixed(0)}KB）`,
   resident.length <= FIRST_SCREEN_MAX_SCRIPTS && residentBytes <= FIRST_SCREEN_MAX_BYTES,

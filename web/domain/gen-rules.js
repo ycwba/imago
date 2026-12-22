@@ -1,6 +1,6 @@
 /* GenRules —— 「这一单能不能提交」全站只有这一份判据。
    修的是哪一件事：同一句「现在能不能按生成」有两套写法 ——
-     · 工作台 `web/pages/studio.js` 的 `submitBlockReason`（+ shapeGaps / blockedSlotKinds / advExtras），
+     · 工作台 `web/pages/studio/params.js` 的 `submitBlockReason`（+ shapeGaps / blockedSlotKinds / advExtras），
      · 助手 `web/features/chat.js` 的 `genCheck`（+ checkParam，一百多行）。
    两边都读 `Capabilities`，但**规则怎么排、哪条先拦、拦哪种情况各写各的**，
    于是同一组参数一边拦一边放：最典型的是「型号声明必带一张参考图、这次一张没带」——

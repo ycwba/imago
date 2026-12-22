@@ -21,6 +21,7 @@
     RR = 'web/ui/raw-request.js', MB = 'web/media-backend.js';
   /* workbench 门面是 ESM、域文件在 web/ui/workbench/：chunk 点名门面与域文件预取字节
      （modulepreload 不执行），补载仍走 needs 的 W 一枚；不点名就是门面→域文件两段串。 */
+  /* 工作台同理：页面组件静态 import studio/ 各域，chunk 点名预取字节，不点名就是两段串。 */
   const WB = ['./ui/workbench.js'].concat(
     ['base', 'history', 'filter', 'viewport', 'vframe', 'thumbs', 'detail', 'actions',
      'cards', 'poller', 'pager', 'split', 'lightbox'].map(n => './ui/workbench/' + n + '.js'));
@@ -36,7 +37,10 @@
       needs: [C, T, P, D, S, PB, PL, W, CH, EF] },
     { file: 'studio.html', id: 'studio', label: '工作台', short: '工作', ic: 'sparkles', title: '工作台', aiLabel: '工作台（视频 / 图像 / 音频）', src: './pages/studio.js', root: '.studio-page',
       css: 'web/styles/spa-studio.css',
-      chunk: [...WB, './render/studio.js', './pages/studio/cross-col.js', './pages/studio/split.js', './pages/studio/videofill.js', './ui/index.js'],
+      chunk: [...WB, './render/studio.js', './ui/index.js',
+        ...['state', 'core', 'models', 'slots', 'params', 'polish', 'submit', 'history-data',
+          'history-cards', 'history-tools', 'boot', 'cross-col', 'split', 'videofill']
+          .map(n => './pages/studio/' + n + '.js')],
       scripts: [RR],
       needs: [C, T, P, D, S, PT, PB, PL, W, CH] },
     { file: 'chars.html', id: 'chars', label: '素材库', short: '素材', ic: 'users', title: '素材库', src: './pages/chars.js', root: '.chars-page',

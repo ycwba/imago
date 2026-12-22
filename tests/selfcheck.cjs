@@ -177,7 +177,7 @@ group('§5b AI 动作按钮只有一份画法');
     const wb = read('web/ui/workbench/filter.js');
     return !/GO_LABEL/.test(wb) && !/data-fb="go"/.test(wb)
       && /addEventListener\('blur'/.test(wb) && /applyQ\(''\)/.test(wb)
-      && !['web/pages/assets.js', 'web/pages/studio.js'].some(f => /go:\s*true/.test(read(f)))
+      && !['web/pages/assets.js', 'web/pages/studio/history-tools.js'].some(f => /go:\s*true/.test(read(f)))
       && !/<button class="ghost"[^>]*>\s*搜索</.test(join);
   })());
 }
@@ -193,7 +193,7 @@ ok('本机/云端状态只有 stateOf 一份出口', /function\s+stateOf\s*\(/.t
 /* 画「本机 / 云端」徽标的页（资产库 / 工作台）都读 stateOf —— 那一档的身份只有一份出口。
    收藏页**不画**这一档徽标（那一页不显示本机 / 云端 / 只剩外链），所以它不读 stateOf。 */
 ok('画本机/云端徽标的两页都读 stateOf（收藏页不画这一档）',
-  ['web/pages/assets.js', 'web/pages/studio.js'].every(f => read(f).includes('stateOf'))
+  ['web/pages/assets.js', 'web/pages/studio/history-cards.js'].every(f => read(f).includes('stateOf'))
   && !/stateOf/.test(read('web/pages/favorites.js')));
 ok('镜像落盘带平台产物号（多图逐份认回）', /asset:\s*\(ent && ent\.assetId\)/.test(al));
 ok('整表合并按产物数决定能否按任务号认', /outCount/.test(al) && /allowGen/.test(al));
@@ -354,7 +354,7 @@ ok('同一个本机号只留一行（落盘回执按 la 号就地替换）', /fu
      所以这里看的是整层拼起来的那一份 —— 认「名字在哪儿」不认「文件叫什么」。 */
   const four = [
     ['导演台 engine 层', S.engineFiles().map(code).join('\n')],
-    ['web/pages/studio.js', code('web/pages/studio.js')],
+    ['web/pages/studio/history-data.js', code('web/pages/studio/history-data.js')],
     ['web/domain/gen-forms.js', code('web/domain/gen-forms.js')],
   ];
   const dispatchN = (localCode.match(/new CustomEvent\('wb:asset-done'/g) || []).length;
@@ -370,7 +370,7 @@ ok('别名表由代理现给（开机快照 + 列表批量问），浏览器不�
   && /Net\.json\('\/local-assets\/locate'/.test(al) && !/sk_local_mirror/.test(al) && !/\.at\('mirror'\)/.test(al));
 /* 轮询器要写明自己属于哪一页（公共件按路由判前台，切走就停）。这一页的路由文件名已经
    收成一个常量，两种写法都算「点了名」。 */
-ok('轮询器按路由可见性暂停', /page: 'director\.html'/.test(frag) && /page:\s*('studio\.html'|PAGE_FILE)/.test(read('web/pages/studio.js'))
+ok('轮询器按路由可见性暂停', /page: 'director\.html'/.test(frag) && /page:\s*('studio\.html'|PAGE_FILE)/.test(read('web/pages/studio/history-data.js'))
   && /page:\s*('assets\.html'|PAGE_FILE)/.test(read('web/pages/assets.js')) && /r\.file !== page/.test(read('web/ui/workbench/poller.js')));
 ok('关标签前多页钩子都跑 + 导演台同步救生包', /__spaRegister/.test(core)
   && /__spaRegister\(window\.__spaFlush/.test(frag) && /dir_ws_unload/.test(frag)

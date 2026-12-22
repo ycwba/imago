@@ -68,6 +68,10 @@ web/
   boot-assistant.js       首屏后空闲加载助手
   core/                   routes / page-css / bridges / page-context / hooks / activity / actions / report
   pages/                  各页面；成块逻辑进 pages/<页>/<块>.js
+  pages/studio.js         工作台装配（Vue 组件 + runPage 逐域装配）：实现按域在
+                          pages/studio/（state 跨域状态 / core / models / slots / params /
+                          polish / submit / history-data / history-cards / history-tools /
+                          boot / cross-col / split / videofill），chunk 预取域文件
   media-backend.js        浏览器内媒体后端（info / frame / thumbs）
   media-export.js         浏览器内离线导出（合成 / 混音 / 编码）
   director/               index + template.html + engine.js + engine/<域>.js + 纯算法模块 / worker

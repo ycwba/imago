@@ -210,7 +210,7 @@ const ok = (c, m) => { n += 1; assert.ok(c, m); };
     'web/director/engine/gen.js', 'web/director/engine/media.js', 'web/director/engine/panel.js',
     'web/director/engine/render.js', 'web/domain/asset-picker.js', 'web/domain/chars.js',
     'web/features/chat.js', 'web/pages/assets.js', 'web/pages/chars.js', 'web/pages/favorites.js',
-    'web/pages/settings.js', 'web/pages/studio.js', 'web/pages/usage.js', 'web/ui/forms.js',
+    'web/pages/settings.js', 'web/pages/usage.js', 'web/ui/forms.js',
     'web/ui/sidebar.js', 'web/ui/ui.js', 'web/ui/workbench.js', 'web/core/routes.js',
   ]);
   const bad = [];
