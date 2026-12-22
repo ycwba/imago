@@ -489,8 +489,12 @@ const residentBytes = resident.reduce((a, s) => a + (fs.existsSync(path.join(roo
        （登记上限 27 枚 / 970000 不变）。
      ·  +268B（2026-12-22，工作台页面按域拆分）：同理只有常驻的 routes.js 涨——chunk
        点名 studio/ 十四枚域文件预取字节；域文件走页面模块图按需加载、不常驻
-       shell.html，枚数不变。实跑 27 枚 / 969836 字节（登记上限 27 枚 / 970000 不变）。 */
-const FIRST_SCREEN_MAX_SCRIPTS = 27, FIRST_SCREEN_MAX_BYTES = 970000;
+       shell.html，枚数不变。实跑 27 枚 / 969836 字节（登记上限 27 枚 / 970000 不变）。
+     ·  +250B（2026-12-22，设置页按卡片域拆分）：同理只有常驻的 routes.js 涨——chunk
+       点名 settings/ 十二枚域文件预取字节（原只点名 accounts 一枚）；域文件走页面
+       模块图按需加载、不常驻 shell.html，枚数不变。实跑 27 枚 / 970086 字节，
+       超原登记 86 字节，上限按千字节档重登记 971000。 */
+const FIRST_SCREEN_MAX_SCRIPTS = 27, FIRST_SCREEN_MAX_BYTES = 971000;
 ok(`首屏同步脚本 ${resident.length} 枚 / ${(residentBytes / 1024).toFixed(0)}KB 不超登记（${FIRST_SCREEN_MAX_SCRIPTS} 枚 / ${(FIRST_SCREEN_MAX_BYTES / 1024).toFixed(0)}KB）`,
   resident.length <= FIRST_SCREEN_MAX_SCRIPTS && residentBytes <= FIRST_SCREEN_MAX_BYTES,
   `${resident.length} 枚 / ${residentBytes} 字节 —— 只许减：新挂一枚脚本要连着写下它为什么不能按需`);

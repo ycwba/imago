@@ -167,7 +167,7 @@ function load(opts = {}) {
   ok(r.server && r.server.written === 2 && r.server.ok === true, '回执没把服务端恢复的条数带出来');
 
   /* ---------- ⑥ 设置页接线：确认框之前先过闸门，回执要说失败 ---------- */
-  const set = fs.readFileSync(path.join(root, 'web/pages/settings.js'), 'utf8');
+  const set = fs.readFileSync(path.join(root, 'web/pages/settings/data.js'), 'utf8');
   ok(/DataSync\.assertPack\(pack\)/.test(set), '设置页没在弹确认框之前过版本闸门');
   ok(/describePack\(pack\)/.test(set), '确认框没展示差异摘要');
   ok(/res\.failed/.test(set), '导入回执没把失败条数说出来');

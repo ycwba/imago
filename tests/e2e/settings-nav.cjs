@@ -332,7 +332,7 @@ const must = (cond, msg) => { ++n; if (!cond) throw new Error('第 ' + n + ' 项
     must(m.overflowEls === 0, m.overflowEls + ' 个设置行在 1024 档里被撑出自己内部的横向滚动');
 
     /* ---------- 滚动只有一个出口 ---------- */
-    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'web', 'pages', 'settings.js'), 'utf8');
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'web', 'pages', 'settings', 'nav.js'), 'utf8');
     /* 只数**调用**（前面带点的），注释里提到这个词不算 */
     const inCalls = (src.match(/\.scrollIntoView\s*\(/g) || []).length;
     must(inCalls === 1, '这一页有 ' + inCalls + ' 处 scrollIntoView：滚动只有一个出口（scrollToEl），'

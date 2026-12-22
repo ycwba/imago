@@ -149,7 +149,7 @@ ok('余额缓存不能被「余额」精确键形似带进去', UP.syncOf('sb_ba
 ok('认不出的键一律 false（fail-closed）', UP.syncOf('no_such_key') === false && UP.exportOf('no_such_key') === false);
 
 /* ---------- 接线：三处读法都在，名单字面量没了 ---------- */
-const st = read('web/pages/settings.js');
+const st = read('web/pages/settings.js') + read('web/pages/settings/transfer.js') + read('web/pages/settings/data.js');
 const ds = read('web/ui/datasync.js');
 const ct = read('web/features/chat-tools.js');
 ok('设置页普通设置行取 UI_PREFS.setRows（不是再抄一份）',

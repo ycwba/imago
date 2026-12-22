@@ -21,7 +21,8 @@
     RR = 'web/ui/raw-request.js', MB = 'web/media-backend.js';
   /* workbench 门面是 ESM、域文件在 web/ui/workbench/：chunk 点名门面与域文件预取字节
      （modulepreload 不执行），补载仍走 needs 的 W 一枚；不点名就是门面→域文件两段串。 */
-  /* 工作台同理：页面组件静态 import studio/ 各域，chunk 点名预取字节，不点名就是两段串。 */
+  /* 工作台同理：页面组件静态 import studio/ 各域，chunk 点名预取字节，不点名就是两段串。
+     设置页同理：页面组件静态 import settings/ 各域。 */
   const WB = ['./ui/workbench.js'].concat(
     ['base', 'history', 'filter', 'viewport', 'vframe', 'thumbs', 'detail', 'actions',
      'cards', 'poller', 'pager', 'split', 'lightbox'].map(n => './ui/workbench/' + n + '.js'));
@@ -61,7 +62,10 @@
       needs: [T, D, PB, W] },
     { file: 'settings.html', id: 'settings', label: '设置', ic: 'gear', title: '设置', nav: false, src: './pages/settings.js', root: '.settings-page',
       css: 'web/styles/spa-settings.css',
-      chunk: [...WB, './render/settings.js', './pages/settings/accounts.js'],
+      chunk: [...WB, './render/settings.js',
+        ...['state', 'custom', 'models', 'channels', 'accounts', 'save', 'prefs',
+          'transfer', 'data', 'system', 'skills', 'nav']
+          .map(n => './pages/settings/' + n + '.js')],
       needs: [C, T, P, D, PB, PL, W, CH] }
   ];
 

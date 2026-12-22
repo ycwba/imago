@@ -248,8 +248,8 @@ ok('助手动作统一走 ActionRegistry（planToken / 串行）', /createAction
 ok('任意脚本注入整族已删除', !/new Function/.test(chat) && !/ai_chat_inject/.test(chat) && !/runInject/.test(chat));
 ok('助手按页面与触发词加载 Skill', /WbSkills\.activeFor/.test(chat) && /CALL: skill/.test(chat));
 ok('Skill 之外的输出契约读 contracts.js 一份', /text-ai\/contracts\.js/.test(chat) && /contractFor/.test(chat));
-ok('提示词编辑器整块删除，正文以 Skill 为准（旧版手改档也已拆掉）', !/data-pp=/.test(read('web/pages/settings.js'))
-  && !/renderPolishGroups/.test(read('web/pages/settings.js'))
+ok('提示词编辑器整块删除，正文以 Skill 为准（旧版手改档也已拆掉）', !/data-pp=/.test(read('web/pages/settings/prefs.js'))
+  && !/renderPolishGroups/.test(read('web/pages/settings/prefs.js'))
   && !/clearManualPrompts/.test(read('web/domain/text-ai.js'))
   && !/promptKey\(/.test(read('web/domain/text-ai.js'))
   && !/migrateLegacyPrompts/.test(read('web/ui/skills.js')));
@@ -301,7 +301,7 @@ ok('素材库页面上没有「本页默认」这一块',
   && !/gendef/.test(charsPane));
 ok('素材页的默认型号与张数在设置页「素材库」那张卡里',
   /imgModel/.test(charsJs) && /ttsModel/.test(charsJs) && /kind: 'model'/.test(charsJs)
-  && /modelCtl/.test(read('web/pages/settings.js'))
+  && /modelCtl/.test(read('web/pages/settings/prefs.js'))
   && /defImgModel/.test(charsPage) && /defTtsModel/.test(charsPage));
 ok('语音条数是独立一项（与出图张数分开设）',
   /voiceN/.test(charsJs) && /char_voice_n/.test(charsJs) && /voiceN\(\)/.test(charsPane));

@@ -72,6 +72,10 @@ web/
                           pages/studio/（state 跨域状态 / core / models / slots / params /
                           polish / submit / history-data / history-cards / history-tools /
                           boot / cross-col / split / videofill），chunk 预取域文件
+  pages/settings.js       设置页装配（Vue 组件 + 逐域装配）：实现按卡片域与保存管线在
+                          pages/settings/（state 跨域状态 / custom / models / channels /
+                          accounts / save / prefs / transfer / data / system / skills /
+                          nav），chunk 预取域文件
   media-backend.js        浏览器内媒体后端（info / frame / thumbs）
   media-export.js         浏览器内离线导出（合成 / 混音 / 编码）
   director/               index + template.html + engine.js + engine/<域>.js + 纯算法模块 / worker
@@ -349,7 +353,7 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 | 请求预览 / 原始请求 | `Api.buildBody` / `Api.preview`；`RawRequest` |
 | 模板变量 / 导演台填料 | `window.TplVars` / `board-vars.js` |
 | Skill / 场景 | `WbSkills` / `SKILL_SCENES` / `SKILL_SCENE_GROUPS` |
-| 设置页目录轨 / 账号卡流 | `settings.js` 的 `groupEls` / `cardsOf` / `navTitleOf`；`settings/accounts.js` |
+| 设置页目录轨 / 账号卡流 | `settings/nav.js` 的 `groupEls` / `cardsOf` / `navTitleOf`；`settings/accounts.js` |
 | 中文名 / 文件类型 | `provKindZh` / `mediaKindOf` / `fileExtOf` / `mediaKindTabs` |
 | 字数闸 / 配音设置 | `CharLimits` / `TtsAdv` / `AdvExtras` |
 | 音色说明 / 克隆 / 写回 | `VoiceNote.run` / `runClone`；`Chars.Pipe.saveVoiceNote` / `cloneFromCands` / `cloneFromLibEntry` |
