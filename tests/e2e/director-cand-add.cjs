@@ -12,29 +12,15 @@
 const fs = require('fs');
 const assert = require('assert/strict');
 const h = require('./harness.cjs');
+const { candOf, shotOf, workspaceOf } = require('./seed.cjs');
 
-const sleep = h.sleep;
 const B64 = fs.readFileSync(h.clipFixture()).toString('base64');   // 重试成功的产物（样本视频 dataURL）
 
-/* 一条候选的种子字段（与 director-genall-takes 同一份形状）。
-   已出片那条不带 url（候选排序对「无产物的已完成」与草稿同档，稳定保序 —— 不喂假地址）。 */
-const candOf = (vid, prompt, status = 'draft') => ({ vid, shotId: '', created: Date.now(), prompt,
-  origin: status === 'draft' ? 'auto' : 'imported', status, progress: status === 'succeeded' ? 100 : 0,
-  url: null, error: null, selected: false, locked: false,
-  trimS: null, trimE: null, provider: status === 'succeeded' ? 'probevideo' : '', priceText: '',
-  priceMicros: null, duration: status === 'succeeded' ? 5 : null,
-  model: 'probe-v1', modelAuto: '', tier: 'fast', res: '768p', ar: '16:9', size: '', dur: 5,
-  refImages: [], refMeta: [], refVideo: null, refAudio: null, keyframes: [], combo: '',
-  firstFrame: null, lastFrame: null, linkPrev: '' });
-const shotOf = (id, name, cands) => ({ id, name, draw: 1, line: '', lineWho: '', note: '', selId: null,
-  candidates: cands });
-const wsOf = () => ({ projects: [{ id: 'pr_add', name: '候选探针', curScene: 0, curShot: 0,
-  scenes: [{ id: 'sc1', name: '场景 1', shots: [
-    shotOf('shA', '镜头甲', [candOf('tk_d1', '第一版画面'), candOf('tk_s1', '已出片画面', 'succeeded')]),
-    shotOf('shB', '镜头乙', [candOf('tk_b1', '乙镜画面')]),
-  ] }],
-  film: { clips: [], voices: [], captions: [], markers: [], tracks: { visibility: {}, locks: {} } } }],
-  curId: 'pr_add', roles: [], ts: Date.now() });
+const wsOf = () => workspaceOf('pr_add', '候选探针', [
+  shotOf('shA', '镜头甲', [candOf('tk_d1', '第一版画面'),
+    candOf('tk_s1', '已出片画面', { status: 'succeeded' })]),
+  shotOf('shB', '镜头乙', [candOf('tk_b1', '乙镜画面')]),
+]);
 
 /* 假平台（与 director-genall-takes 同一套）：create 记下请求体；detail 回 succeeded；
    `failCreate` 注入一次提交失败（余额不足那一类）。 */
@@ -152,9 +138,17 @@ const savedCands = async proxy => {
     }, 8000);
     assert.equal((await genOneState(page)).label, '生成这条', '新增候选直接可生成');
 
-    /* ① 轮询误杀回归：等过两轮轮询周期（间隔 3 秒），草稿仍是 draft 且没有失败文案 ——
-       以前 tk_ 占位被当成平台任务去问，provider 空的当场标失败。 */
-    await sleep(7000);
+    /* ① 轮询误杀回归：覆盖两轮轮询周期（间隔 3 秒）持续采样，草稿全程仍是 draft
+       且没有失败文案 —— 以前 tk_ 占位被当成平台任务去问，provider 空的当场标失败。
+       单点采样会漏掉「中途被标失败又被改回」；持续断言才算真守住。 */
+    const pollUntil = Date.now() + 7000;
+    await h.waitUntil(async () => {
+      const sample = await savedCands(proxy);
+      assert.equal(sample.filter(c => c.status === 'draft').length, 2,
+        '轮询期间两条草稿都在：' + JSON.stringify(sample.map(c => ({ vid: c.vid, st: c.status }))));
+      assert.ok(sample.every(c => c.status !== 'draft' || !c.error), '轮询期间草稿没有失败文案');
+      return Date.now() >= pollUntil;
+    }, 15000, '两轮轮询周期采样');
     const cands = await savedCands(proxy);
     assert.equal(cands.length, 3, '候选数量不变：' + JSON.stringify(cands.map(c => ({ vid: c.vid, st: c.status }))));
     const drafts = cands.filter(c => c.status === 'draft');

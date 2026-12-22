@@ -64,6 +64,7 @@ const h = require('./harness.cjs');
     assert.equal(r.keptA, true, '已有的高分辨率缩略图不能被切片帧盖掉');
     assert.equal(r.noDecode, true, '回填命中后 bind 不应再触发抽帧（第二次解码），实际 ' + r.extractCalls + ' 次');
 
+    assert.deepEqual(page.errors, [], '缩略图回填全程无页面错误：' + page.errors.join(' | '));
     console.log('✓ 缩略图首帧共用：回填命中 / 换签名同身份 / 不覆盖 / 不再二次解码（8 项）');
     await browser.close(); browser = null;
     await proxy.stop(); proxy = null;

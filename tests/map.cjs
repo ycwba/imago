@@ -10,24 +10,26 @@
      ② 反查（扫每个判据脚本的源码里提到了哪些 web/… server/… 路径、开的是哪条路由），
         「该 domain 的单测 / 该页的 e2e」由它给出 —— 新增测试不需要回来改这张表。
    浏览器判据默认只列不跑：`test:fast` 的预算是 20 秒，一个 e2e 脚本就要 10~60 秒。
-   自己也要被判据管：磁盘上的判据文件必须登记在 all.cjs 里跑过一遍
-   —— `routes-smoke` / `static-guards` 就是这么「写好了但从来没跑过」的。 */
+   自己也要被判据管：磁盘上的判据文件必须登记在 registry.cjs 里跑过一遍
+   —— `routes-smoke` / `static-guards` 就是这么「写好了但从来没跑过」的。
+   定位：这里是日常快反馈、不是合并闸 —— 反查认字面路径与路由，window 全局耦合、
+   动态 import 拼路径、CSS 类名与端点字符串耦合都可能漏选；「所选判据全绿」
+   不等于全绿，合并前仍须 npm run test。 */
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const cp = require('child_process');
+const { ENTRIES, idOf } = require('./registry.cjs');
 
 const root = path.resolve(__dirname, '..');
 const abs = p => path.join(root, p);
 const read = f => fs.readFileSync(abs(f), 'utf8');
 
-/* ---------- 判据登记表：从 all.cjs 现读，不留第二份清单 ---------- */
+/* ---------- 判据登记表：只有 registry.cjs 一份，这里直接读 ---------- */
 function registry() {
-  const src = read('tests/all.cjs');
-  const at = src.search(/if\s*\(process\.argv\.includes\('--e2e'\)/);
-  if (at < 0) throw new Error('tests/all.cjs 里找不到 --e2e 的分段位置，登记表读不出来');
-  const ids = seg => [...seg.matchAll(/run\('tests\/(?:e2e\/)?([\w.-]+?)\.(?:cjs|mjs)'/g)].map(m => m[1]);
-  return { resident: new Set(ids(src.slice(0, at))), browser: new Set(ids(src.slice(at))) };
+  const resident = new Set(), browser = new Set();
+  for (const e of ENTRIES) (e.tier === 'browser' ? browser : resident).add(idOf(e.file));
+  return { resident, browser };
 }
 
 /* 不是「一条判据」的文件：入口、共用件、以及要手工带参数跑的探针。
@@ -35,6 +37,8 @@ function registry() {
 const HELPERS = {
   all: '汇总入口本身，不是一条判据',
   map: '本文件：改动→必跑的映射',
+  registry: '判据登记表（数据），由 all/map/doc-contract 共同读',
+  seed: 'e2e 种子工厂（候选/镜头/工作区形状），由判据 require',
   support: '判据脚本共用的件（层表 / 例外登记比对），由别的判据 require',
   /* syntax 现在是 all.cjs 池里的普通一条（run 登记行在），不再是「require 进程内跑」的helper。 */
   harness: '浏览器判据唯一的启动 / 取 Cookie / 打开页面入口，自己不是一条判据',
@@ -57,6 +61,10 @@ function diskTests() {
   for (const f of fs.readdirSync(abs('tests/e2e'))) {
     if (f.startsWith('.')) continue;
     if (f.endsWith('.cjs')) out.push({ id: f.replace(/\.cjs$/, ''), file: 'tests/e2e/' + f, tier: 'browser' });
+  }
+  for (const f of fs.readdirSync(abs('tests/perf'))) {
+    if (f.startsWith('.')) continue;
+    if (f.endsWith('.cjs')) out.push({ id: f.replace(/\.cjs$/, ''), file: 'tests/perf/' + f, tier: 'browser' });
   }
   return out;
 }
@@ -141,7 +149,16 @@ const ROWS = [
 /* 每条改动命中哪些行 + 反查命中哪些判据。 */
 function plan(files) {
   const touches = testTouches();
-  const tierOf = new Map(diskTests().map(t => [t.id, t.tier]));
+  const tiersOf = new Map();
+  for (const t of diskTests()) {
+    if (!tiersOf.has(t.id)) tiersOf.set(t.id, new Set());
+    tiersOf.get(t.id).add(t.tier);
+  }
+  for (const e of ENTRIES) {
+    const id = idOf(e.file);
+    if (!tiersOf.has(id)) tiersOf.set(id, new Set());
+    tiersOf.get(id).add(e.tier);
+  }
   const byFile = [];
   const picked = new Set();
   const browserPicked = new Set();
@@ -156,7 +173,9 @@ function plan(files) {
       for (const id of r.browser) browserPicked.add(id);
     }
     for (const id of derived) {
-      if (tierOf.get(id) === 'browser') browserPicked.add(id); else picked.add(id);
+      const tiers = tiersOf.get(id) || new Set(['resident']);
+      if (tiers.has('resident')) picked.add(id);
+      if (tiers.has('browser')) browserPicked.add(id);
     }
     byFile.push({ file: f, rows: rows.map(r => r.key), derived });
   }
@@ -168,55 +187,38 @@ function plan(files) {
 
 /* ---------- git：改动从哪来 ---------- */
 function gitChanged() {
+  /* 已暂存、未暂存、未跟踪三路取并集：只看未暂存会把刚 add 的那一批漏掉。 */
+  const files = new Set();
+  const add = out => { for (const f of split(out)) files.add(f); };
   let r = cp.spawnSync('git', ['diff', '--name-only'], { cwd: root, encoding: 'utf8' });
-  if (r.status === 0 && r.stdout) return { files: split(r.stdout), from: 'git diff --name-only' };
   if (r.error) return { error: 'git 跑不动（' + r.error.message + '）；用 --files 手工点名' };
+  if (r.status === 0) add(r.stdout);
+  r = cp.spawnSync('git', ['diff', '--cached', '--name-only'], { cwd: root, encoding: 'utf8' });
+  if (r.status === 0) add(r.stdout);
   r = cp.spawnSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' });
   if (r.status !== 0) return { error: 'git status 失败（退出码 ' + r.status + '）；用 --files 手工点名' };
-  const out = [];
   for (const line of split(r.stdout)) {
-    /* porcelain 每行形如 ` M path` / `?? path` / `R  old -> new`：取最后一个路径 */
     const m = /->\s+(.+)$/.exec(line);
-    out.push((m ? m[1] : line).trim().replace(/^"|"$/g, ''));
+    const f = (m ? m[1] : line.slice(3)).trim().replace(/^"|"$/g, '');
+    if (f) files.add(f);
   }
-  return { files: out.filter(Boolean), from: 'git status --porcelain' };
+  return { files: [...files], from: 'git diff + diff --cached + status --porcelain（并集）' };
 }
 function split(s) { return String(s || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean); }
 
 /* ---------- 跑 ---------- */
-/* 判据子进程优先用「系统 node」跑，不再默认跟着当前 execPath。
-   实测（2026-10-21）：全量常驻 managed 54.3s / 系统 45.9s —— 一文件一进程时
-   启动开销差被 49 次 spawn 放大。选型优先级：
-     ① 环境变量 NODE 显式指定；
-     ② PATH 里第一个「不是当前 execPath」且能跑的 node（which/where 现查）；
-     ③ 拿不到就回落到 process.execPath —— 绝不能因为找不到系统 node 就把测试跑挂。
-   构建与开发依赖（npm run build / check 里的 precompile）仍走 managed，不受这里影响。
-   all.cjs / watch.cjs 共用这一份（不另存第二张选型表）。 */
-function resolveNode() {
-  const runnable = c => { try { return cp.spawnSync(c, ['-e', '0'], { timeout: 10000 }).status === 0; } catch (e) { return false; } };
-  let cur = process.execPath;
-  try { cur = fs.realpathSync(process.execPath); } catch (e) {}
-  const cands = [];
-  if (process.env.NODE) cands.push(process.env.NODE);
-  else {
-    const probe = cp.spawnSync(process.platform === 'win32' ? 'where' : 'which', ['node'], { encoding: 'utf8' });
-    if (probe.status === 0) cands.push(...String(probe.stdout || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean));
-  }
-  for (const c of cands) {
-    let real = c;
-    try { real = fs.realpathSync(c); } catch (e) {}
-    if (real === cur) return process.execPath;    // PATH 里排第一的就是当前进程：没什么可换的
-    if (runnable(c)) return c;                    // 找到另一个能跑的 node：按上面的规则用它
-  }
-  return process.execPath;
-}
-let testNodeCache = null;
-const testNode = () => (testNodeCache || (testNodeCache = resolveNode()));
+/* 判据子进程与当前进程用同一枚 node：另找一枚系统 node 省几秒启动开销，
+   却让版本差异类问题被掩盖或误报 —— 不值得。 */
+function resolveNode() { return process.execPath; }
+const testNode = () => process.execPath;
 
 function fileOf(id) {
+  const hit = ENTRIES.find(e => idOf(e.file) === id);
+  if (hit) return hit.file;
   if (fs.existsSync(abs('tests/' + id + '.mjs'))) return 'tests/' + id + '.mjs';
   if (fs.existsSync(abs('tests/' + id + '.cjs'))) return 'tests/' + id + '.cjs';
   if (fs.existsSync(abs('tests/e2e/' + id + '.cjs'))) return 'tests/e2e/' + id + '.cjs';
+  if (fs.existsSync(abs('tests/perf/' + id + '.cjs'))) return 'tests/perf/' + id + '.cjs';
   return null;
 }
 function command(id) {
@@ -258,17 +260,17 @@ function runAll(ids, label) {
 }
 
 /* ---------- 判据自身：登记表与磁盘、与映射表都要对齐 ---------- */
-function selfChecks(reg) {
+function selfChecks(reg = registry()) {
   const out = [];
   const push = (name, ok, detail) => out.push({ name, ok, detail: detail || '' });
   const disk = diskTests();
+  const registered = new Set(ENTRIES.map(e => e.tier + ':' + e.file));
   const unregistered = disk.filter(t => !HELPERS[t.id] && !DELEGATED[t.id]
-    && !(t.tier === 'browser' ? reg.browser : reg.resident).has(t.id)).map(t => t.file);
-  push('每个判据文件都登记在 tests/all.cjs 里（写好了没登记 = 从来没跑过）',
+    && !registered.has(t.tier + ':' + t.file)).map(t => t.file);
+  push('每个判据文件都登记在 tests/registry.cjs 里（写好了没登记 = 从来没跑过）',
     unregistered.length === 0, unregistered.join(' ; '));
-  const diskIds = new Set(disk.map(t => t.id));
-  const phantom = [...reg.resident, ...reg.browser].filter(id => !diskIds.has(id));
-  push('all.cjs 登记的判据文件都在磁盘上（改名/删掉要一起改 all.cjs）', phantom.length === 0, phantom.join(' ; '));
+  const phantom = ENTRIES.filter(e => !fs.existsSync(abs(e.file))).map(e => e.file);
+  push('registry.cjs 登记的判据文件都在磁盘上（改名/删掉要一起改登记表）', phantom.length === 0, phantom.join(' ; '));
   const missing = new Set();
   for (const r of ROWS) {
     for (const id of [...r.resident, ...r.browser]) {
@@ -292,7 +294,7 @@ function main() {
       console.log('    常驻 ' + (r.resident.join(', ') || '（无）') + ' ｜ 浏览器 ' + (r.browser.join(', ') || '（无）'));
       console.log('    ' + r.why);
     }
-    console.log('\n登记表（从 tests/all.cjs 现读）：常驻 ' + reg.resident.size + ' 项 · 浏览器 ' + reg.browser.size + ' 项');
+    console.log('\n登记表（tests/registry.cjs）：常驻 ' + reg.resident.size + ' 项 · 浏览器 ' + reg.browser.size + ' 项');
     console.log('不常驻的共用件/探针：' + Object.entries(HELPERS).map(([k, v]) => k + '（' + v + '）').join('、'));
     console.log('由别人代跑的判据：' + Object.entries(DELEGATED).map(([k, v]) => k + '（' + v + '）').join('、'));
   }

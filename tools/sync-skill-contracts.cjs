@@ -50,7 +50,9 @@ function skillFiles() {
     const fm = /^---\n([\s\S]*?)\n---\n/.exec(text.replace(/\r\n/g, '\n'));
     const contract = fm && /^contract:\s*(.+)$/m.exec(fm[1]);
     if (!contract) continue;
-    map.set(contract[1].trim(), md);
+    const name = contract[1].trim();
+    if (map.has(name)) throw new Error('contract「' + name + '」有两份 SKILL.md（' + map.get(name) + ' 与 ' + md + '），先收成一份');
+    map.set(name, md);
   }
   return map;
 }
@@ -92,7 +94,10 @@ function rewriteSource(src, bodies, glossary) {
   const defEnd = src.indexOf('\n  },', defAt);
   if (defEnd < 0) throw new Error('DEF 没有闭合');
   const edits = [];
+  const seenKeys = new Set();
   for (const [key, contract] of contractsOf(src)) {
+    if (seenKeys.has(key)) throw new Error('SKILL_CONTRACT 里条目重复：' + key);
+    seenKeys.add(key);
     const file = bodies.get(contract);
     if (!file) throw new Error('找不到 contract「' + contract + '」对应的 SKILL.md');
     const keyAt = src.indexOf('\n    ' + key + ': ', defAt);
@@ -110,6 +115,9 @@ function rewriteSource(src, bodies, glossary) {
     edits.push([vs, ve, asTemplate(normalized(GLOSSARY_FILE))]);
   }
   edits.sort((a, b) => b[0] - a[0]);
+  for (let i = 1; i < edits.length; i++) {
+    if (edits[i][1] > edits[i - 1][0]) throw new Error('DEF 条目区间重叠，拒绝改写（格式已变，先修工具）');
+  }
   let out = src;
   for (const [vs, ve, text] of edits) out = out.slice(0, vs) + text + out.slice(ve);
   return out;
@@ -136,7 +144,13 @@ function runSync() {
     console.error('✗ text-ai.js 的 Skill 副本漂了（' + diff + ' 行）：跑 node tools/sync-skill-contracts.cjs 重新生成');
     process.exit(1);
   }
-  fs.writeFileSync(TEXT, next);
+  /* 写前自检幂等：再生成一遍必须逐字节不变，否则说明区间算错了，宁可不写。 */
+  if (rewriteSource(next, bodies, GLOSSARY_FILE) !== next) {
+    throw new Error('生成结果不幂等，拒绝写入（区间定位可能已漂）');
+  }
+  const tmp = TEXT + '.tmp-' + process.pid;
+  fs.writeFileSync(tmp, next);
+  fs.renameSync(tmp, TEXT);
   console.log('✓ 已从 skills/ 重写 TextAI.DEF 的 ' + bodies.size + ' 份正文与 GLOSSARY');
 }
 

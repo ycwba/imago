@@ -21,6 +21,18 @@ const cp = require('child_process');
 const root = path.resolve(__dirname, '../..');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+/* Node 侧条件等待：判据等「落盘/接口状态变成 X」时用它，不写固定 sleep 猜时序。
+   fn 可以是 async；抛错按未成立继续等，超时把最后一次错误带出来。 */
+async function waitUntil(fn, timeout = 10000, label = '条件成立') {
+  const until = Date.now() + timeout;
+  let last = null;
+  while (Date.now() < until) {
+    try { if (await fn()) return true; } catch (e) { last = e; }
+    await sleep(100);
+  }
+  throw new Error('等待超时（' + label + '）' + (last ? '：' + last.message : ''));
+}
+
 async function freePort() {
   return await new Promise((resolve, reject) => {
     const s = net.createServer();
@@ -477,5 +489,5 @@ function fpDiff(a, b, over = 24) {
   return { bad: false, cells, mean: sum / a.length, max };
 }
 
-module.exports = { startProxy, tempDir, launchBrowser: Browser.launch, Browser, Page, CDP, sleep, root, findBrowser,
+module.exports = { startProxy, tempDir, launchBrowser: Browser.launch, Browser, Page, CDP, sleep, waitUntil, root, findBrowser,
   startFakeSearch, useFakeSearch, clipFixture, logFaults, fingerprint, fpDiff };

@@ -65,7 +65,7 @@ web/
                           zip-read / chat/text-util / chat/contracts
   features/               chat.js（助手外壳）/ chat-tools.js（工具循环与动作目录）
   styles/                 tokens / ui / wb / sidebar / chat / spa-*.css
-tools/                    precompile-vue / tokenize-css / token-lib / check-vars /
+tools/                    precompile-vue / tokenize-css / token-lib /
                           sync-skill-contracts / vue-templates/
 skills/<id>/SKILL.md      内置 Skill
 tests/                    常驻判据、单元、e2e、fixtures、数据基线
@@ -114,7 +114,7 @@ frame-ancestors 'none'; worker-src 'self' blob:
   - 组件尺寸角色名：`--sz-ico` / `--sz-tile` / `--sz-thumb-h` / `--sz-card` / `--sz-scroll`
   - 时长 5 档：120 / 180 / 280 / 800 / 1200
   - 断点 6 档：340 / 520 / 760 / 900 / 1100 / 1200
-- 裸值由 `tools/tokenize-css.cjs` 吸附到终档；档名只认终表（G18 + check-vars）。
+- 裸值由 `tools/tokenize-css.cjs` 吸附到终档；档名只认终表（G15 + G18）。
 - 字重只认 400 / 500 / 600：UA 默认粗体（b / strong / h* / th）由 ui.css 的 `:where` 一条压到 600；
   markdown 内容渲染（`.md`）例外，标题与 strong 保持 700。
 - 排版层级六档（ui.css 顶部一份）：页标题 20/600 → 区块标题 14/600 → 小节标题 12/600 `--sub` →
@@ -187,8 +187,8 @@ frame-ancestors 'none'; worker-src 'self' blob:
 | 尺子 | 管什么 | 命令 |
 | --- | --- | --- |
 | 体检 | 样式裸值 | `node tools/tokenize-css.cjs` |
-| 引用完整性 | 未定义令牌 | `node tools/check-vars.cjs` |
-| 静态判据 | G18 裸值 / G19 主题成对 / G20 公共类 / G21 透明度 / G22 断点 / G23 注释引用 / G24 滚动位 / G25 孤儿声明 | `node tests/static-guards.cjs` |
+| 引用完整性 | 未定义令牌 | `node tests/static-guards.cjs`（G15） |
+| 静态判据 | G15 未定义令牌 / G18 裸值 / G19 主题成对 / G20 公共类 / G21 透明度 / G22 断点 / G23 注释引用 / G24 滚动位 / G25 孤儿声明 | `node tests/static-guards.cjs` |
 | 视觉回归 | 画面变化 | `node tests/e2e/ui-visual.cjs` |
 | 一条命令 | 前三行 + 文档契约 | `npm run static` |
 
@@ -529,16 +529,16 @@ frame-ancestors 'none'; worker-src 'self' blob:
 | 浏览器 | `npm run test:e2e` | 按需手动；不是提交前置 |
 | 观察 | `npm run test:watch` | 连续改码时 |
 
-- CI 只跑 `npm run ci`（= check + static + test）；浏览器 e2e 不进 CI。
+- CI 合并闸只跑 `npm run ci`（= check + static + test）；浏览器 e2e 不挡合并，慢车道（`.github/workflows/slow-lane.yml`，每周 + 手工）跑冒烟 6 条 + 视觉 + 启动器自检，失败只通知。
 - 产品版本唯一真相是 `package.json` 的 `version`；CHANGELOG 最新条目与 `/sys-status` 从它派生。
-- 常驻判据清单只有 `tests/all.cjs` 的 `run()` 登记行；`tests/map.cjs` 按源码文本现读这些行。
+- 判据登记只有 `tests/registry.cjs` 一张表（tier/fast/solo/director/args/serial 标记）；`all.cjs` 按它排队、`map.cjs` 直接读它，漏登记由常驻判据 `registry-check` 当场报红。`map.cjs` 是快反馈不是合并闸（反查会漏选），合并前仍跑 `npm run test`。
 - 单条 e2e 红先独立重跑再定性；满载池子有假红先例。
 
 ### 写入隔离
 - 判据实例一律由 `tests/e2e/harness.cjs` 的 `startProxy` 现建临时目录（`imago-probe-*`），收尾整组删除。
 - `startProxy` 默认给 `AUTOSAVE_DIR`；手动 spawn 必须自己给这枚，否则会写进用户真实库根。
-- 手动探针用 `.data-probe` 一族（`.gitignore` 收着），跑完清理目录与孤儿进程。
-- 会写共享目录或库根本体的判据进串行白名单。
+- 手动探针用 `.data-probe` 一族（`.gitignore` 收着），跑完清理目录与孤儿进程；排障用的源码副本别塞进探针数据目录，落系统临时目录。
+- 会写共享目录或库根本体的判据在登记表标 `serial`。
 
 ### 数据基线
 - `node tests/data-snapshot.cjs` 比对 `.data` / `.renders` / 库根与 `tests/data-baseline.json`。
@@ -590,8 +590,8 @@ frame-ancestors 'none'; worker-src 'self' blob:
 | 新导演台纯算法 | `web/director/<domain>.js` | engine 只调用 + `tests/director-<domain>.mjs` |
 | 新助手动作 | `chat-tools.js` 的 `ACTS` + `ACTION_META` | `TOOL_INPUT` + e2e |
 | 新 Skill | `skills/<id>/SKILL.md` | frontmatter，内置正文与 `TextAI.DEF` 同源 |
-| 新测试 | `tests/<name>.mjs|cjs`；浏览器 `tests/e2e/<name>.cjs` | 加到 `tests/all.cjs` |
-| 新视觉基线 | `tests/fixtures/visual/` | 只允许 `UI_VISUAL_WRITE=1` 更新 |
+| 新测试 | `tests/<name>.mjs|cjs`；浏览器 `tests/e2e/<name>.cjs` | 登记到 `tests/registry.cjs` |
+| 新视觉基线 | `tests/fixtures/visual/` | `UI_VISUAL_WRITE=1` 更新，差异超阈值还要 `UI_VISUAL_CONFIRM=1` |
 
 - 文件名 kebab-case；经典脚本挂 `window.<Name>`，ESM 用 `export`；公共层只向下依赖。
 

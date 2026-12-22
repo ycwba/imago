@@ -14,6 +14,7 @@
      G11 同一条 CSS 规则只许定义一处（同一选择器 + 同一规则体；页面根类下的覆盖不算）
      G12 两处 CSP（shell.html 的 meta / static.js 的响应头）都要放行 `'wasm-unsafe-eval'`
      G13 代理运行时不跑 ffmpeg / ffprobe（转码与取帧都在浏览器里）
+     G15 每一条 var(--x) 必须有定义（漏定义样式静默失效）
      G16 `createElement('video')` 只许出现在 web/media-backend.js
      G24 公共件之外不许手写「滚动位存取对」（读 scrollTop → 重画 → 原样写回；还原只许 Wb.viewport 一份，表必须空）
      G25 样式表里不许有「没有选择器的孤儿声明块」（选择器那一行被删掉 = 整块被 CSS 错误恢复吞掉）
@@ -173,6 +174,10 @@ const G12_CSP_WASM = [];
    代理只做取数与落盘。这一条只数**代码**（注释里说「这里不跑 ffmpeg」不算违例）。
    表恒空 —— 出现任何一条就是「又有人把转码搬回服务端」。 */
 const G13_NO_FFMPEG = [];
+/* G15 令牌引用完整性：每一条 var(--x) 都必须有定义（tokens.css / 局部自定义属性 /
+   JS setProperty / 分栏拼名登记的 varName）。漏一个定义样式静默失效，浏览器不报错。
+   表恒空。 */
+const G15_UNDEFINED_VAR = [];
 /* G16 `<video>` 解码器只许在 media-backend.js 里造：切片、导出兜底、缩略图全调它的口。
    别处再造一只就是第二套取帧链（暂停、释放、seek 超时各写一遍，行为迟早漂开）。表恒空。 */
 const G16_VIDEO_CREATE = [];
@@ -814,7 +819,7 @@ function detectScrollPair(file, src) {
 /* G25 样式表里不许有「没有选择器的孤儿声明块」：机械改写时把 `.foo {` 那一行整行删掉，
    剩下那一串 `属性: 值;` 就挂在顶层，末尾多出一只没人配对的 `}`。浏览器按 CSS 错误恢复把
    整块吞掉，于是这一组类只剩 `:hover`、`.on` 那些**另写成一块**的规则还在生效 —— 屏幕上是没有
-   底色、没有高度、没有圆角的裸文字。体检、check-vars、G18 都看不见：那串声明本身合法、令牌也都在。
+   底色、没有高度、没有圆角的裸文字。体检、G15、G18 都看不见：那串声明本身合法、令牌也都在。
    按花括号深度扫全文（先剥注释；字符串整段跳过；括号里的分号不算一段）：
      ① 顶层多出一只 `}`；
      ② 以 `属性: 值` 开头、用 `;` 或 `}` 收尾的片段落在顶层，或落在 @media / @keyframes 这类
@@ -875,6 +880,26 @@ function detectStyleBare(file, src) {
   const out = {};
   for (const r of T.scanSource(T.maskComments(src), T.kindOfSrc(file))) {
     out[file + '#' + r.name + ': ' + String(r.value).slice(0, 60)] = 1;
+  }
+  return out;
+}
+let definedVarSet = null;
+function detectUndefinedVar(file, src) {
+  if (!definedVarSet) {
+    definedVarSet = new Set();
+    for (const f of [...styleSources(), 'web/styles/tokens.css']) {
+      const text = T.maskCommentsKeepLength(S.read(f));
+      for (const m of text.matchAll(/(--[a-zA-Z0-9-]+)\s*:/g)) definedVarSet.add(m[1]);
+      for (const m of text.matchAll(/setProperty\(\s*['"](--[a-zA-Z0-9-]+)['"]/g)) definedVarSet.add(m[1]);
+      for (const m of text.matchAll(/varName:\s*['"]([a-zA-Z0-9-]+)['"]/g)) definedVarSet.add('--' + m[1]);
+    }
+  }
+  const out = {};
+  const masked = T.maskCommentsKeepLength(src);
+  /* 合成源码自检：本文件里现定义的也算（局部自定义属性作用域内有效）。 */
+  const local = new Set([...masked.matchAll(/(--[a-zA-Z0-9-]+)\s*:/g)].map(m => m[1]));
+  for (const m of masked.matchAll(/var\(\s*(--[a-zA-Z0-9-]+)/g)) {
+    if (!definedVarSet.has(m[1]) && !local.has(m[1])) out[file + '#' + m[1]] = (out[file + '#' + m[1]] || 0) + 1;
   }
   return out;
 }
@@ -980,6 +1005,10 @@ const GUARDS = [
     sources: S.serverSources, sampleFile: 'server/app.js', okFile: 'server/app.js',
     sample: `const p = spawn('ffmpeg', ['-i', src, out]);`,
     ok: `const p = spawn(st.bin, ['-m', st.model, '-f', wav]);\n// 注释里说「这里不跑 ffmpeg」不算违例` },
+  { key: 'G15', title: 'var(--x) 引用的令牌必须有定义', table: G15_UNDEFINED_VAR, kind: 'entries', detect: detectUndefinedVar,
+    sources: () => [...styleSources(), 'web/styles/tokens.css'], sampleFile: 'web/styles/synthetic.css', okFile: 'web/styles/synthetic.css',
+    sample: `.demo-a { color: var(--nope-xyz); }`,
+    ok: `.demo-a { color: var(--pri); --local-x: 1px; width: var(--local-x); }` },
   { key: 'G16', title: "createElement('video') 只许出现在 media-backend.js", table: G16_VIDEO_CREATE, kind: 'counts', detect: detectVideoCreate,
     sampleFile: 'web/ui/workbench.js', okFile: 'web/media-backend.js',
     sample: `const v = document.createElement('video');`,

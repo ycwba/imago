@@ -1,0 +1,34 @@
+name: 慢车道（e2e 冒烟 + 视觉 + 启动器自检）
+
+# 不挡合并：只在每周定时与手工触发时跑，失败只通知。
+# 浏览器 e2e 不是提交前置（见 AGENTS.md），这一条堵的是「从来没人跑」。
+on:
+  schedule:
+    - cron: '17 19 * * 1' # 每周一 19:17 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: slow-lane
+  cancel-in-progress: false
+
+jobs:
+  slow:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      # windows runner 自带 Edge，harness 的 CHROME_PATH/Edge 回退能找到它。
+      - name: 浏览器冒烟 6 条
+        run: npm run test:all
+      - name: 视觉回归 44 档
+        if: always()
+        run: node tests/e2e/ui-visual.cjs
+      - name: 启动器自检（真起隔离实例）
+        if: always()
+        shell: powershell
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File launcher.ps1 -SelfTest

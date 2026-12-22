@@ -447,7 +447,7 @@ non_diegetic_music: 同 Ref2VA。
        一句话改写 / 机位候选 / 设定补写那几条跟着拍短剧页一起删了。
        键名由 drama_ 改成 char_ 前缀。这一族现在只有两个来源：启用的 Skill 正文与下面这份 DEF ——
        旧版设置页手改的文案存在 `sk_polish_<kind>`，那一层读法已随「设置页不能改正文」一起撤，
-       盘上残留（含改名前的 sk_polish_drama_image / _voice）由 tools/migrate-skills.cjs 备份后删除。 */
+       盘上旧键残留（含改名前的 sk_polish_drama_image / _voice）代码不再读。 */
     char_image: `你是美术设定师，为下面这一张图写出**文生图模型能直接吃的高质量中文提示词**。
 
 这一张是：{what}

@@ -131,22 +131,24 @@ for (const c of ['card', 'card-surface', 'task', 'ap-item', 'pri', 'ghost', 'too
 }
 
 /* ---------- 文档里点名的工具 / 判据 / 命令必须存在 ---------- */
-for (const f of ['tools/tokenize-css.cjs', 'tools/token-lib.cjs', 'tools/check-vars.cjs',
+for (const f of ['tools/tokenize-css.cjs', 'tools/token-lib.cjs',
   'web/styles/tokens.css', 'web/styles/ui.css', 'web/styles/wb.css', 'web/styles/chat.css']) {
   ok(fs.existsSync(path.join(ROOT, f)), '文档提到的 ' + f + ' 不存在');
 }
 const guardSrc = read('tests/static-guards.cjs');
 const nGuards = (guardSrc.match(/key: 'G\d+'/g) || []).length;
-ok(nGuards === 24, '静态判据应为 24 条，实际 ' + nGuards);
-for (const g of ['G18', 'G19', 'G20', 'G21', 'G22', 'G23', 'G24', 'G25']) {
+ok(nGuards === 25, '静态判据应为 25 条，实际 ' + nGuards);
+for (const g of ['G15', 'G18', 'G19', 'G20', 'G21', 'G22', 'G23', 'G24', 'G25']) {
   ok(guardSrc.includes("key: '" + g + "'"), '判据 ' + g + ' 不在了（设计规范点名了它）');
 }
 const nVis = Object.keys(JSON.parse(read('tests/fixtures/visual/fingerprints.json')).screens).length;
 ok(nVis === 44, '视觉画面应为 44 档，实际 ' + nVis);
-const nE2e = fs.readdirSync(path.join(ROOT, 'tests/e2e')).filter(f => f.endsWith('.cjs')).length;
-/* 口径：tests/e2e/ 里的 .cjs 文件数（判据 + harness）。新增一条判据要在这里改数字，
-   文档里的条数也得跟着改 ——「文档不许说谎」。 */
-ok(nE2e === 70, 'e2e 应为 70 条，实际 ' + nE2e);
+/* 口径：登记表里浏览器档条数（e2e 判据 + static-encoding --live + perf/boot）。
+   数登记行不数文件：文件在而没登记时这里不该绿（登记完整性由 registry-check 守）。
+   新增一条判据要在这里改数字 ——「文档不许说谎」。 */
+const { ENTRIES } = require('./registry.cjs');
+const nE2e = ENTRIES.filter(e => e.tier === 'browser').length;
+ok(nE2e === 71, '浏览器档登记应为 71 条，实际 ' + nE2e);
 
 /* ---------- 版本与清单：README / CHANGELOG 不许与代码漂移 ----------
    和上面那几档同一个立场：只盯「能对着代码数出来」的陈述。 */

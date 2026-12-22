@@ -4,14 +4,15 @@
   "version": "0.11.0",
   "description": "本地优先的 AI 创作工作台（运行时零构建；开发期用 tools/precompile-vue.cjs 预编译模板）",
   "scripts": {
+    "start": "node proxy.js",
     "build": "node tools/sync-skill-contracts.cjs && node tools/precompile-vue.cjs",
     "build:check": "node tools/precompile-vue.cjs --check && node tools/sync-skill-contracts.cjs --check",
     "check": "node tools/precompile-vue.cjs --check && node tools/sync-skill-contracts.cjs --check && node tests/syntax.cjs",
-    "static": "node tools/tokenize-css.cjs && node tools/check-vars.cjs && node tests/static-guards.cjs && node tests/doc-contract.cjs && node tests/ui-guards.cjs",
+    "static": "node tools/tokenize-css.cjs && node tests/static-guards.cjs && node tests/doc-contract.cjs && node tests/ui-guards.cjs",
     "test": "node tests/all.cjs",
     "test:fast": "npm run check && node tests/map.cjs --changed --run",
     "test:all": "node tests/all.cjs --e2e:fast",
-    "test:director": "node tests/director-film.mjs && node tests/director-strip.mjs && node tests/director-tl-edit.mjs && node tests/director-slice.mjs && node tests/director-e-deps.cjs && node tests/e2e/director-core.cjs",
+    "test:director": "node tests/all.cjs --director",
     "test:e2e": "node tests/all.cjs --e2e",
     "test:watch": "node tests/watch.cjs",
     "ci": "npm run check && npm run static && npm run test"
@@ -19,6 +20,9 @@
   "devDependencies": {
     "@babel/parser": "7.29.9",
     "@vue/compiler-dom": "3.5.44",
-    "pngjs": "^7.0.0"
+    "pngjs": "7.0.0"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

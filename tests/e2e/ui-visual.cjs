@@ -3,7 +3,7 @@
    × 1024/1440 × 浅/深主题 = 44 个画面。
    画面名单从路由表现取，下面两处是名单外的特例。
    不存整张截图：把画面缩成 24×14 的 RGB 指纹，和 tests/fixtures/visual/fingerprints.json 比。
-   首次生成基线：UI_VISUAL_WRITE=1 node tests/e2e/ui-visual.cjs
+   首次生成基线：UI_VISUAL_WRITE=1 node tests/e2e/ui-visual.cjs（已有基线且差异超阈值时还要 UI_VISUAL_CONFIRM=1 二次确认）
    只补某一页：UI_VISUAL_WRITE=1 UI_VISUAL_PAGES=studio node tests/e2e/ui-visual.cjs（其余画面的基线原样留着）
    点名也可以直接给参数：node tests/e2e/ui-visual.cjs --pages=studio（cmd / PowerShell 里更好抄）
    有差异时把实际截图写到 tests/fixtures/visual/actual/（gitignore）。 */
@@ -315,6 +315,7 @@ async function prepChatSources(page, proxy) {
     /* 只点名跑几页时，其余画面的旧基线要原样留着：这一份文件是全站的历史，不是这一次的草稿。 */
     const next = { version: 1, at: new Date().toISOString(), screens: Object.assign({}, baseline.screens) };
     let bad = 0, checked = 0;
+    const bigDiffs = [];
     for (const entry of PAGES) {
       const [route, name, opts] = [entry[0], entry[1], entry[2] || {}];
       if (!wanted(name)) continue;
@@ -420,6 +421,7 @@ async function prepChatSources(page, proxy) {
           const fail = d.bad || d.cells > 24 || d.mean > 8;
           if (fail) {
             bad++;
+            bigDiffs.push(key + '（' + d.cells + ' 格，均值 ' + d.mean.toFixed(1) + '）');
             fs.mkdirSync(ACTUAL_DIR, { recursive: true });
             const out = path.join(ACTUAL_DIR, key.replace(/[|?]/g, '_') + '.png');
             fs.writeFileSync(out, buf);
@@ -431,6 +433,11 @@ async function prepChatSources(page, proxy) {
       }
     }
     if (WRITE) {
+      /* 整档接受前先把差异幅度摆出来：超阈值的档要二次确认，误更新不把 bug 拍成基线。 */
+      if (bigDiffs.length) console.log('\n与旧基线差异超阈值的档：\n  ' + bigDiffs.join('\n  '));
+      if (bigDiffs.length && process.env.UI_VISUAL_CONFIRM !== '1') {
+        throw new Error(bigDiffs.length + ' 档差异超阈值，未写入基线；确认是有意改版后加 UI_VISUAL_CONFIRM=1 重跑');
+      }
       fs.mkdirSync(path.dirname(BASE_FILE), { recursive: true });
       fs.writeFileSync(BASE_FILE, serialize(next));
       console.log('\n已写入视觉基线：' + path.relative(ROOT, BASE_FILE));

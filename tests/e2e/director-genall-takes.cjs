@@ -11,23 +11,14 @@ const fs = require('fs');
 const path = require('path');
 const assert = require('assert/strict');
 const h = require('./harness.cjs');
+const { candOf, shotOf, workspaceOf } = require('./seed.cjs');
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const B64 = fs.readFileSync(h.clipFixture()).toString('base64');
 
-/* 一镜 + 一条默认候选（描述与配置都在候选身上）。 */
-const shotOf = (id, name, prompt) => ({ id, name, draw: 1, line: '', lineWho: '', note: '', selId: null,
-  candidates: [{ vid: 'tk_' + id, shotId: id, created: Date.now(), prompt, origin: 'auto',
-    status: 'draft', progress: 0, url: null, error: null, selected: false, locked: false,
-    trimS: null, trimE: null, provider: '', priceText: '', priceMicros: null, duration: null,
-    model: 'probe-v1', modelAuto: '', tier: 'fast', res: '768p', ar: '16:9', size: '', dur: 5,
-    refImages: [], refMeta: [], refVideo: null, refAudio: null, keyframes: [], combo: '',
-    firstFrame: null, lastFrame: null, linkPrev: '' }] });
-
-const wsOf = () => ({ projects: [{ id: 'pr_gen', name: '批量探针', curScene: 0, curShot: 0,
-  scenes: [{ id: 'sc1', name: '场景 1', shots: [shotOf('sh1', '镜头一', '镜一画面')] }],
-  film: { clips: [], voices: [], captions: [], markers: [], tracks: { visibility: {}, locks: {} } } }],
-  curId: 'pr_gen', roles: [], ts: Date.now() });
+const wsOf = () => workspaceOf('pr_gen', '批量探针', [
+  shotOf('sh1', '镜头一', [candOf('tk_sh1', '镜一画面', { shotId: 'sh1' })]),
+]);
 
 /* 假平台：与 chain-auto 同一套（registry 里 unshift 一家即两处同时生效，拦掉它的 Api.request）。 */
 function installProbe() {

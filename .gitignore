@@ -49,6 +49,7 @@ desktop.ini
 # 仓库根散落的媒体与归档：交付物只该落库根（下载\成像）或 .renders\，
 # 根目录只留源码、模板、配置与判据。历史上 probe-clip.mp4 就是这么被加进库的。
 # 前导斜杠把范围钉在仓库根，tests/fixtures/ 与 web/ 里的同名文件不受影响。
+# /*.patch 同理挡根目录散落补丁；.data-probe-rm.patch 是已跟踪文件，显式放行不与规则打架。
 /*.mp4
 /*.mov
 /*.webm
@@ -63,6 +64,8 @@ desktop.ini
 /*.gif
 /*.webp
 /*.zip
+/*.patch
+!/.data-probe-rm.patch
 /*.7z
 /*.tar
 /*.gz

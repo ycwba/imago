@@ -42,7 +42,7 @@ function Normalize-EnvAdd([string[]]$Raw) {
 }
 $EnvAdd = Normalize-EnvAdd $EnvAdd
 
-$DefaultPort  = 5175      # 与 proxy.js:91 `PORT_ENV || 5175` 同一个兜底值
+$DefaultPort  = 5175      # 与 server/app.js 的 PORT 口径同一个兜底值
 $FreeScanSpan = 8000      # Hyper-V / winnat 实测能连占 1000 个号，窗口开窄了必然空手而归
 $LogTrimAt    = 4000      # 日志一多就别让文本框无限吃内存
 $LogKeep      = 2000
@@ -160,7 +160,7 @@ function ToPort([string]$Value) {
 }
 
 function Get-DesiredPort {
-  # 优先级与 proxy.js:90~101 一致：已经 set 过的同名环境变量 > .env 里的 PORT > 默认。
+  # 优先级与 server/app.js 的 PORT 口径一致：已经 set 过的同名环境变量 > .env 里的 PORT > 默认。
   # 顺序错了就造出「.env 明明写了 6200，界面与启动却按 5175 走」那种自相矛盾。
   param([string]$File = $EnvFile, [string]$EnvOverride = $env:PORT)
   $evRaw = $EnvOverride
@@ -184,15 +184,17 @@ function Read-StatePort {
 }
 
 function Write-StatePort([int]$Port) {
-  # 与旧版 `> .proxy-port echo %AP%` 同一份格式（一个号 + CRLF），旧文件读得进来
-  try { [System.IO.File]::WriteAllText($StateFile, "$Port`r`n", [System.Text.Encoding]::ASCII) } catch {}
+  # 与旧版 `> .proxy-port echo %AP%` 同一份格式（一个号 + CRLF），旧文件读得进来。
+  # 写失败要报出来：下次启动靠期望端口兜底，界面上不能装作记住了。
+  try { [System.IO.File]::WriteAllText($StateFile, "$Port`r`n", [System.Text.Encoding]::ASCII); return $true }
+  catch { return $false }
 }
 
 function Clear-StatePort {
   try { Remove-Item -LiteralPath $StateFile -Force -ErrorAction SilentlyContinue } catch {}
 }
 
-function Get-PortOwnerPids([int]$Port) {
+function Get-PortOwnerPids([int]$Port, [switch]$ForceNetTcp) {
   if ($Port -lt 1) { return @() }
   $out = New-Object System.Collections.Generic.List[int]
   # 先按 LISTENING 过一遍再切列。取列前必须去掉空元素：行首那段空白用 -split 会切出一个
@@ -208,14 +210,15 @@ function Get-PortOwnerPids([int]$Port) {
   }
   # 同一个进程常在 IPv4 与 IPv6 各占一行，不去重就会把「已停止」同一句话打印两遍
   $uniq = @($out | Select-Object -Unique)
-  if ($uniq.Count -gt 0) { return $uniq }
+  if ($uniq.Count -gt 0 -and -not $ForceNetTcp) { return $uniq }
+  if ($ForceNetTcp) { $out.Clear() }   # 自检强制走下面的系统 API 分支，不让 netstat 先答掩盖它
   # 有些 Windows 会话里 netstat 看不到本进程刚 bind 的号（自检就抓过：直连能通、
   # Get-NetTCPConnection 看得到，netstat 一行都没有）。这时用系统 API 再问一次；
   # 两条路都问不到就返回空 —— 调用方据此判定「不知道是谁」，绝不猜一个 PID 去杀。
   try {
     for ($try = 0; $try -lt 3 -and $out.Count -eq 0; $try++) {
       foreach ($item in @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction Stop)) {
-        $n = [int]$c.OwningProcess
+        $n = [int]$item.OwningProcess
         if ($n -gt 0) { [void]$out.Add($n) }
       }
       if ($out.Count -eq 0) { Start-Sleep -Milliseconds 80 }
@@ -304,9 +307,10 @@ function Get-NewestSourceTime {
       continue
     }
     try {
-      $f = Get-ChildItem -LiteralPath $p -Recurse -File -ErrorAction Stop |
-        Sort-Object LastWriteTime -Descending | Select-Object -First 1
-      if ($f -and $f.LastWriteTime -gt $newest) { $newest = $f.LastWriteTime }
+      # 只跟踪最大值，不整表排序（web 树上百文件，每次启动都付一次全扫+排序不值）
+      Get-ChildItem -LiteralPath $p -Recurse -File -ErrorAction Stop | ForEach-Object {
+        if ($_.LastWriteTime -gt $newest) { $newest = $_.LastWriteTime }
+      }
     } catch {}
   }
   return $newest
@@ -507,7 +511,7 @@ function Start-Proxy {
   $script:WantOpen = $true
   $script:Opened = $false
   $script:StartingSince = Get-Date
-  Write-StatePort $free
+  if (-not (Write-StatePort $free)) { Add-LogLine '端口记录写不进去（.proxy-port）：下次启动将按期望端口找服务。' }
   Add-LogLine "正在启动：proxy.js（端口 $free，来源：$($d.Source)）"
 }
 
@@ -707,7 +711,7 @@ function Invoke-SelfTest {
   Check '.env 里中文注释之后的 PORT 读得到（旧 batch 版正是读不到这一行）' ($d1.Port -eq 7301) "读出来 $($d1.Port)"
   Check '端口来源说得出口（点名 .env）' ($d1.Source -like '*.env*7301*') $d1.Source
   $d2 = Get-DesiredPort $probeEnv '7402'
-  Check '环境变量 PORT 盖过 .env（与 proxy.js 同序）' ($d2.Port -eq 7402) "读出来 $($d2.Port)"
+  Check '环境变量 PORT 盖过 .env（与 server/app.js 同序）' ($d2.Port -eq 7402) "读出来 $($d2.Port)"
   [System.IO.File]::WriteAllText($probeEnv, "KEY=abc`r`n", $utf8)
   $d3 = Get-DesiredPort $probeEnv ''
   Check '.env 没写 PORT 退默认 5175' ($d3.Port -eq 5175) "读出来 $($d3.Port)"
@@ -732,6 +736,13 @@ function Invoke-SelfTest {
     Write-Host "SKIP Get-PortOwnerPids 报出的是本机这个进程  （当前 Windows 会话不报告该监听的 owner；拿不到 owner 时产品不会杀进程）"
   } else {
     Check 'Get-PortOwnerPids 报出的是本机这个进程' ($mine -contains $PID) "读到 $($mine -join ',')"
+  }
+
+  $mineTcp = @(Get-PortOwnerPids $heldPort -ForceNetTcp)
+  if ($mineTcp.Count -eq 0) {
+    Write-Host "SKIP Get-NetTCPConnection 兜底分支报出本机进程  （当前会话不报告 owner）"
+  } else {
+    Check 'Get-NetTCPConnection 兜底分支报出的是本机这个进程' ($mineTcp -contains $PID) "读到 $($mineTcp -join ',')"
   }
 
   # ③ 「不是本项目就不动它」这条闸门。它坏掉的表现是**本进程被自己杀掉**（输出就此断掉，
@@ -881,7 +892,13 @@ try {
 } catch { $runnerDll = $null }
 $script:RunnerOk = $false
 if ($runnerDll -and (Test-Path -LiteralPath $runnerDll)) {
-  try { Add-Type -Path $runnerDll -ErrorAction Stop; $script:RunnerOk = $true } catch { $script:RunnerOk = $false }
+  # 装载成功不等于类型在：缓存损坏/同名异物时 Add-Type 照样成功，缺类型要到真启动才炸。
+  # 验不到 WorkbenchRunner 就删缓存走现编。
+  try {
+    Add-Type -Path $runnerDll -ErrorAction Stop
+    if ('WorkbenchRunner' -as [type]) { $script:RunnerOk = $true }
+    else { Remove-Item -LiteralPath $runnerDll -Force -ErrorAction SilentlyContinue }
+  } catch { $script:RunnerOk = $false }
 }
 if (-not $script:RunnerOk) {
   $tmpDll = if ($runnerDll) { "$runnerDll.$PID.tmp" } else { $null }
@@ -892,7 +909,10 @@ if (-not $script:RunnerOk) {
       # 挪不动多半是目标已被并发实例装载 —— 内容是同一份，直接读目标那份。
       try { Move-Item -LiteralPath $tmpDll -Destination $runnerDll -Force -ErrorAction Stop } catch { }
       if (Test-Path -LiteralPath $runnerDll) {
-        try { Add-Type -Path $runnerDll -ErrorAction Stop; $script:RunnerOk = $true } catch { $script:RunnerOk = $false }
+        try {
+          Add-Type -Path $runnerDll -ErrorAction Stop
+          if ('WorkbenchRunner' -as [type]) { $script:RunnerOk = $true }
+        } catch { $script:RunnerOk = $false }
       }
       if (Test-Path -LiteralPath $tmpDll) { Remove-Item -LiteralPath $tmpDll -Force -ErrorAction SilentlyContinue }
     } catch { $script:RunnerOk = $false }

@@ -1942,7 +1942,7 @@ async function migrateRenamedKeys() {
        素材库那一侧（`drama_chars` 与 `dr_ai_voice` / `dr_tts_mode` / `dr_cand_n`）**不在这里** ——
        那几份数据还要用，`migrateRenamedKeys()` 搬到 char_ 前缀的新键。
        提示词正文那一族（`sk_polish_*`，含改名前的 sk_polish_drama_image / _voice）也不再读：
-       正文现在只来自启用的 Skill 与 TextAI.DEF，盘上残留由 tools/migrate-skills.cjs 备份后删除。
+       正文现在只来自启用的 Skill 与 TextAI.DEF，盘上旧键残留代码不再读。
      · sk_polish_drama_story / _split / _prop / _video / _open / _subshot / _retouch /
        _camera / _look / _scenedesc / _propdesc —— 那 11 条是拍短剧页的 AI 指令，
        页面删了之后指令本身也从 TextAI.DEF 里删了，设置页那一张卡不再列它们。

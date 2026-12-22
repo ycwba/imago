@@ -86,7 +86,7 @@ npm install
 ```
 
 打开启动器后点「启动」，浏览器会打开 `http://localhost:5175/shell.html`。
-端口会按 `.env` 的 `PORT`、系统环境变量、5175 的顺序自动挑一个真能 bind 的号；
+端口会按系统环境变量 `PORT`、`.env` 的 `PORT`、5175 的顺序自动挑一个真能 bind 的号；
 启动器的「服务日志」里会写实际端口与来源。
 
 双击 `启动.bat` 会先做一次环境自检（约 0.3 秒）再打开图形启动器；窗口里可以
@@ -186,7 +186,8 @@ create / inputRoles / inputTemplates / uploadFields / pricing），页面不改�
 
 | 命令 | 作用 |
 | --- | --- |
-| `npm run build` | 改了 `tools/vue-templates/*.html` 后重生成 `web/render/*.js` |
+| `npm run start` | 直接起代理（等价 `node proxy.js`） |
+| `npm run build` | 改了 `tools/vue-templates/*.html` 后重生成 `web/render/*.js` 并同步 Skill 正文副本 |
 | `npm run build:check` | 只比对模板与生成物，不写盘 |
 | `npm run check` | 每次保存后：`build:check` + 语法判据 |
 | `npm run static` | 动了样式 / 令牌后：裸值体检、令牌引用、静态与文档契约 |
@@ -203,7 +204,7 @@ npm run build:check
 npm run test
 ```
 
-改完跑这两条就够（模板一致 + 常驻判据全量，几秒）。
+改完跑这两条就够（模板一致 + 常驻判据全量，约一分钟）。
 浏览器档（`npm run test:e2e`）**不是提交与推送的前置条件**，要跑再手动跑：
 
 ```bash
@@ -219,7 +220,6 @@ npm run test:e2e
 
 ```bash
 UI_VISUAL_WRITE=1 node tests/e2e/ui-visual.cjs
-PARITY_WRITE=1 node tests/e2e/parity.cjs
 ```
 
 写入型验证必须起隔离实例：

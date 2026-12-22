@@ -41,9 +41,9 @@ function group(t) { console.log('\n' + t); }
 group('§1 SPA 架构判据由 tests/spa.cjs 独立跑（本文件不代跑，见文件头注释）');
 {
   /* 代跑删掉之后，「独立判据还在不在常驻段」就得有人盯 —— 谁把登记也顺手弄丢，这条会红。 */
-  const allSrc = read('tests/all.cjs');
-  const at = allSrc.search(/if\s*\(process\.argv\.includes\('--e2e'\)/);
-  ok('spa.cjs 仍登记在 all.cjs 常驻段（不再由 selfcheck 代跑）', /run\('tests\/spa\.cjs'/.test(allSrc.slice(0, at)));
+  const { ENTRIES } = require('./registry.cjs');
+  ok('spa.cjs 仍登记在登记表常驻档（不再由 selfcheck 代跑）',
+    ENTRIES.some(e => e.file === 'tests/spa.cjs' && e.tier === 'resident'));
 }
 
 /* ---------- 2. 旧页面已经删除，旧地址仍有出路 ---------- */
@@ -197,15 +197,14 @@ ok('画本机/云端徽标的两页都读 stateOf（收藏页不画这一档）'
   && !/stateOf/.test(read('web/pages/favorites.js')));
 ok('镜像落盘带平台产物号（多图逐份认回）', /asset:\s*\(ent && ent\.assetId\)/.test(al));
 ok('整表合并按产物数决定能否按任务号认', /outCount/.test(al) && /allowGen/.test(al));
-group('§6b 本机优先判据的接线（local-first 由 all.cjs 独立跑，这里验接线不重跑）');
+group('§6b 本机优先判据的接线（local-first 由登记表常驻档独立跑，这里验接线不重跑）');
 {
   /* 这里以前同步 spawnSync 再跑一遍 local-first.cjs（all.cjs 里已有一条同样的，纯重复求值）。
      换成静态接线判据：独立判据必须还登记在 all.cjs 的常驻段里 —— 谁把代跑删了又把登记也弄丢，
      这条会红；「跑不跑得过」由池子里那一条 local-first.cjs 自己回答。 */
-  const allSrc = read('tests/all.cjs');
-  const at = allSrc.search(/if\s*\(process\.argv\.includes\('--e2e'\)/);
-  const resident = allSrc.slice(0, at);
-  ok('local-first.cjs 仍登记在 all.cjs 常驻段（不再由 selfcheck 代跑）', /run\('tests\/local-first\.cjs'/.test(resident));
+  const { ENTRIES } = require('./registry.cjs');
+  ok('local-first.cjs 仍登记在登记表常驻档（不再由 selfcheck 代跑）',
+    ENTRIES.some(e => e.file === 'tests/local-first.cjs' && e.tier === 'resident'));
 }
 
 /* ---------- 7. 助手改时间线：唯一写入桥 ---------- */

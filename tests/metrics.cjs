@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* 源码行数 / 字节基线 —— 跑法：`node tests/metrics.cjs [--write|--strict]`
-   统计源码（.js/.html/.css），排除 Vue vendor、tests、docs、备份与用户数据。
+   统计源码（.js/.html/.css），排除 Vue vendor、docs、备份与用户数据；tests/tools 行数单列并同样受基线约束。
    codeLines = 去掉空行与注释后的行数；vendor 单列。
    默认只**打印**（本地要知道自己长胖了多少）；`--strict` 把两件事变成会红的判据（`tests/all.cjs` 固定带这一档）：
      M1 基线文件在且能读 —— 基线丢了，「不超基线 5%」这句就成了空话，必须红
@@ -105,13 +105,27 @@ function collect() {
     lines: fs.readFileSync(vendor, 'utf8').split(/\r?\n/).length,
     bytes: fs.statSync(vendor).size,
   } : null;
-  return { at: new Date().toISOString(), totalLines, codeLines, totalBytes, codeBytes, moduleCount: rows.filter(r => /\.(js|html)$/.test(r.file)).length, files: rows, vendor: vendorInfo };
+  /* tests/tools 不进产品总量，但膨胀要有账：单列行数，strict 时同样不超基线 +5%。 */
+  let testToolLines = 0;
+  for (const dir of ['tests', 'tools']) {
+    const stack = [path.join(root, dir)];
+    while (stack.length) {
+      const d = stack.pop();
+      for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
+        const full = path.join(d, ent.name);
+        if (ent.isDirectory()) { if (ent.name !== 'fixtures') stack.push(full); }
+        else if (/\.(cjs|mjs|js)$/.test(ent.name)) testToolLines += countLines(fs.readFileSync(full, 'utf8'));
+      }
+    }
+  }
+  return { at: new Date().toISOString(), totalLines, codeLines, totalBytes, codeBytes, testToolLines, moduleCount: rows.filter(r => /\.(js|html)$/.test(r.file)).length, files: rows, vendor: vendorInfo };
 }
 
 const cur = collect();
 console.log(`源码文件 ${cur.files.length} 个（JS/HTML ${cur.moduleCount}）`);
 console.log(`总行数 ${cur.totalLines} · 代码行 ${cur.codeLines}（注释/空行 ${cur.totalLines - cur.codeLines}）`);
 console.log(`总字节 ${human(cur.totalBytes)} · 代码字节 ${human(cur.codeBytes)}`);
+console.log(`tests/tools 行数 ${cur.testToolLines}（单列，不进产品总量）`);
 if (cur.vendor) console.log(`Vue vendor 单列：${cur.vendor.lines} 行 / ${human(cur.vendor.bytes)}`);
 console.log('\n最大的 15 个文件：');
 for (const r of cur.files.slice(0, 15)) console.log(`  ${String(r.lines).padStart(6)} 行  ${String(r.codeLines).padStart(6)} 代码  ${r.file}`);
@@ -157,6 +171,11 @@ function strictGate(cur) {
     ok(`M2 代码行不超基线 +${GROWTH_PCT}%（现 ${cur.codeLines} / 基线 ${base.codeLines} = ${pct(cur.codeLines, base.codeLines)}）`,
       !overPct(cur.codeLines, base.codeLines, GROWTH_PCT),
       '胖了 ' + (cur.codeLines - base.codeLines) + ' 行');
+    if (typeof base.testToolLines === 'number') {
+      ok(`M3 tests/tools 行数不超基线 +${GROWTH_PCT}%（现 ${cur.testToolLines} / 基线 ${base.testToolLines} = ${pct(cur.testToolLines, base.testToolLines)}）`,
+        !overPct(cur.testToolLines, base.testToolLines, GROWTH_PCT),
+        '测试/工具胖了 ' + (cur.testToolLines - base.testToolLines) + ' 行');
+    }
   } else {
     checks += 2; bad += 2;
     console.log('  ✗ M2 总行数/代码行不超基线 +' + GROWTH_PCT + '% —— 没有基线，无从判');

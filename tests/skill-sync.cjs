@@ -62,4 +62,21 @@ for (const key of nine) {
   ok(filled.includes('**镜头（shot）**') && filled !== TextAI.DEF[key], key + ' 的默认指令把词汇表填进去了');
 }
 
+/* 重名 contract 必须被工具拒绝（静默覆盖会让副本指错正文）。 */
+{
+  const os = require('node:os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-dup-'));
+  try {
+    for (const id of ['a', 'b']) {
+      fs.mkdirSync(path.join(dir, id));
+      fs.writeFileSync(path.join(dir, id, 'SKILL.md'), '---\ncontract: dup\n---\n# x\n正文');
+    }
+    /* skillFiles 读的是仓库 skills/；这里只验 rewriteSource 的重名条目闸。 */
+    assert.throws(() => tool.rewriteSource(
+      "SKILL_CONTRACT: {\n    a: 'dup',\n    a: 'dup',\n  },\nDEF: {\n    a: `x`,\n  },\n  GLOSSARY: `y`,",
+      new Map([['dup', path.join(dir, 'a', 'SKILL.md')]]), path.join(dir, 'a', 'SKILL.md')),
+      /条目重复/);
+    n++;
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
 console.log('✓ skill-sync：' + n + ' 项通过');
