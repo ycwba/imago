@@ -105,6 +105,14 @@ const psBuf = fs.readFileSync(path.join(root, 'launcher.ps1'));
 const psTxt = psBuf.toString('utf8');
 ok('launcher.ps1 是 UTF-8 带 BOM + CRLF',
   psBuf[0] === 0xEF && psBuf[1] === 0xBB && psBuf[2] === 0xBF && psTxt.includes('\r\n'));
+/* 端口/.env/主题收敛（批次 10）：bat 不再内嵌 PowerShell 写主题、不用 for /f 读 PORT，
+   两条都委托 launcher.ps1 的无界面口子；.env 键读法在 ps1 里只有 Get-EnvRawValue 一份。 */
+ok('启动.bat 主题写与端口读委托 launcher.ps1（-SetTheme / -PrintPort）',
+  /-SetTheme/.test(batTxt) && /-PrintPort/.test(batTxt)
+  && !/-Command/.test(batTxt.split(':theme_write')[1].split(':banner')[0] || ''));
+ok('launcher.ps1 .env 键读法只有一份（Get-EnvRawValue）',
+  (psTxt.match(/function Get-EnvRawValue/g) || []).length === 1
+  && /function Set-EnvTheme/.test(psTxt));
 ok('页面清单只有 spa-routes 一份（sidebar 不再写死）',
   !/const\s+items\s*=\s*\[/.test(read('web/ui/sidebar.js')));
 const core = read('web/app.js');

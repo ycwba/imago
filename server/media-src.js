@@ -13,7 +13,7 @@ const ASSET_URL_TTL = 5 * 60 * 1000;
 function createMediaSrc(deps) {
   const { assetStore, upRequest, cacheSweep, guardOutboundUrl, anyRequest, keyOf,
     localAssetFile, localEntryByUpstream, localEntryByPlatformId,
-    PORT, SESSION_COOKIE, SESSION_TOKEN, safeDecode, log } = deps;
+    PORT, SESSION_COOKIE, sessionTokenOf, safeDecode, log } = deps;
 
   const assetUrlCache = new Map();          // id|密钥尾号 → { ts, ttl, url, mime }
   const keyTagOf = k => (k ? crypto.createHash('sha256').update(String(k)).digest('hex').slice(0, 16) : 'anon');
@@ -125,7 +125,7 @@ function createMediaSrc(deps) {
     try {
       const u = new URL(url);
       const own = ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname) && Number(u.port || 80) === PORT;
-      return own ? { Cookie: SESSION_COOKIE + '=' + SESSION_TOKEN } : undefined;
+      return own ? { Cookie: SESSION_COOKIE + '=' + sessionTokenOf() } : undefined;
     } catch (e) { return undefined; }
   }
   async function downloadTo(url, dest, hops, opts) {

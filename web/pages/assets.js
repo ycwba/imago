@@ -395,7 +395,31 @@ export default {
       { key: 'uncertain', label: '结果未知', dot: 'unc' },
     ];
 
+    /* 同一轮渲染里 applyFilters 会被问好几次（类型计数池、状态计数、网格、分页 items）：
+       每问一次就是全量 filter + 排序。缓存只活一个微任务轮次 —— 同步连问共用一份结果，
+       任何 await / 事件之后自动失效，不会拿旧结果盖新数据。键含筛选快照与 opts 三档，
+       assets 数组换引用或条数变了也失效；hiddenCloud / aiHit 副作用照旧回放。 */
+    let filterCache = null;
     function applyFilters(opts) {
+      const slot = (opts && opts.includeHidden ? 4 : 0) + (opts && opts.noBucket ? 2 : 0)
+        + (opts && opts.noType ? 1 : 0);
+      const cacheKey = [assets, assets.length, F.type, F.provider, F.bucket, F.q, F.from, F.to,
+        FAI, aiAsc];
+      const hit = filterCache && filterCache.get(slot);
+      if (hit && cacheKey.every((v, i) => v === hit.key[i])) {
+        hiddenCloud = hit.hiddenCloud;
+        aiHit = hit.aiHit;
+        return hit.out;
+      }
+      const out = applyFiltersFresh(opts);
+      if (!filterCache) {
+        filterCache = new Map();
+        queueMicrotask(() => { filterCache = null; });
+      }
+      filterCache.set(slot, { key: cacheKey, out, hiddenCloud, aiHit });
+      return out;
+    }
+    function applyFiltersFresh(opts) {
       const keepHidden = !!(opts && opts.includeHidden);
       /* 某一档的条数只看「除这一档以外」的所有条件 —— 点一下就得到这个数，数字不会对不上。
          noBucket 给页头三档用；noType 给类型那一排用：带着类型条件算，选中一档之后

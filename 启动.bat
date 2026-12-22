@@ -133,10 +133,8 @@ if not exist "%ENVFILE%" (
   echo(%CY%   !%C0%  没有 .env：先照 .env.example 新建一份，再执行这条命令%C0%
   exit /b 1
 )
-set "WB_ENVFILE=%ENVFILE%"
-set "WB_NEWTHEME=%NEWTHEME%"
-rem 路径经环境变量传，不裸插进 -Command：目录名含单引号时插值会坏、甚至拼出别的命令
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$p=$env:WB_ENVFILE; $v='WB_THEME='+$env:WB_NEWTHEME; $t=[IO.File]::ReadAllText($p); $crlf=$t.Contains([string][char]13+[string][char]10); $t=$t.Replace([string][char]13+[string][char]10,[string][char]10); $arr=$t.Split([char]10); $hit=$false; $out=@(); foreach($l in $arr){ if($l -match '^\s*WB_THEME\s*='){ $out+=$v; $hit=$true } else { $out+=$l } }; if(-not $hit){ if($out.Count -gt 0 -and $out[$out.Count-1] -eq ''){ $out[$out.Count-1]=$v } else { $out+=$v } }; $nl=if($crlf){[string][char]13+[string][char]10}else{[string][char]10}; $text=($out -join $nl); if(-not $text.EndsWith($nl)){$text+=$nl}; [IO.File]::WriteAllText($p,$text,(New-Object System.Text.UTF8Encoding($false)))"
+rem 写 WB_THEME 的唯一实现在 launcher.ps1（-SetTheme）：保留行尾、UTF-8 无 BOM，bat 不再内嵌一份
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%LAUNCHER%" -SetTheme %NEWTHEME% -EnvFile "%ENVFILE%"
 if errorlevel 1 (
   echo(%CR%   x%CDIM%  写 .env 失败：检查文件是否只读%C0%
   exit /b 1
@@ -210,18 +208,16 @@ rem ============================================================================
 rem  端口信息：只做展示，真正能不能 bind 由 launcher.ps1 问系统
 rem ============================================================================
 :port_info
-rem 端口口径与 server/app.js / launcher.ps1 一致：环境变量 PORT > .env 的 PORT > 5175。
-rem .env 行容忍 export 前缀与引号（PORT="6200"）；展示的号必须和实际启动的号是同一个。
+rem 端口口径只有 launcher.ps1 的 Get-DesiredPort 一份（环境变量 PORT > .env 的 PORT > 5175）：
+rem bat 用 -PrintPort 问它要展示的号，不再用 for /f 自己读 .env（中文注释会吃行、号会读错）。
 set "PORT_SRC="
-if exist "%ENVFILE%" for /f "usebackq eol=# tokens=1,* delims==" %%a in ("%ENVFILE%") do (
-  if /i "%%a"=="PORT" set "PORT_TXT=%%b"
-  if /i "%%a"=="export PORT" set "PORT_TXT=%%b"
+for /f "tokens=1,2 delims=|" %%a in ('powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%LAUNCHER%" -PrintPort -EnvFile "%ENVFILE%" 2^>nul') do (
+  set "PORT_TXT=%%a"
+  set "PORT_KIND=%%b"
 )
-if defined PORT_TXT set "PORT_TXT=%PORT_TXT: =%"
-if defined PORT_TXT set "PORT_TXT=%PORT_TXT:"=%"
-if defined PORT_TXT set "PORT_SRC=.env"
-if defined PORT set "PORT_TXT=%PORT%"
-if defined PORT set "PORT_SRC=环境变量"
+if "%PORT_KIND%"=="env" set "PORT_SRC=环境变量"
+if "%PORT_KIND%"=="envfile" set "PORT_SRC=.env"
+if "%PORT_KIND%"=="default" set "PORT_TXT="
 if exist "%STATEFILE%" set /p LAST_PORT=<"%STATEFILE%"
 exit /b 0
 

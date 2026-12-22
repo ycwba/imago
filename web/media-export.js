@@ -115,53 +115,8 @@
     }));
   }
 
-  /* WSOLA 变速不变调（照参考项目 pitchPreservingTimeStretch.js 的做法）：
-     重叠叠接 + 相关对齐找接缝。rate>1 = 变快（输出更短）。纯函数、逐声道跑。 */
-  function timeStretchCh(input, rate) {
-    const r = clampN(Number(rate) || 1, 0.25, 4);
-    const src = input instanceof Float32Array ? input : Float32Array.from(input || []);
-    if (!src.length) return new Float32Array(1);
-    if (Math.abs(r - 1) < 0.0001) return src.slice();
-    const frame = Math.min(2048, Math.max(256, src.length));
-    const hop = Math.max(1, Math.round(frame / 4));
-    const overlap = frame - hop;
-    const outLen = Math.max(1, Math.round(src.length / r));
-    const out = new Float32Array(outLen);
-    let outPos = 0, srcPos = 0;
-    let prevOut = new Float32Array(frame);
-    let first = true;
-    while (outPos < outLen) {
-      const expected = Math.round(outPos * r);
-      let best = expected, bestScore = -Infinity;
-      if (!first) {
-        const radius = Math.max(32, Math.min(256, Math.floor(frame / 8)));
-        for (let off = -radius; off <= radius; off += 4) {
-          const cand = clampN(expected + off, 0, src.length - 1);
-          let dot = 0, le = 0, re = 0;
-          for (let i = 0; i < overlap; i += 16) {
-            const a = prevOut[hop + i] || 0;
-            const b = src[cand + i] || 0;
-            dot += a * b; le += a * a; re += b * b;
-          }
-          const score = dot / Math.sqrt(Math.max(1e-12, le * re));
-          if (score > bestScore) { bestScore = score; best = cand; }
-        }
-      }
-      srcPos = best;
-      for (let i = 0; i < frame && outPos + i < outLen; i++) {
-        const s = src[srcPos + i] || 0;
-        if (first || i < hop) out[outPos + i] = s;
-        else {
-          const w = (i - hop) / overlap;
-          out[outPos + i] = (out[outPos + i] || 0) * (1 - w) + s * w;
-        }
-      }
-      prevOut = Float32Array.from(src.subarray(srcPos, srcPos + frame));
-      first = false;
-      outPos += hop;
-    }
-    return out;
-  }
+  /* WSOLA 变速不变调：唯一实现在 web/media-stretch.js，优先在
+     web/media-stretch-worker.js 里跑（见 stretchChannels），worker 不可用才回主线程。 */
 
   /* 取字节：与 AssetTransfer 同一通道（/asset/、外链、data:）都认。 */
   async function bytesOf(src, signal) {
@@ -234,6 +189,78 @@
      两路都是**绝对成片秒**：`clips[i].start` 是段在成片里的起点，`voices[i].start` 是块在成片里的起点 ——
      配音不再挂在段上、也不再从段起点折算（那是旧模型的第二本账）。
      包络形状与预览一致（`film.js` 的 `fadeGain`：线性斜坡，淡入淡出各夹到块时长的一半）。 */
+  /* WSOLA 优先走 worker：逐样本相关对齐是合成里最占主线程的一段，
+     搬出去之后导出时界面不卡。worker 起不来 / 超时 / 出错一律回主线程同一份
+     实现（media-stretch.js），结果逐样本一致，只是慢一点。
+     取消：signal 中止时终止 worker 并拒绝，下一趟重新建。 */
+  let stretchWorker = null, stretchSeq = 0;
+  const stretchWait = new Map();
+  function stretchWorkerOf() {
+    if (stretchWorker !== null) return stretchWorker;
+    if (typeof Worker === 'undefined') return null;
+    try {
+      const w = new Worker('/web/media-stretch-worker.js');
+      w.onmessage = e => {
+        const d = e.data || {}, p = stretchWait.get(d.id);
+        if (!p) return;
+        stretchWait.delete(d.id);
+        clearTimeout(p.to);
+        d.error ? p.rej(new Error(d.error)) : p.res(d.channels);
+      };
+      w.onerror = () => {
+        const err = new Error('WSOLA worker 不可用');
+        stretchWait.forEach(p => { clearTimeout(p.to); p.rej(err); });
+        stretchWait.clear();
+        try { w.terminate(); } catch (e) { /* 已炸的 worker：terminate 再失败也没有别的路 */ }
+        stretchWorker = false;
+      };
+      stretchWorker = w;
+    } catch (e) { stretchWorker = false; }
+    return stretchWorker;
+  }
+  async function stretchOnMain(channels, rate) {
+    if (!window.MediaStretch) {
+      await new Promise((res, rej) => {
+        const s = document.createElement('script');
+        s.src = '/web/media-stretch.js';
+        s.onload = res;
+        s.onerror = () => rej(new Error('变速模块没加载成（web/media-stretch.js）'));
+        document.head.appendChild(s);
+      });
+    }
+    return channels.map(ch => window.MediaStretch.timeStretchCh(ch, rate));
+  }
+  async function stretchChannels(channels, rate, signal) {
+    if (signal && signal.aborted) throw new Error('已取消');
+    const w = stretchWorkerOf();
+    if (!w) return stretchOnMain(channels, rate);
+    /* 转移的是副本：原 buffer 还要留着给回退路与后续段用 */
+    const copies = channels.map(ch => Float32Array.from(ch));
+    try {
+      return await new Promise((res, rej) => {
+        const id = ++stretchSeq;
+        const to = setTimeout(() => {
+          stretchWait.delete(id);
+          rej(new Error('WSOLA worker 超时'));
+        }, 120000);
+        stretchWait.set(id, { res, rej, to });
+        const onAbort = () => {
+          stretchWait.delete(id);
+          clearTimeout(to);
+          try { w.terminate(); } catch (e) { /* 取消时终止失败不挡取消本身 */ }
+          if (stretchWorker === w) stretchWorker = null;
+          rej(new Error('已取消'));
+        };
+        if (signal) signal.addEventListener('abort', onAbort, { once: true });
+        try { w.postMessage({ id, rate, channels: copies }, copies.map(ch => ch.buffer)); }
+        catch (e) { clearTimeout(to); stretchWait.delete(id); rej(e); }
+      });
+    } catch (e) {
+      if (signal && signal.aborted) throw e;
+      return stretchOnMain(channels, rate);
+    }
+  }
+
   async function mixAudio(opts) {
     const signal = opts.signal;
     const duration = Math.max(0.1, Number(opts.duration) || 0.1);
@@ -241,12 +268,13 @@
     const ctx = new window.OfflineAudioContext(2, Math.ceil(duration * rate), rate);
     let scheduled = 0;
     /* atSec = 落点（成片秒）；stretch = 倍速（>1 = 变快、输出更短）；fade = { in, out } 块内秒。 */
-    const putGain = (buffer, atSec, gain, stretch, fade, maxDur) => {
+    const putGain = async (buffer, atSec, gain, stretch, fade, maxDur) => {
       if (!buffer || !(gain > 0) || atSec >= duration) return;
       let buf = buffer;
       if (stretch && Math.abs(stretch - 1) > 0.01) {
-        const chs = [];
-        for (let c = 0; c < buffer.numberOfChannels; c++) chs.push(timeStretchCh(buffer.getChannelData(c), stretch));
+        const raw = [];
+        for (let c = 0; c < buffer.numberOfChannels; c++) raw.push(buffer.getChannelData(c));
+        const chs = await stretchChannels(raw, stretch, signal);
         const nb = ctx.createBuffer(chs.length || 1, chs[0] ? chs[0].length : 1, buffer.sampleRate);
         chs.forEach((d, c) => nb.getChannelData(c).set(d));
         buf = nb;
@@ -279,7 +307,7 @@
         const from = Math.max(0, Number(cl.sourceStart) || 0);
         const to = from + Math.max(0.05, Number(cl.sourceDuration) || 0);
         const buf = await decodeSlice(cl.src, from, to, signal);
-        putGain(buf, f0, Math.min(vol, 2), sp, null, Number(cl.duration) || 0);
+        await putGain(buf, f0, Math.min(vol, 2), sp, null, Number(cl.duration) || 0);
       }
     }
     /* 配音：解「素材里的那一窗」，变速之后落在成片的绝对秒上 */
@@ -289,7 +317,7 @@
       const from = Math.max(0, Number(v.sourceStart) || 0);
       const to = from + Math.max(0.1, Number(v.sourceDuration) || 0);
       const buf = await decodeSlice(v.src, from, to, signal);
-      putGain(buf, Math.max(0, Number(v.start) || 0), Math.min(vol, 2),
+      await putGain(buf, Math.max(0, Number(v.start) || 0), Math.min(vol, 2),
         clampN(Number(v.playbackRate) || 1, 0.25, 4), { in: v.fadeIn, out: v.fadeOut }, Number(v.duration) || 0);
     }
     if (!scheduled) return null;
@@ -406,6 +434,22 @@
   }
 
   /* 一条字幕 → 要画的几行：先按硬换行分段（`\n` 在预览里是 `<br>`），每段再按宽度折。 */
+  /* 字幕布局缓存：同一条字幕在它露面的每一帧都要重算折行（measureText 逐单元），
+     一条 3 秒字幕 30fps 就是 90 次同样的布局。按 字号|宽|文本 缓存折行结果，
+     有界 128 条（createBoundedMap 口径的等价上限，超出摘最旧）。
+     画布字体只由字号决定（CAP_FONT_STACK 固定），所以键里不用带字体串。 */
+  const captionLayoutCache = new Map();
+  function captionLinesCached(ctx, text, maxW, fs) {
+    const key = fs.toFixed(1) + '|' + Math.round(maxW) + '|' + text;
+    const hit = captionLayoutCache.get(key);
+    if (hit) return hit;
+    const lines = captionLines(ctx, text, maxW);
+    if (captionLayoutCache.size >= 128) {
+      captionLayoutCache.delete(captionLayoutCache.keys().next().value);
+    }
+    captionLayoutCache.set(key, lines);
+    return lines;
+  }
   function captionLines(ctx, text, maxW) {
     const out = [];
     for (const para of String(text || '').split(/\r?\n/)) {
@@ -440,7 +484,7 @@
     for (const c of list) {
       const text = String((c && c.text) || '');
       if (!text.trim()) continue;
-      const lines = captionLines(ctx, text, maxW);
+      const lines = captionLinesCached(ctx, text, maxW, fs);
       const blockH = lines.length * lh;
       const pos = c.position === 'top' ? 'top' : (c.position === 'middle' ? 'middle' : 'bottom');
       const top = pos === 'top' ? h * CAP_TOP_RATIO
@@ -840,5 +884,5 @@
     return ctx.createBuffer(2, len, rate);
   }
 
-  window.MediaExport = { framePlan, exportFilm, pickCodec, mixAudio, timeStretchCh, ensureAudioTrack };
+  window.MediaExport = { framePlan, exportFilm, pickCodec, mixAudio, ensureAudioTrack };
 })();

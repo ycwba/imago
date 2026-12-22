@@ -84,7 +84,7 @@ body.wb-splitting * { user-select: none !important; }
   /* `left:0/right:0` 要真的通长：基类 `.wb-split` 那一条 `width: 10px` 是**左右**把手的宽度，
      上下把手把宽度也一起继承了 → 整条只剩最左 10px 能抓（用户点名的「底栏拖不动」）。 */
   width: auto;
-  flex: 0 0 auto; z-index: 90; margin: 0; cursor: ns-resize;
+  flex: 0 0 auto; z-index: var(--z-modal); margin: 0; cursor: ns-resize;
   display: flex; align-items: center; justify-content: center; touch-action: none; background: none; border: 0; }
 .wb-split-y i { display: block; width: 36px; height: 2px; border-radius: var(--radius-4); background: var(--line);
   transition: background var(--dur-180), height var(--dur-120); }.wb-split-y:hover i { background: var(--line-strong); height: 3px; }
@@ -462,7 +462,7 @@ body.wb-splitting-y * { user-select: none !important; }
    独立打开（顶层窗口）时页面自带侧栏，遮罩避开它；
    在「外壳 iframe」里时 iframe 本身已经在侧栏右侧，遮罩要铺满整块内容区，否则左边会留一条缝。 */
 #lightbox { position: fixed; inset: 0 0 0 var(--sbw); background: color-mix(in srgb, var(--media-bg) var(--a-90), transparent); display: none;
-  align-items: center; justify-content: center; z-index: 60; cursor: zoom-out; backdrop-filter: blur(4px); }
+  align-items: center; justify-content: center; z-index: var(--z-pop); cursor: zoom-out; backdrop-filter: blur(4px); }
 html[data-embedded] #lightbox { inset: 0; }
 #lightbox img, #lightbox video { max-width: 80vw; max-height: 84vh; border-radius: var(--radius-6); }
 .lb-btn { position: absolute; top: 50%; transform: translateY(-50%); width: 46px; height: 46px; border: 0;
@@ -502,7 +502,7 @@ html[data-embedded] #lightbox { inset: 0; }
    自己 —— showModal 的弹窗在 top layer 上，盖过任何 z-index，挂 body 的浮层开在弹窗背面，
    看不见也点不着（界面上一条报错都没有）。dialog 没有 transform，固定元素的包含块仍是视口。
    .dd.open 只负责按钮态，浮层自己的显隐看 .dd-list.on。 */
-.dd-list { position: fixed; z-index: 40; left: 0; top: 0; width: max-content; max-width: min(88vw, 340px);
+.dd-list { position: fixed; z-index: var(--z-sticky); left: 0; top: 0; width: max-content; max-width: min(88vw, 340px);
   background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-10);
   box-shadow: var(--shadow-3); padding: var(--sp-4); max-height: 264px; overflow-y: auto;
   opacity: 0; transform: translateY(-4px) scale(.98); pointer-events: none; transition: opacity var(--dur-120), transform var(--dur-120); }
@@ -1421,7 +1421,7 @@ dialog.ui-dlg:has(.pl-scope) .pr-foot { justify-content: flex-end; }
 #pfDlg .pf-pics > button { flex: 0 0 auto; }
 
 /* ---------- 自定义日期选择弹层 DatePicker ---------- */
-.dp-pop { position: absolute; z-index: 60; top: calc(100% + var(--sp-8)); left: 0; width: 246px;
+.dp-pop { position: absolute; z-index: var(--z-pop); top: calc(100% + var(--sp-8)); left: 0; width: 246px;
   background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-10);
   box-shadow: var(--shadow-3); padding: var(--sp-8) var(--sp-8) var(--sp-8); user-select: none; }
 .dp-pop .dp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--sp-8); }
@@ -1613,8 +1613,10 @@ dialog.ui-dlg:has(.pl-scope) .pr-foot { justify-content: flex-end; }
   opacity: .75;
 }
 
-.card-surface { background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-10);
-  box-shadow: var(--shadow-1); transition: border-color var(--dur-180), box-shadow var(--dur-180); }
+/* 卡片族共用皮肤只有这一份：平铺（.ui-card）与浮起（.card-surface）同底色/描边/圆角，
+   分工只在阴影与内边距（见各自那一行）。 */
+.card-surface, .ui-card { background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-10); }
+.card-surface { box-shadow: var(--shadow-1); transition: border-color var(--dur-180), box-shadow var(--dur-180); }
 .card-surface:hover { border-color: var(--line); }
 /* 拖起来的那张卡压暗：三页（素材库 / 资产库 / 收藏）的拖动源共用这一档反馈。 */
 .card-surface.dragging { opacity: .45; }
@@ -1843,7 +1845,7 @@ button.phead-chip { cursor: pointer; font-size: var(--fs-12); }button.phead-chip
 .am-peek .pk-n { font-size: var(--fs-13); color: var(--txt); font-weight: 600; }
 .am-peek .pk-k { font-size: var(--fs-11); color: var(--sub); }
 /* 候选浮层：挂在 body 上、position:fixed（编辑器会重画，挂里面会跟着丢）。 */
-.am-box { position: fixed; z-index: 60; width: 328px; max-height: 268px; overflow-y: auto;
+.am-box { position: fixed; z-index: var(--z-pop); width: 328px; max-height: 268px; overflow-y: auto;
   background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-10);
   box-shadow: var(--shadow-2); padding: var(--sp-4); }
 .am-box[hidden] { display: none; }
@@ -2032,8 +2034,7 @@ dialog.ui-dlg:has(.batch-uni-pop) .pl-scope-list { flex: 1 1 auto; min-height: 0
   transition: color var(--dur-120), border-color var(--dur-120), background var(--dur-120); }.chip.sm:hover:not(:disabled) { color: var(--txt); border-color: var(--line-strong); }
 .chip.sm.on { color: var(--acc); background: var(--sel-bg); border-color: var(--acc-line-32); font-weight: 600; }
 /* 卡片（平铺内容块，不浮起）：浮起的那一种用 .card-surface。 */
-.ui-card { display: flex; flex-direction: column; gap: var(--sp-8); padding: var(--sp-12);
-  background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-10); }
+.ui-card { display: flex; flex-direction: column; gap: var(--sp-8); padding: var(--sp-12); }
 .ui-card.off { opacity: var(--a-55); }
 .ui-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); min-width: 0; }
 .ui-card-head > b { font-size: var(--fs-13); font-weight: 600; color: var(--txt); }
@@ -2157,7 +2158,7 @@ html dialog.ui-dlg { box-shadow: var(--shadow-4); }
   /* 页头：标题与操作按钮一行放不下就换行，操作区整行靠右 */
   #app .phead { flex-wrap: wrap; row-gap: var(--sp-8); min-height: var(--sz-head); padding-top: var(--sp-8); padding-bottom: var(--sp-8); }
   /* 标题栏一直钉在顶部（各页的滚动容器里 sticky，盖住下面滚过的内容） */
-  #app .phead { position: sticky; top: 0; z-index: 40; background: var(--bg); }
+  #app .phead { position: sticky; top: 0; z-index: var(--z-sticky); background: var(--bg); }
   #app .phead .phead-id { font-size: var(--fs-16); }
   #app .phead .phead-sub { min-width: 0; }
   #app .phead .phead-acts { margin-left: auto; flex-wrap: wrap; gap: var(--sp-8); }
@@ -2166,7 +2167,7 @@ html dialog.ui-dlg { box-shadow: var(--shadow-4); }
   #app :is(.toolbar, .hist-filters, .mat-head) input[type=search] { flex: 1 1 160px; min-width: 0; max-width: none; }
   #app .chars-page .mat-head .toolbar { flex-wrap: nowrap; }
   /* 素材详情面板：手机上盖满整块内容区 */
-  #app .chars-page .mat-pane { position: fixed; inset: 0; width: 100vw !important; max-width: none; z-index: 80; border-radius: 0; bottom: 0; }
+  #app .chars-page .mat-pane { position: fixed; inset: 0; width: 100vw !important; max-width: none; z-index: var(--z-drawer); border-radius: 0; bottom: 0; }
   #app .chars-page .mat-pane .pane-foot { padding: var(--sp-8) var(--sp-16) calc(var(--sp-8) + env(safe-area-inset-bottom, 0px)); }
   html.sb-mobile:has(.chars-page .mat.pane-on) .sb-expand { display: none; }
   /* 分段控件放不下就横向滚，不挤成两行 */
@@ -2204,7 +2205,7 @@ html dialog.ui-dlg { box-shadow: var(--shadow-4); }
     min-height: 0 !important; border: 0; background: transparent; color: var(--sub); font: inherit; font-size: var(--fs-11); cursor: pointer; }
   .m-tabs button.on { color: var(--acc); font-weight: 600; }
   .m-tabs .m-tabs-ic { display: inline-flex; }
-  html.sb-mobile.sb-open .m-tabs { z-index: 60; }
+  html.sb-mobile.sb-open .m-tabs { z-index: var(--z-pop); }
   /* 只显示选中的那一栏；其余隐藏。整页底部给切换条让出高度 */
   #app :is(.director-page, .studio-page) .layout[data-mtab] > :is(.col, .col-left, .col-mid, .col-right) { display: none !important; }
   #app :is(.director-page, .studio-page) .layout[data-mtab="col-left"] > .col-left,

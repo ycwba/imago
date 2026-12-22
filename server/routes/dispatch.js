@@ -34,7 +34,7 @@ function createDispatch(deps) {
     listCache, detailCache, listInflight, detailInflight,
     sysStatus, noteFault, noteWork, firstLine, cap120,
     loadEnvFile, hostOk, sameOriginOnly, isWorkbenchOnlyUrl, isPostOnlyUrl,
-    hasSession, ensureSession, localRoot, localStore } = deps;
+    hasSession, ensureSession, rotateSession, localRoot, localStore } = deps;
   const {
     bodyDirOf, bodyDirNameOf, newBodyPlace, mintAssetId, localAdopt, invalidateScan,
     localSigOf, fileFidOf, whyNoSpace, localIndexRead, localIndexUpsert, localIndexUpdate,
@@ -187,6 +187,19 @@ function createDispatch(deps) {
        relay 是 `/custom/<id>`，是运行时才长出来的），`/asset/<id>` 归 outbound 而不是 local-assets
        —— 在这儿再写一份匹配就是第二套实现，两份漂开就变成
        「某条路由时好时坏」那种最难查的 bug。表在这里管的是**顺序**：谁先问、谁兜底。 */
+    /* 会话令牌轮换：LOCAL_ONLY + POST-only 两道闸都在进表前跑完（无会话 401、GET 405）；
+       这里只换令牌并把新 Cookie 种回发起的这个浏览器，响应体不带令牌本体。 */
+    { name: 'session-rotate', match: a => a.path === '/session/rotate', stop: 'always', run: a => {
+      const r = rotateSession();
+      if (!r.ok) {
+        a.res.writeHead(500, { 'Content-Type': 'application/json' });
+        a.res.end(JSON.stringify({ error: { message: r.why } }));
+        return;
+      }
+      a.res.setHeader('Set-Cookie', r.cookie);
+      a.res.writeHead(200, { 'Content-Type': 'application/json' });
+      a.res.end(JSON.stringify({ ok: true }));
+    } },
     { name: 'data', match: ANY, stop: 'ifTrue', run: a => handleData(a.req, a.res, a.urlObj) },
     { name: 'system', match: ANY, stop: 'ifTrue', run: a => systemRoutes.handleSystem(a.req, a.res, a.urlObj) },
     { name: 'registry', match: ANY, stop: 'ifNotFalse', run: a => registryRoutes.handleRegistry(a.req, a.res, a.urlObj) },

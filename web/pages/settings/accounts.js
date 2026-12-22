@@ -680,6 +680,7 @@ export function createAccountCards(deps) {
       || (cap === 'all' ? (a.custom === b.custom ? 0 : (a.custom ? 1 : -1)) : b.caps.length - a.caps.length));
   }
 
+  let lastProvHTML = null;
   function renderProv() {
     if (!provListEl.value) return;
     const repaintGrid = () => {
@@ -690,7 +691,15 @@ export function createAccountCards(deps) {
       lastAcctShown = filteredAccounts();
       paintTools();
       paintRegErr();
-      provListEl.value.innerHTML = lastAcctShown.map(accountCardHTML).join('') + addTileHTML(lastAcctAll);
+      /* 整页重渲染收窄：卡片 HTML 与上一轮逐字相同就不重建 DOM（输入框焦点、
+         下拉浮层、滚动位置都不被打断）；placeForms / wireAcct 照旧跑，
+         它们是幂等的。HTML 变了才整块换 —— 卡片级增量留后续批次。 */
+      const provHTML = lastAcctShown.map(accountCardHTML).join('') + addTileHTML(lastAcctAll);
+      const provChanged = provHTML !== lastProvHTML;
+      if (provChanged) {
+        lastProvHTML = provHTML;
+        provListEl.value.innerHTML = provHTML;
+      }
       lastAcctShown.forEach(m => {
         if (m.custom || !(envOf()[m.keyId] || {}).hasEnv) return;
         const lk = keyFor(m.keyId);
@@ -704,7 +713,7 @@ export function createAccountCards(deps) {
       const tf = textFormOf(); if (tf) tf.paint();
       placeForms();
       wireAcct();
-      if (window.Dropdowns && provListEl.value) Dropdowns.build(provListEl.value);
+      if (provChanged && window.Dropdowns && provListEl.value) Dropdowns.build(provListEl.value);
     };
     window.Wb.viewport.keep(setDocEl.value, repaintGrid);
     syncServiceProvs();

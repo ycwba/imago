@@ -537,6 +537,11 @@
                       :title="sysCopyDisabled ? '还没读到结果' : ''">复制体检结果</button>
                     <span class="hint sm">{{ sysInfo }}</span>
                   </div>
+                  <div class="krow tight">
+                    <button class="ghost" :disabled="sessionBusy" @click="rotateSessionToken"
+                      title="旧令牌立即失效；当前标签与同浏览器其它标签自动续上">轮换会话令牌</button>
+                    <span class="hint sm">怀疑令牌被抄走时用：旧令牌立即失效，这个浏览器自动续上，别的浏览器重新打开页面即可。</span>
+                  </div>
                 </div>
 
                 <div class="card card-surface" data-nav="update">

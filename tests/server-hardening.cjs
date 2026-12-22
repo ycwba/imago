@@ -23,6 +23,31 @@ ok(isPrivateHost('2001::1'), 'Teredo 应判内网');
 ok(!isPrivateHost('8.8.8.8'), '公网 IPv4 不应误判');
 ok(safeOutboundUrl('https://user:pass@example.com/x') === null, '出站 URL 带 userinfo 应拒绝');
 
+/* 会话令牌轮换：旧令牌立即失效、新令牌落盘且重启（新实例）读回同一枚；
+   /session/rotate 在 LOCAL_ONLY + POST-only 两道闸里。 */
+{
+  const { createAppSession } = require('../server/app/session.js');
+  const { atomicWrite } = require('../server/data-hub/fs-atomic.js');
+  const sessRoot = path.join(tmp, 'session');
+  const sess = createAppSession({ root: sessRoot, atomicWrite });
+  const reqOf = tok => ({ headers: { cookie: 'wb_session=' + tok } });
+  const oldTok = sess.tokenOf();
+  ok(sess.hasSession(reqOf(oldTok)), '轮换前旧令牌应有效');
+  const r = sess.rotateSession();
+  ok(r.ok && sess.tokenOf() !== oldTok, '轮换应换一枚新令牌');
+  ok(!sess.hasSession(reqOf(oldTok)), '轮换后旧令牌应立即失效');
+  ok(sess.hasSession(reqOf(sess.tokenOf())), '轮换后新令牌应有效');
+  ok(/HttpOnly/.test(r.cookie) && /SameSite=Strict/.test(r.cookie), '轮换回的 Cookie 属性应完整');
+  const sess2 = createAppSession({ root: sessRoot, atomicWrite });
+  ok(sess2.tokenOf() === sess.tokenOf(), '轮换后的令牌应落盘、重启读回同一枚');
+  const { createAppGuard } = require('../server/app/guard.js');
+  const guard = createAppGuard({ envWarns: [], BIND: { hosts: [] },
+    isLoopbackAddr: () => true, REGISTRY: { providers: [] }, CUSTOM_RELAY: '/custom' });
+  ok(guard.isWorkbenchOnlyUrl('/session/rotate'), '/session/rotate 应在 LOCAL_ONLY 里');
+  ok(guard.isWorkbenchOnlyUrl('/registry'), '/registry 应在 LOCAL_ONLY 里');
+  ok(guard.isPostOnlyUrl('/session/rotate'), '/session/rotate 应只收 POST');
+}
+
 /* 单实例锁：活进程永不接管（哪怕锁很旧）；损坏的新锁不接管。 */
 const { acquire } = require('../server/lock.js');
 const lockDir = path.join(tmp, 'lock');

@@ -141,7 +141,7 @@ ok('dock_h 死值与工作区救生包都不算设置', UP.exportOf('dir_dock_h'
   [UP.exportOf('dir_dock_h'), UP.exportOf('dir_ws_unload')].join(','));
 ok('补存游标跟着 scope 走但不进导出（它是游标不是设置）',
   UP.syncOf('sk_media_local_since') === true && UP.exportOf('sk_media_local_since') === false);
-ok('密钥标凭据（导出时另问一次），地址不标', UP.secretOf('sk_key_x') === true && UP.secretOf('sk_base_x') === false,
+ok('密钥标凭据（导出一律不带），地址不标', UP.secretOf('sk_key_x') === true && UP.secretOf('sk_base_x') === false,
   [UP.secretOf('sk_key_x'), UP.secretOf('sk_base_x')].join(','));
 ok('首屏缓存既不同步也不导出', UP.syncOf('assets_cache_v1') === false && UP.exportOf('studio_tasks_cache_v1') === false,
   [UP.syncOf('assets_cache_v1'), UP.exportOf('studio_tasks_cache_v1')].join(','));
@@ -157,6 +157,13 @@ ok('设置页普通设置行取 UI_PREFS.setRows（不是再抄一份）',
   /const SET_ROWS = \(window\.UI_PREFS && window\.UI_PREFS\.setRows\)/.test(st));
 ok('设置页导出 / 恢复默认问 UI_PREFS（exportOf / keepKeys / secretOf）',
   /UI_PREFS\.exportOf/.test(st) && /UI_PREFS\.keepKeys/.test(st) && /UI_PREFS\.secretOf/.test(st));
+/* 设置导出没有「含密钥」档：选项文案、includeKeys 真值来路都不许回来；
+   导出恒滤 secretOf，导入旧文件里的凭据键也跳过。 */
+const transfer = read('web/pages/settings/transfer.js');
+ok('设置导出无含密钥档（无选项、无 includeKeys 真值、恒滤凭据）',
+  !/value: 'keys'|exportSettings\(withKeys|includeKeys: !!|includeKeys: true/.test(transfer)
+  && /if \(window\.UI_PREFS\.secretOf\(k\)\) continue;/.test(transfer)
+  && /includeKeys: false/.test(transfer));
 ok('DataSync 的同步口径问 UI_PREFS.syncOf，三份手抄名单已删',
   /UI_PREFS\.syncOf/.test(ds) && !/const (SYNCABLE|NOT_SYNC|PREF_KEYS) = \[/.test(ds));
 ok('助手白名单问 assistSpecs / assistDynamic，ADJUST 字面量已删',

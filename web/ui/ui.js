@@ -787,7 +787,7 @@ window.UI_PREFS = {
     { prefix: 'ai_chat_', sync: 0, export: 0 },
 
     /* —— 供应商与型号 —— */
-    /* 密钥只在本机与 .data 之间走：换机器同步得过去，设置导出默认不带（导出时另问一次） */
+    /* 密钥只在本机与 .data 之间走：设置导出与整包导出一律不带（没有含密钥档） */
     { prefix: 'sk_key_', sync: 1, export: 1, secret: 1 },
     { prefix: 'sk_base_', sync: 1, export: 1 },
     /* 型号面板的本机草稿（哪个型号被手动关掉 / 拉取过）：按机器重建，不跟着走.
@@ -885,7 +885,7 @@ window.UI_PREFS = {
   syncOf(k) { return this.flagOf(k, 'sync'); },
   exportOf(k) { return this.flagOf(k, 'export'); },
   keepOf(k) { return this.flagOf(k, 'keep'); },
-  /* 导出设置时「含密钥」那一次确认读它：这里只标哪些键算凭据。 */
+  /* 哪些键算凭据：设置导出 / 整包导出 / 设置导入都读它把凭据挡在文件外。 */
   secretOf(k) { return this.flagOf(k, 'secret'); },
   assistOf(k) { return this.flagOf(k, 'assist'); },
   /* 助手可改的静态那部分：名 / 取值 / 说都从声明现拼。动态三族（分页 / 素材库设置 / 各家型号）

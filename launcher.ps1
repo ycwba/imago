@@ -20,6 +20,8 @@ param(
   # 为什么把「读哪份 .env / 写哪个状态文件 / 额外塞哪些环境变量」做成参数：自检必须能在
   # **不碰用户真实那一份**的前提下跑完整条起停链（旧版只能靠人眼看菜单，等于没测）。
   [switch]$SelfTest,
+  [string]$SetTheme,
+  [switch]$PrintPort,
   [string]$StateFile,
   [string]$EnvFile,
   [string[]]$EnvAdd = @(),
@@ -141,14 +143,7 @@ function Get-EnvText([string]$File) {
 
 function Get-EnvPortRaw([string]$File) {
   # 返回 .env 里最后一个 PORT= 的原始值（后写的覆盖先写的），没有则 $null
-  $text = Get-EnvText $File
-  if ($null -eq $text) { return $null }
-  $raw = $null
-  foreach ($line in ($text -split "`r?`n")) {
-    $m = [regex]::Match($line.Trim(), '^(?:export\s+)?PORT\s*=\s*([^\s#]+)', 'IgnoreCase')
-    if ($m.Success) { $raw = $m.Groups[1].Value -replace '^["'']+|["'']+$', '' }
-  }
-  return $raw
+  return Get-EnvRawValue $File 'PORT'
 }
 
 function ToPort([string]$Value) {
@@ -172,6 +167,54 @@ function Get-DesiredPort {
   if ($evRaw) { return @{ Port = $DefaultPort; Source = "默认 $DefaultPort（环境变量 PORT=「$evRaw」不是数字）" } }
   if ($raw)   { return @{ Port = $DefaultPort; Source = "默认 $DefaultPort（.env 里写的 PORT=「$raw」不是数字）" } }
   return @{ Port = $DefaultPort; Source = "默认 $DefaultPort（.env 里没写 PORT）" }
+}
+
+# .env 里某个键的最后一个原始值（后写的覆盖先写的）：PORT 与 WB_THEME 共用这一份读法。
+function Get-EnvRawValue([string]$File, [string]$Key) {
+  $text = Get-EnvText $File
+  if ($null -eq $text) { return $null }
+  $raw = $null
+  foreach ($line in ($text -split "`r?`n")) {
+    $m = [regex]::Match($line.Trim(), '^(?:export\s+)?' + $Key + '\s*=\s*([^\s#]+)', 'IgnoreCase')
+    if ($m.Success) { $raw = $m.Groups[1].Value -replace '^["'']+|["'']+$', '' }
+  }
+  return $raw
+}
+
+# 写 WB_THEME（启动.bat theme 的唯一实现）：保留原文件行尾，UTF-8 无 BOM 写回，
+# 已有 WB_THEME 行就地替换、没有就追加；其它行一个字节不动。
+function Set-EnvTheme([string]$Value, [string]$File) {
+  $text = [System.IO.File]::ReadAllText($File, [System.Text.Encoding]::UTF8)
+  $crlf = $text.Contains("`r`n")
+  $lines = @(($text -replace "`r`n", "`n") -split "`n")
+  $hit = $false
+  $out = @()
+  foreach ($line in $lines) {
+    if ($line -match '^\s*(?:export\s+)?WB_THEME\s*=') { $out += ('WB_THEME=' + $Value); $hit = $true }
+    else { $out += $line }
+  }
+  if (-not $hit) {
+    if ($out.Count -gt 0 -and $out[$out.Count - 1] -eq '') { $out[$out.Count - 1] = ('WB_THEME=' + $Value) }
+    else { $out += ('WB_THEME=' + $Value) }
+  }
+  $nl = if ($crlf) { "`r`n" } else { "`n" }
+  $joined = ($out -join $nl)
+  if (-not $joined.EndsWith($nl)) { $joined += $nl }
+  [System.IO.File]::WriteAllText($File, $joined, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+# 无界面口子（启动.bat 委托）：在装 WinForms / 编 C# 之前早退，冷启动只付解析这一份的钱。
+# -SetTheme day|night|system：写 .env 的 WB_THEME；-PrintPort：打「端口|来源档」一行给 bat 展示，
+# 端口口径只有 Get-DesiredPort 一份，bat 不再用 for /f 自己读 .env（中文注释会吃行，见 Get-EnvText）。
+if ($SetTheme) {
+  if ($SetTheme -notin @('day', 'night', 'system')) { exit 1 }
+  try { Set-EnvTheme $SetTheme $EnvFile; exit 0 } catch { exit 1 }
+}
+if ($PrintPort) {
+  $d = Get-DesiredPort
+  $kind = if ($d.Source -like '环境变量*') { 'env' } elseif ($d.Source -like '.env*') { 'envfile' } else { 'default' }
+  Write-Output ($d.Port.ToString() + '|' + $kind)
+  exit 0
 }
 
 function Read-StatePort {

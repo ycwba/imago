@@ -324,7 +324,7 @@
 /* 自定义表单是**固定浮层**：打开不改变卡片流 / 文档高度，关闭时滚动位不会被拽走。
    多类模型的配置一块接一块，按内容滚；这张卡本身仍是卡片流里的一格（在浮层后面）。 */
 .settings-page .cus-form {
-  position: fixed; z-index: 60; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  position: fixed; z-index: var(--z-pop); left: 50%; top: 50%; transform: translate(-50%, -50%);
   width: min(960px, calc(100vw - var(--sp-32)));
   max-height: calc(100vh - var(--sp-64));
   overflow-y: auto; box-sizing: border-box;
@@ -480,9 +480,9 @@
 .settings-page .set-rail-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
   margin: 0 calc(var(--sp-4) * -1); padding: 0 var(--sp-4);
   scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
-.settings-page .set-rail-scroll::-webkit-scrollbar { width: var(--sz-scroll); }
-.settings-page .set-rail-scroll::-webkit-scrollbar-track { background: transparent; }
-.settings-page .set-rail-scroll::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: var(--radius-4); }
+.settings-page :is(.set-rail-scroll, .set-doc-scroll)::-webkit-scrollbar { width: var(--sz-scroll); }
+.settings-page :is(.set-rail-scroll, .set-doc-scroll)::-webkit-scrollbar-track { background: transparent; }
+.settings-page :is(.set-rail-scroll, .set-doc-scroll)::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: var(--radius-4); }
 .settings-page .set-rail-foot { flex: 0 0 auto; display: flex; align-items: center; gap: var(--sp-8);
   margin-top: var(--sp-8); padding: var(--sp-8) var(--sp-8) var(--sp-2);
   border-top: var(--hair) solid var(--line);
@@ -518,9 +518,6 @@
 .settings-page .set-doc-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
   padding-right: var(--sp-8); scroll-behavior: smooth;
   scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
-.settings-page .set-doc-scroll::-webkit-scrollbar { width: var(--sz-scroll); }
-.settings-page .set-doc-scroll::-webkit-scrollbar-track { background: transparent; }
-.settings-page .set-doc-scroll::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: var(--radius-4); }
 .settings-page .set-status { flex: 0 0 auto; display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8) var(--sp-12);
   margin-top: var(--sp-8); padding: var(--sp-8) var(--sp-12);
   border: var(--hair) solid var(--line); border-radius: var(--radius-10); background: var(--panel);

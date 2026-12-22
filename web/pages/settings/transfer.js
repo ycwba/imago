@@ -12,15 +12,17 @@ export function createSettingsTransfer(deps) {
      认不出的键一律 false（不说「能动」）—— 设置声明没加载出来时宁可这次什么都不导。 */
   const isSettingKey = k => !!(window.UI_PREFS && window.UI_PREFS.exportOf) && window.UI_PREFS.exportOf(k);
   const RESET_KEEP = (window.UI_PREFS && window.UI_PREFS.keepKeys) ? window.UI_PREFS.keepKeys() : [];
-  function exportSettings(includeKeys) {
+  /* 设置导出一律不含密钥（没有「含密钥」那一档）：凭据键由 UI_PREFS.secretOf 判，
+     与整包导出同一口径。includeKeys 恒 false 只为让旧文件形状可辨，不再有 true 的来路。 */
+  function exportSettings() {
     const out = {};
     for (const k of window.LS.keys()) {
       if (!k) continue;
       if (!isSettingKey(k)) continue;
-      if (!includeKeys && window.UI_PREFS.secretOf(k)) continue;
+      if (window.UI_PREFS.secretOf(k)) continue;
       out[k] = window.LS.get(k);
     }
-    return { type: 'ai-workbench-settings', version: 1, ts: new Date().toISOString(), includeKeys: !!includeKeys, data: out };
+    return { type: 'ai-workbench-settings', version: 1, ts: new Date().toISOString(), includeKeys: false, data: out };
   }
   /* 覆盖前的唯一退路：代理的快照仓（.data/backup.json）。
      以前是往浏览器下载目录丢一份 JSON —— 下载可能被拦、可能被清理，而且没人看得见
@@ -41,15 +43,7 @@ export function createSettingsTransfer(deps) {
       Toast.err('设置没能完整存进本机：' + (saveStateOf().failed || saveStateOf().skipped) + '。先处理好再导出，免得导出的是旧值。');
       return;
     }
-    const withKeys = await Confirm.choose({
-      title: '导出设置', body: '平台密钥要不要一起导出？',
-      options: [
-        { value: 'nokeys', label: '不含密钥（推荐）', hint: '只导接口地址、目录、分页、润色指令等设置' },
-        { value: 'keys', label: '含密钥', hint: '文件里会有明文密钥，别外传' },
-      ],
-    });
-    if (!withKeys) return;
-    const pack = exportSettings(withKeys === 'keys');
+    const pack = exportSettings();
     /* 与 resetSetup 的 fail-safe 对称：声明缺失时 isSettingKey 恒 false，导出会是
        一份空 data —— 看起来成功、实际什么都没带走，宁可当场拒绝。 */
     if (!(window.UI_PREFS && window.UI_PREFS.exportOf) && !Object.keys(pack.data || {}).length) {
@@ -59,7 +53,7 @@ export function createSettingsTransfer(deps) {
     const json = JSON.stringify(pack, null, 2);
     const name = 'ai-workbench-设置-' + new Date().toISOString().slice(0, 10) + '.json';
     Net.save(new Blob([json], { type: 'application/json' }), name);
-    Toast.receipt('已导出设置' + (withKeys === 'keys' ? '（含密钥）' : ''));
+    Toast.receipt('已导出设置（不含密钥）');
   }
   function pickImportSetup() { if (impSetFileEl.value) impSetFileEl.value.click(); }
   function onImportSetupFile(e) {
@@ -71,10 +65,11 @@ export function createSettingsTransfer(deps) {
         const d = JSON.parse(r.result);
         if (!d || !['ai-workbench-settings', 'sparkcine-settings'].includes(d.type) || !d.data) throw new Error('不是本工具导出的设置文件');
         const n = Object.keys(d.data).length;
-        const extra = Object.keys(d.data).filter(k => !isSettingKey(k));
+        const extra = Object.keys(d.data).filter(k => !isSettingKey(k)
+          || (window.UI_PREFS && window.UI_PREFS.secretOf && window.UI_PREFS.secretOf(k)));
         const ok = await Confirm.ask({ title: '导入设置', okLabel: '导入并覆盖',
           body: '将写入 ' + (n - extra.length) + ' 项设置，同名项覆盖，然后刷新页面。'
-            + (extra.length ? '\n文件里另有 ' + extra.length + ' 项不是设置项，会跳过：'
+            + (extra.length ? '\n文件里另有 ' + extra.length + ' 项不是设置项（或为密钥，导入不收），会跳过：'
               + extra.slice(0, 5).join('、') + (extra.length > 5 ? ' 等' : '') : '') });
         if (!ok) return;
         await stopPendingSave();

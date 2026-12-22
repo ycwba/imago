@@ -78,6 +78,8 @@ web/
                           nav），chunk 预取域文件
   media-backend.js        浏览器内媒体后端（info / frame / thumbs）
   media-export.js         浏览器内离线导出（合成 / 混音 / 编码）
+  media-stretch.js        WSOLA 变速不变调唯一实现（主线程回退与 worker 共用）
+  media-stretch-worker.js WSOLA worker（importScripts 同一份实现）
   director/               index + template.html + engine.js + engine/<域>.js + 纯算法模块 / worker
   director/engine/gen.js  生成域门面（只装配）：实现按域在 engine/gen/（chain-wait / poll /
                           submit / plan / dialog / polish / run / recover），跨域件经 S 传递
@@ -152,7 +154,8 @@ frame-ancestors 'none'; worker-src 'self' blob:
 - `启动.bat` 只做环境检查并拉起 `launcher.ps1`。
 - `启动.bat` 的预解析按 `launcher.ps1` 内容哈希缓存；`launcher.ps1` 语法用 PowerShell Parser 检查（`node --check` 看不见）。
 - `launcher.ps1` 内嵌 C# 按源码 SHA256 缓存 DLL；失败回退现编。
-- 控制台主题 `.env` 的 `WB_THEME=system|day|night`；`启动.bat theme` 写回。
+- 控制台主题 `.env` 的 `WB_THEME=system|day|night`；`启动.bat theme` 委托 `launcher.ps1 -SetTheme` 写回（唯一实现，保留行尾）。
+- 端口展示同样委托 `launcher.ps1 -PrintPort`（口径只有 `Get-DesiredPort` 一份）；bat 不用 `for /f` 读 `.env`（中文注释吃行）。`.env` 键读法只有 ps1 的 `Get-EnvRawValue` 一份。
 
 ## 设计规范
 
@@ -199,7 +202,8 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 - **整包去密钥闸**：整包导出不含密钥——服务端 `stripSecretsFromPackBody`
   （`server/data-hub/backup.js`：剥 `sk_key_*`、清空 asr `service.key` 与 search `key`）与
   前端 `DataSync.exportAll`（滤 `UI_PREFS.secretOf`）两半同口径，标注 `containsSecrets: false`；
-  导入旧包先按原样验 checksum 再忽略密钥部分。新增 secret 类键必须同步登记这两处。
+  导入旧包先按原样验 checksum 再忽略密钥部分。设置导出同样一律不含密钥（无「含密钥」档，
+  `settings/transfer.js` 恒滤 `secretOf`，导入旧设置文件里的凭据键跳过）。新增 secret 类键必须同步登记这几处。
   本机 `backup.json` 快照不走这道闸（含密钥，恢复不用重填）。
 - **前端保存真值**：保存类函数回真值（ok / skipped / failed 三态或 `{ok, why}`），
   调用方按真值计数与提示，不许假成功；草稿只清真落盘的。弹窗关闭走 `DialogSettle` 同一出口兑现 Promise。
@@ -254,8 +258,9 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 - 允许的非外部地址：同源相对路径、`data:`、`blob:`。
 
 ### 本机路由与会话
-- `LOCAL_ONLY`：`/data` `/prompts` `/backup` `/capabilities` `/skills` `/local-assets` `/assets-usage` `/pick-dir` `/env-status` `/sys-status` `/clear-cache` `/repo-update-check` `/cache/*` `/fcpxml` `/models` `/getv` `/getfile` `/fetch` `/s3put` `/custom`。
+- `LOCAL_ONLY`：`/data` `/prompts` `/backup` `/capabilities` `/skills` `/local-assets` `/assets-usage` `/pick-dir` `/env-status` `/sys-status` `/clear-cache` `/repo-update-check` `/cache/*` `/fcpxml` `/models` `/getv` `/getfile` `/fetch` `/s3put` `/custom` `/session/rotate`。
 - 会话 Cookie `wb_session`（HttpOnly + SameSite=Strict）跨重启不变，落在 `<数据目录>/.session`；本机路由除同源外还要求它。
+- 令牌轮换只有设置页「轮换会话令牌」一颗按钮 → `POST /session/rotate`（LOCAL_ONLY + POST-only）：先落盘成功才换现行值，旧令牌立即失效；响应带新 Set-Cookie，当前标签与同浏览器其它标签（共用 Cookie 罐）自动续上，别的浏览器/配置重新打开页面领新令牌。内部请求现取令牌（`tokenOf`），不许捕获启动时那一枚。
 - 新探针先 `GET /` 收 `Set-Cookie` 再打本机路由。
 - relay 前缀与 `/asset/<id>` 只接受同源；同一段前缀只允许完全等价的声明共用（`server/providers/validate.js`）。
 
@@ -369,7 +374,7 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 | 任务 / 卡片 / 分页 | `Wb.poller` / `History` / `detail` / `cards` / `pager` / `viewToggle` |
 | 卡片展开 / 锚定 | `Wb.expand` / `close` / `closeAll` / `anchor` |
 | 缩略图 / 灯箱 / 下载 | `Wb.thumbs` / `Wb.lightbox` / `Wb.save` |
-| 媒体取帧 / 浏览器导出 | `MediaBackend` / `MediaExport` |
+| 媒体取帧 / 浏览器导出 | `MediaBackend` / `MediaExport`；WSOLA 只有 `web/media-stretch.js` 一份，worker 与主线程回退共用 |
 | 导出目录 | `ExportDir` |
 | 成片模型 / 时间线纯件 | `web/director/film.js`；`tl-cut` / `tl-resize` / `tl-ripple` / `tl-reorder` / `tl-snap` / `tl-scale` / `tl-peaks` / `tl-markers` / `tl-autoscroll` |
 | 胶片条与取帧 | `tl-filmstrip.js` / `slice.js` / `engine/frames.js` |

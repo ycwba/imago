@@ -66,7 +66,7 @@ const health = createHealth({ timeText: d => timeText(d) });
 const { noteFault, noteWork, healthStatus } = health;
 
 const { spawn, spawnSync } = require('child_process');
-const { SESSION_COOKIE, SESSION_TOKEN, hasSession, ensureSession } =
+const { SESSION_COOKIE, tokenOf, hasSession, ensureSession, rotateSession } =
   createAppSession({ root: ROOT, atomicWrite });
 
 /* ---------- 本地生成资产库 ----------
@@ -180,7 +180,7 @@ const mediaSrc = createMediaSrc({
   assetStore, upRequest, cacheSweep: null, guardOutboundUrl, anyRequest, keyOf,
   localAssetFile: localStore.localAssetFile,
   localEntryByUpstream, localEntryByPlatformId,
-  PORT, SESSION_COOKIE, SESSION_TOKEN, safeDecode, log,
+  PORT, SESSION_COOKIE, sessionTokenOf: tokenOf, safeDecode, log,
 });
 const { resolveSrc, downloadTo, assetInfoOf, assetUrlCache } = mediaSrc;
 
@@ -211,7 +211,7 @@ const dispatch = createDispatch({
   listCache, detailCache, listInflight, detailInflight,
   sysStatus, noteFault, noteWork, firstLine, cap120,
   loadEnvFile, hostOk, sameOriginOnly, isWorkbenchOnlyUrl, isPostOnlyUrl,
-  hasSession, ensureSession, localRoot, localStore,
+  hasSession, ensureSession, rotateSession, localRoot, localStore,
 });
 relayHolder.relayStatus = dispatch.relayStatus;
 const { handleRequest, asrRoutes, cacheRoutes, relayStatus,

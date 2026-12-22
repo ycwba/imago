@@ -110,6 +110,28 @@ export function createSettingsSystem(deps) {
     sysBusy.value = true;
     try { await refreshSys(true); } finally { sysBusy.value = false; }
   }
+  /* 会话令牌轮换：旧令牌立即失效；响应带新 Cookie，当前标签与同浏览器其它标签
+     （共用 Cookie 罐）下一次请求自动续上；别的浏览器/配置存的旧令牌 401，
+     重新打开工作台页面才领新令牌。语义与 server/app/session.js 同一份说法。 */
+  const sessionBusy = ref(false);
+  async function rotateSessionToken() {
+    if (sessionBusy.value) return;
+    const ok = await Confirm.ask({ title: '轮换会话令牌？', okLabel: '轮换',
+      body: '旧令牌立即失效：抄走的副本、别的浏览器里存的那份都会被拒绝。\n'
+        + '这个标签和同一浏览器其它标签会自动续上，不用刷新；别的浏览器重新打开工作台页面即可。' });
+    if (!ok) return;
+    sessionBusy.value = true;
+    try {
+      const r = await Net.fetch('/session/rotate', { method: 'POST', timeout: 10000, retry: 0 });
+      if (!r.ok) {
+        let why = '代理 HTTP ' + r.status;
+        try { const j = await r.json(); if (j && j.error && j.error.message) why = j.error.message; } catch (e) { /* 非 JSON 回包：用状态码说话 */ }
+        throw new Error(why);
+      }
+      Toast.receipt('会话令牌已轮换，旧令牌已失效');
+    } catch (e) { Toast.err('轮换失败：' + errText(e)); }
+    finally { sessionBusy.value = false; }
+  }
   async function copySys() {
     if (!lastSys) { Toast.status('现在没有可复制的体检结果：先点「重新体检」', 'err'); return; }
     const okc = await window.copyText(sysText(lastSys));
@@ -332,7 +354,7 @@ export function createSettingsSystem(deps) {
   }
 
   return {
-    sysInfo, sysCopyDisabled, sysBusy, recheckSys, copySys,
+    sysInfo, sysCopyDisabled, sysBusy, recheckSys, copySys, sessionBusy, rotateSessionToken,
     updInfo, updBusy, checkUpdate, usageInfo, usageCopyDisabled, usageBusy,
     recountUsage, copyUsage, cacheMsg, cacheUsage, cacheBusy,
     clearApiCache, clearMetaCache, clearThumbCache, clearMissedCache, renderHistRows,

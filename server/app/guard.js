@@ -100,7 +100,7 @@ function createAppGuard(deps) {
      `/client-error` 在里面是「写得进本机那本账」那一类：不要同源 + 会话 Cookie 的话，
      任意网页都能往「设置 → 代理健康」里塞自己编的报错，把那八条名额刷满、把真故障挤掉。
      `/repo-update-check` 会去远端 git fetch：不拦的话，任意网页都能替你发网络请求。 */
-  const LOCAL_ONLY = /^\/(?:data|backup|capabilities|skills|asr|models|search|prompts|local-assets|assets-usage|pick-dir|env-status|sys-status|clear-cache|client-error|repo-update-check|fcpxml|cache|s3put|getv|getfile|fetch|custom|registry)(?:[/?]|$)/;
+  const LOCAL_ONLY = /^\/(?:data|backup|capabilities|skills|asr|models|search|prompts|local-assets|assets-usage|pick-dir|env-status|sys-status|clear-cache|client-error|repo-update-check|fcpxml|cache|s3put|getv|getfile|fetch|custom|registry|session)(?:[/?]|$)/;
   /* relay 转发前缀（/sparkcine、/vgenv、/textai…）与 /asset/ 同样只服务本工作台页面。
      以前它们不在同源检查里：代理在客户端没带 Authorization 时会**自动注入 .env 里的密钥**，
      于是任意恶意网页只要 fetch('http://localhost:5175/sparkcine/...') 就能用你的密钥建任务、扣费、读余额
@@ -125,7 +125,7 @@ function createAppGuard(deps) {
      既能躲过旧的 Origin 检查，又能真的清缓存 / 杀进程。
      同源检查是第一道，方法检查是第二道 —— 网页要发 POST 就必然带 Origin 与 Sec-Fetch-*，躲不掉。
      页面侧（设置页）本来就是用 POST 调这些命令的，所以这里只是补上约束。 */
-  const POST_ONLY = /^\/(?:prompts\/open|clear-cache|custom\/models)$/;
+  const POST_ONLY = /^\/(?:prompts\/open|clear-cache|custom\/models|session\/rotate)$/;
   function isPostOnlyUrl(raw) {
     return POST_ONLY.test(String(raw || '').split('?')[0]);
   }

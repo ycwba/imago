@@ -170,6 +170,12 @@ export function createWbPager(ctx) {
            不同，这一档条目全在手里，只差「显示到第几页」。这两页原来各自维护一个 `morePages`
            与 `shownCount()`，翻页模式下「把第 i 条跳出来」也各写一份 —— 现在都收在这里。 */
         const localMore = mode === 'more' && !!o.localMore;
+        /* more 模式 DOM 上限：窗口最多留 12 页卡片（pageSize 24 时 288 张），
+           再往下续拉时最早的卡片从 DOM 摘掉（数据仍在 items 里，筛选/计数不受影响；
+           reveal 跳回早期条目时窗口跟着移过去）。不设上限时滚到底就是几千张卡
+           全挂在 DOM 里，布局与内存一起涨。翻页模式本来就只画一页，不受此限。 */
+        const MORE_CAP = PAGE_SIZE * 12;
+        let windowEnd = null;   /* reveal 点名早期条目时窗口的右端；null = 跟着尾巴走 */
         const el = id => document.getElementById(o[id + 'Id'] || id);
         const all = () => o.items() || [];
         let page = 0;
@@ -203,7 +209,7 @@ export function createWbPager(ctx) {
           /* 筛选/换档之后回到第一页（两页原来各写一遍「morePages=1 + setPage(0)」）。
              paintedPage 一并归零：不然「第 2 页 → 改条件回第 1 页 → 再翻第 2 页」
              会与上一轮页码相等，翻页那一下就不滚回列表顶了。 */
-          reset() { page = 0; morePages = 1; paintedPage = 0; },
+          reset() { page = 0; morePages = 1; paintedPage = 0; windowEnd = null; },
           /* 让第 index 条落到可见范围里：返回 true 表示范围变了、页面要重画。
              翻页模式跳页；本地续拉模式放开到覆盖这一条的那一页。
              服务端续拉（工作台右栏）里这一条可能根本没取回来，返回 false 让页面自己决定怎么补。 */
@@ -212,8 +218,11 @@ export function createWbPager(ctx) {
             if (!Number.isFinite(i) || i < 0) return false;
             const want = Math.floor(i / PAGE_SIZE);
             if (mode === 'more') {
-              if (!localMore || want + 1 <= morePages) return false;
-              morePages = want + 1;
+              if (!localMore) return false;
+              const end = windowEnd == null ? shown() : Math.min(windowEnd, shown());
+              if (i >= Math.max(0, end - MORE_CAP) && i < end) return false;
+              if (want + 1 > morePages) morePages = want + 1;
+              windowEnd = Math.max((want + 1) * PAGE_SIZE, i + 1);
               return true;
             }
             if (page === want) return false;
@@ -223,13 +232,21 @@ export function createWbPager(ctx) {
           /* 滚到底再多放一页（本地续拉）：已经全放开了返回 false，页面不用自己比条数 */
           morePage() {
             if (!localMore || shown() >= all().length) return false;
+            windowEnd = null;   /* 继续往下滚：窗口回到尾巴 */
             morePages++;
             return true;
           },
+          /* 当前窗口是否已顶到 DOM 上限（判据与排查用）。 */
+          get capped() { return mode === 'more' && (localMore ? shown() : all().length) > MORE_CAP; },
+          MORE_CAP,
           /* 当前页要显示的条目 */
           slice(list) {
             const l = list || all();
-            if (mode === 'more') return localMore ? l.slice(0, shown(l.length)) : l;
+            if (mode === 'more') {
+              const endAll = localMore ? shown(l.length) : l.length;
+              const end = windowEnd == null ? endAll : Math.min(windowEnd, endAll);
+              return l.slice(Math.max(0, end - MORE_CAP), end);
+            }
             const total = Math.max(1, Math.ceil(l.length / PAGE_SIZE));
             if (page > total - 1) page = total - 1;
             return l.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);

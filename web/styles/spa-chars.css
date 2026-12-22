@@ -254,7 +254,7 @@
   /* 面板改覆盖层：网格保持两栏，选中的那条从右侧盖上来。 */
   .chars-page .mat.pane-on { grid-template-columns: var(--rail-w) minmax(0, 1fr); }
   .chars-page .mat-pane { position: absolute; right: 0; top: 0; bottom: var(--sp-24);
-    width: min(var(--pane-w), 100%); z-index: 60; box-shadow: var(--shadow-2); }
+    width: min(var(--pane-w), 100%); z-index: var(--z-pop); box-shadow: var(--shadow-2); }
   .chars-page .pane-scrim { display: block; position: absolute; inset: 0 0 var(--sp-24); z-index: 55;
     border: 0; border-radius: var(--radius-10); background: color-mix(in srgb, var(--media-bg) var(--a-35), transparent); cursor: pointer; padding: 0; }
 }

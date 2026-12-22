@@ -1,5 +1,5 @@
 /* 侧栏收展只改变导航排法，品牌砖与底部操作始终保留。 */
-.sidebar { position: fixed; left: 0; top: 0; bottom: 0; width: var(--sbw); z-index: 90;
+.sidebar { position: fixed; left: 0; top: 0; bottom: 0; width: var(--sbw); z-index: var(--z-modal);
   background: var(--panel); border-right: var(--hair) solid var(--line); display: flex; flex-direction: column;
   overflow: hidden; transition: width var(--dur-180) var(--ease); }
 html.sb-open .sidebar { width: var(--sbw-full); }
@@ -66,7 +66,7 @@ html:not(.sb-open) .sidebar .sb-set { justify-content: center; padding: 0; heigh
 /* 窄形态下的悬停名牌（补全全名，不是「认出这一项」的唯一手段）。
    position:fixed 挂 body，不写进侧栏里：.sidebar nav 那一条带子是 overflow-x:hidden，
    写在里面的提示会被裁掉。与下拉浮层同一套理由 —— 要脱离祖先的裁剪，只有离开文档流这一条路。 */
-.sb-tip { position: fixed; z-index: 120; pointer-events: none; padding: var(--sp-4) var(--sp-8); border-radius: var(--radius-10);
+.sb-tip { position: fixed; z-index: var(--z-toast); pointer-events: none; padding: var(--sp-4) var(--sp-8); border-radius: var(--radius-10);
   background: var(--panel); border: var(--hair) solid var(--line); box-shadow: var(--shadow-2);
   color: var(--txt); font-size: var(--fs-12); line-height: var(--lh-1-3); white-space: nowrap; }
 

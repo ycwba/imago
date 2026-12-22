@@ -48,7 +48,7 @@
   /* 顶部横幅 #banner 的样式在 ui.css（全站那一份），这里不再抄。 */
   .layout { --sp0: clamp(198px, 19%, 270px); --sp1: clamp(298px, 28%, 400px); display: flex; gap: var(--sp-16); padding: var(--sp-16) var(--shell-px); flex: 1 1 auto; min-height: 0; position: relative; }
   .col { background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-4); overflow-y: auto; }
-  .col::-webkit-scrollbar { width: 8px; } .col::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: var(--radius-4); }
+  .col::-webkit-scrollbar { width: var(--sz-scroll); } .col::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: var(--radius-4); }
   /* 三栏占比可拖：拖过之后宽度写死成 --sp0 / --sp1（存在 localStorage 的 dir_split），
      没拖过就用下面这组 clamp 的弹性默认值。min-width 仍然兜着，别拖到内容摆不下。 */
   /* 左栏是**一整块**：表头 / 列表 / 加场景 / 生成全部四段固定在同一张卡里，
@@ -59,9 +59,9 @@
   .col-left > .left-head, .col-left > .add-scene, .col-left > .gen-all { flex: 0 0 auto; }
   /* 左栏滚动条：跟 .col 一样细，别用系统粗条压住分镜行 */
   #scenesBox { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }
-  #scenesBox::-webkit-scrollbar { width: 8px; }
+  #scenesBox::-webkit-scrollbar { width: var(--sz-scroll); }
   #scenesBox::-webkit-scrollbar-track { background: transparent; }
-  #scenesBox::-webkit-scrollbar-thumb { background: var(--line); border-radius: var(--radius-6); }
+  #scenesBox::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: var(--radius-4); }
   #scenesBox::-webkit-scrollbar-thumb:hover { background: var(--sub); }
   /* 中栏：flex-basis 写 0（不是 auto）——auto 会让基准尺寸跟着内容走，候选条一变多/变宽，
      三栏占比就跟着飘；basis:0 之后中栏宽度只由容器与两侧栏决定。
@@ -70,7 +70,7 @@
     position: relative; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
   /* 正文自己滚（页面不滚）：候选多了也不会把播放器顶出视口，顺序条钉在栏底不动。 */
   .mid-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
-  .mid-body::-webkit-scrollbar { width: 8px; }
+  .mid-body::-webkit-scrollbar { width: var(--sz-scroll); }
   .mid-body::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: var(--radius-4); }
   /* 顺序条（原来点「顺序」才出现的那一栏）常驻：默认一行横滚（与候选条同一副画法），
      右侧那枚 chevron 展开成多行 + 竖滚 + 封顶 --strip-h。展开态记在 localStorage。
@@ -334,7 +334,7 @@
   .tl-board .tl-clip.is-dragged { z-index: 8; opacity: .55; }
   .tl-board.is-dragging .tl-clip:not(.is-dragged) { transition: left var(--dur-120) ease, width var(--dur-120) ease; }
   /* 拖动浮层：这一段的胶片条原样搬过来跟着手指（元素由 engine/edit.js 现建现删）。 */
-  .tl-drag-ghost { position: fixed; z-index: 120; height: 56px; pointer-events: none; overflow: hidden;
+  .tl-drag-ghost { position: fixed; z-index: var(--z-toast); height: 56px; pointer-events: none; overflow: hidden;
     border-radius: var(--radius-4); border: var(--hair-2) solid var(--acc); background: var(--media-bg);
     box-shadow: var(--shadow-4); opacity: .94; }
   .tl-drag-ghost .tl-strip { position: absolute; inset: 0; display: flex; overflow: hidden; }
@@ -831,7 +831,7 @@
      与 ui.css 的 `.dd.open .dd-btn` 说的是同一件事（实心底上的「按下」用亮度说）。 */
   .exp-split:has(.exp-menu:not([hidden])) > .pri { filter: brightness(.92); }
   .exp-split:has(.exp-menu:not([hidden])) > .exp-more .ui-icon { transform: rotate(180deg); }
-  .exp-menu { position: absolute; right: 0; top: calc(100% + var(--sp-4)); z-index: 80; min-width: 190px;
+  .exp-menu { position: absolute; right: 0; top: calc(100% + var(--sp-4)); z-index: var(--z-drawer); min-width: 190px;
     background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-4);
     box-shadow: var(--shadow-4); padding: var(--sp-4); }
   .exp-menu[hidden] { display: none; }
@@ -909,7 +909,7 @@
   .tl-board .tl-selgroup { position: relative; }
   .tl-board .tl-selmode { width: auto; gap: var(--sp-4); padding: 0 var(--sp-8); color: var(--txt); }
   .tl-board .tl-selmode-name { font-size: var(--fs-12); }
-  .tl-board .tl-menu { position: absolute; z-index: 90; top: calc(100% + var(--sp-4)); left: 0;
+  .tl-board .tl-menu { position: absolute; z-index: var(--z-modal); top: calc(100% + var(--sp-4)); left: 0;
     min-width: 168px; padding: var(--sp-4); background: var(--panel);
     border: var(--hair) solid var(--line); border-radius: var(--radius-10); box-shadow: var(--shadow-4); }
   .tl-board .tl-menu[hidden] { display: none; }
@@ -1145,7 +1145,7 @@
     white-space: nowrap; font-size: var(--fs-11); color: var(--sub); }
 
   /* ---------------- 转场浮层（九个预置 + 时长） ---------------- */
-  .tl-board .tl-pop { position: absolute; z-index: 90; width: 304px; max-width: calc(100% - var(--sp-16));
+  .tl-board .tl-pop { position: absolute; z-index: var(--z-modal); width: 304px; max-width: calc(100% - var(--sp-16));
     max-height: 60vh; overflow-y: auto; padding: var(--sp-8);
     background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-10);
     box-shadow: var(--shadow-4); }
@@ -1266,7 +1266,7 @@
   <div class="phead-meta">
     <div class="phead-proj">
       <button type="button" class="phead-chip" id="projSwitch"><span data-icon="film" data-size="13"></span> <span id="projLabel">未命名短片</span> <span data-icon="chevronDown" data-size="11"></span></button>
-      <div id="projMenu" hidden style="position:absolute;top:calc(100% + var(--sp-8));left:0;background:var(--panel);border:var(--hair) solid var(--line);border-radius:var(--radius-4);min-width:250px;z-index:80;box-shadow:var(--shadow-4);padding:var(--sp-8)"></div>
+      <div id="projMenu" hidden style="position:absolute;top:calc(100% + var(--sp-8));left:0;background:var(--panel);border:var(--hair) solid var(--line);border-radius:var(--radius-4);min-width:250px;z-index: var(--z-drawer);box-shadow:var(--shadow-4);padding:var(--sp-8)"></div>
     </div>
     <span class="saved" id="saveState">已保存</span>
   </div>

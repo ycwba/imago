@@ -248,7 +248,7 @@ html:not(.ac-dock) .ac-ta{resize:none}
    标记本来就是正文里的文字，键盘选中那段删掉就行 —— 删掉 = 这条引用作废（正文是真相）。
    少一个按钮，也少一处「高亮没了但引用还在」的暗坑。 */
 /* 悬停浮层：position:fixed 且挂 body，父级的 overflow 裁不到它（与导演台拖动示意同一手） */
-.ac-ref-tip{position:fixed;z-index:210;max-width:260px;display:flex;align-items:center;gap:var(--sp-8);padding:var(--sp-8);
+.ac-ref-tip{position:fixed;z-index: var(--z-top);max-width:260px;display:flex;align-items:center;gap:var(--sp-8);padding:var(--sp-8);
   background:var(--panel);border:var(--hair) solid var(--line);border-radius:var(--radius-10);box-shadow:var(--shadow-2);
   pointer-events:none;font-size:var(--fs-11);color:var(--txt)}
 .ac-ref-tip[hidden]{display:none}

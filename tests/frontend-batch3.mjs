@@ -230,4 +230,49 @@ const ok = (c, m) => { n += 1; assert.ok(c, m); };
   ok(bad.length === 0, 'href/src 裸拼无新增：' + bad.join('；'));
 }
 
+/* ---------- pager more 模式 DOM 上限（批次 10 大列表安全子集） ---------- */
+{
+  const { createWbPager } = await import('../web/ui/workbench/pager.js');
+  const pager = createWbPager({ esc: x => String(x), anchorCardFocus: () => {}, emptyHTML: () => '' }).pager;
+  const items = Array.from({ length: 10000 }, (_, i) => i);
+  const local = pager.create({ mode: 'more', pageSize: 24, localMore: true, items: () => items });
+  ok(local.slice(items).length === 24, 'more 首屏只画一页');
+  for (let i = 0; i < 500 && local.morePage(); i++) { /* 滚到底 */ }
+  ok(local.slice(items).length === 288, 'more 窗口上限 12 页=288 张，实际 ' + local.slice(items).length);
+  ok(local.slice(items)[287] === 9999, '窗口跟着尾巴走');
+  ok(local.capped === true, 'capped 应报真');
+  ok(local.reveal(0) === true && local.slice(items)[0] === 0, 'reveal 早期条目窗口移过去');
+  ok(local.reveal(0) === false, '已在窗口内 reveal 不重画');
+  const server = pager.create({ mode: 'more', pageSize: 24, items: () => items, hasMore: () => false });
+  ok(server.slice(items).length === 288 && server.slice(items)[287] === 9999,
+    '服务端 more 同样封顶 288');
+  const paged = pager.create({ mode: 'page', pageSize: 24, items: () => items });
+  ok(paged.slice(items).length === 24, '翻页模式仍只画一页');
+  /* assets 同轮缓存与 settings 同 HTML 跳过：源码形状判据（真机行为靠 e2e） */
+  const assetsSrc = read('web/pages/assets.js');
+  ok(/queueMicrotask\(\(\) => \{ filterCache = null; \}\)/.test(assetsSrc),
+    'assets applyFilters 缓存只活一个微任务轮次');
+  const acctSrc = read('web/pages/settings/accounts.js');
+  ok(/provHTML !== lastProvHTML/.test(acctSrc), 'settings 卡片 HTML 不变不重建 DOM');
+}
+
+/* ---------- WSOLA worker 子集（批次 10）：唯一实现 + worker 共用同一份 ---------- */
+{
+  await import('../web/media-stretch.js');
+  const f = globalThis.MediaStretch.timeStretchCh;
+  const src = new Float32Array(48000);
+  for (let i = 0; i < src.length; i++) src[i] = Math.sin(i / 50) * 0.5;
+  ok(f(src, 1.5).length === 32000, 'WSOLA 1.5 倍输出长度');
+  ok(f(src, 1).length === 48000, 'WSOLA 1 倍原样');
+  ok(f(new Float32Array(0), 2).length === 1, 'WSOLA 空输入不崩');
+  const workerSrc = read('web/media-stretch-worker.js');
+  ok(/importScripts\('\/web\/media-stretch\.js'\)/.test(workerSrc),
+    'worker importScripts 同一份实现，不抄第二份');
+  const exportSrc = read('web/media-export.js');
+  ok(!/function timeStretchCh/.test(exportSrc), 'media-export 不再自带 WSOLA 实现');
+  ok(/media-stretch-worker\.js/.test(exportSrc) && /stretchOnMain/.test(exportSrc),
+    'media-export 走 worker 且有主线程回退');
+  ok(/captionLayoutCache/.test(exportSrc), '字幕布局有有界缓存');
+}
+
 console.log('✓ frontend-batch3：' + n + ' 项全过');

@@ -42,8 +42,27 @@ const h = require('./harness.cjs');
     if (wrong.status !== 401) throw new Error('错 Cookie 应 401，实际 ' + wrong.status);
     const okData = await call('/data');
     if (okData.status !== 200) throw new Error('带 Cookie 读 /data 应 200，实际 ' + okData.status);
+    /* /registry 在 LOCAL_ONLY 里（注册表带自定义供应商与型号偏好）：无 Cookie 401，
+       带会话 Cookie 才 200 —— 与现行安全口径一致，不再按旧口径放行。 */
     const open = await call('/registry', { cookie: null });
-    if (open.status !== 200) throw new Error('/registry 不需要 Cookie，实际 ' + open.status);
+    if (open.status !== 401) throw new Error('/registry 无 Cookie 应 401，实际 ' + open.status);
+    const reg = await call('/registry');
+    if (reg.status !== 200) throw new Error('/registry 带 Cookie 应 200，实际 ' + reg.status);
+    /* 会话令牌轮换：无 Cookie 401、GET 405、POST 换新 Cookie 且旧令牌立即失效。 */
+    const rotNo = await call('/session/rotate', { cookie: null, method: 'POST' });
+    if (rotNo.status !== 401) throw new Error('/session/rotate 无 Cookie 应 401，实际 ' + rotNo.status);
+    const rotGet = await call('/session/rotate');
+    if (rotGet.status !== 405) throw new Error('/session/rotate GET 应 405，实际 ' + rotGet.status);
+    const rot = await call('/session/rotate', { method: 'POST' });
+    if (rot.status !== 200) throw new Error('/session/rotate POST 应 200，实际 ' + rot.status);
+    const rotCookie = (rot.headers.getSetCookie ? rot.headers.getSetCookie() : [rot.headers.get('set-cookie') || '']).join(';');
+    const newPair = (rotCookie.match(/wb_session=[0-9a-f]+/) || [''])[0];
+    if (!newPair || newPair === proxy.cookie) throw new Error('轮换没种回新 Cookie');
+    const oldAfter = await call('/data');
+    if (oldAfter.status !== 401) throw new Error('轮换后旧令牌应 401，实际 ' + oldAfter.status);
+    proxy.cookie = newPair;
+    const newAfter = await call('/data');
+    if (newAfter.status !== 200) throw new Error('轮换后新令牌应 200，实际 ' + newAfter.status);
     const who = await call('/whoami', { cookie: null });
     if (who.status !== 200) throw new Error('/whoami 不需要 Cookie（启动器要用），实际 ' + who.status);
 
