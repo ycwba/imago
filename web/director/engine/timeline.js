@@ -509,12 +509,6 @@ export function createTimeline(E, document, window) {
     return `<div class="${cls}" data-row="${row.key}" data-lane="${row.lane == null ? 0 : row.lane}">${body}</div>`;
   }
 
-  /* 网格竖线间距（主刻度那一档）：只用来画背景，不参与任何换算。 */
-  function gridStepPx(navTotal, pps) {
-    const major = tlTicks(navTotal, zoom, 0, 0).find(t => t.isMajor);
-    return Math.max(24, (major ? major.time : 1) * pps);
-  }
-
   function tracksHTML(film, table, pps) {
     const kindRows = kind => table.rows.filter(r => r.kind === kind);
     const trackBlock = kind => `<div class="tl-track is-${kind}" data-track="${kind}">
@@ -524,7 +518,7 @@ export function createTimeline(E, document, window) {
     const over = table.voiceOverflow ? `<div class="tl-overflow">配音超出 ${table.voiceOverflow} 行未画（上限 ${LANE_MAX} 行）</div>` : '';
     const overCap = table.capOverflow ? `<div class="tl-overflow">字幕超出 ${table.capOverflow} 行未画（上限 ${LANE_MAX} 行）</div>` : '';
     const navTotal = navSpanOf(table.tl.total, film);
-    return `<div class="tl-content" id="tlContent" style="width:${tlTimelineWidth(navTotal, viewportWidth(), zoom)}px;--tl-grid:${gridStepPx(navTotal, pps)}px">
+    return `<div class="tl-content" id="tlContent" style="width:${tlTimelineWidth(navTotal, viewportWidth(), zoom)}px">
       <div class="tl-playhead" id="tlPlayhead"><i class="tl-playhead-knob"></i></div>
       ${markersHTML(film, pps)}
       ${trackBlock('image')}
@@ -624,7 +618,6 @@ export function createTimeline(E, document, window) {
     if (!contentEl) return;
     const g = geometry();
     contentEl.style.width = g.contentW + 'px';
-    contentEl.style.setProperty('--tl-grid', gridStepPx(g.navTotal, g.pps) + 'px');
     qsa('[data-start][data-dur]').forEach(el => {
       const start = num(el.getAttribute('data-start'));
       const dur = num(el.getAttribute('data-dur'));
