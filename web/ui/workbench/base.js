@@ -1,6 +1,6 @@
 /* 工作台公共任务层 · 状态与格式化：状态文案/判定只有这一份，门面 web/ui/workbench.js 装配。 */
-export const esc = s => window.esc(s);          // 唯一实现在 ui.js
-export const kindRank = t => window.mediaKindRank(t);   // 文件类型档位顺序的唯一实现在 ui.js
+export const esc = s => window.esc(s);          // 唯一实现在 ui-pure.js
+export const kindRank = t => window.mediaKindRank(t);   // 文件类型档位顺序的唯一实现在 ui-pure.js
 
 /* ---------- 状态：三台共用同一套文案与判定 ----------
    文案表尽量把各家平台的措辞都收进来（succeeded / success / completed、queued / pending / waiting…），

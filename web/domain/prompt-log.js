@@ -303,7 +303,7 @@
   const open = () => req('/open', { method: 'POST' });
   /* 平台默认类型：页面没指定时按平台种类给一个（图片 / 视频 / 语音 / 文字）。
      名字带「归档」是因为这是**提示词归档里那一行任务是什么**的说法（图片生成 / 语音合成），
-     与设置页那一排档名（`ui.js` 的 `provKindZh`：图片 / 语音）不是一张表 —— 2026-10-15 把它从
+     与设置页那一排档名（`ui-pure.js` 的 `provKindZh`：图片 / 语音）不是一张表 —— 2026-10-15 把它从
      同名 `KIND_ZH` 改名，两份同名表摆在一起迟早被后来人当成重复实现合并掉。 */
   const ARCHIVE_TYPE_ZH = { image: '图片生成', video: '视频生成', audio: '语音合成', text: '文字' };
   const ctxType = prov => ARCHIVE_TYPE_ZH[(prov && prov.kind) || ''] || '任务';

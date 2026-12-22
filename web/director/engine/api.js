@@ -34,7 +34,7 @@ function compressImg(file) {
     img.src = URL.createObjectURL(file);
   });
 }
-/* 上传阶段文案（web/ui/ui.js 的 uploadStageText，导演台没加载 workbench.js 也能用）：
+/* 上传阶段文案（web/ui/ui-pure.js 的 uploadStageText，导演台没加载 workbench.js 也能用）：
    取回素材 / 申请上传地址 / 上传字节（带真实进度）三态由它统一成一句话 */
 const dlStage = label => (stage, info) => {
   const t = uploadStageText(stage, info, label);

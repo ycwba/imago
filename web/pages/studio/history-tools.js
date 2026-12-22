@@ -289,7 +289,7 @@ export function createStudioHistoryTools(d) {
   /* ---------- 从右栏 / 操作系统拖到左栏当参考素材 ---------- */
   function slotRowOver(on) { const b = $('promptBox'); if (b) b.classList.toggle('over', on); }
   /* 「这一次拖动要不要接」两半各只问一处：站内拖过来的卡片带自己的载荷类型；
-     真·外部文件走 ui.js 的 `isExternalFileDrag` —— 它把「同时带 text/html / text/uri-list」
+     真·外部文件走 ui-pure.js 的 `isExternalFileDrag` —— 它把「同时带 text/html / text/uri-list」
      那种排掉（在页里拖一张图、拖一段选中内容也是 Files），否则页内拖一张卡片
      会被当成一次本地上传（收藏页就多出来过那么一条）。 */
   const dragHasPayload = e => {

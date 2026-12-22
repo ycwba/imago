@@ -32,6 +32,15 @@
     /* 这几份互不依赖（各自往 window 上挂自己那一面），一起取 —— 以前逐份串着等，
        四趟往返叠在空闲窗里，助手球要晚几百毫秒才出来。chat.js 单独排最后：
        它求值时要读 Wb / Chars / ExportFormats，也要用到 chat-tools 的目录。 */
+    /* 助手门面是 ESM、域文件在 web/features/chat/：与上面几份并行预取域文件字节
+       （modulepreload 只取字节不执行、经 app.js 的钩子走唯一 link 出口），
+       不点名就是门面→域文件两段串，球晚一拍。 */
+    if (!chatOff && window.__spaPreloadModule) {
+      for (const n of ['state', 'page', 'prompt', 'session', 'files', 'refs', 'render',
+        'watch', 'cards', 'send', 'shell', 'mount']) {
+        window.__spaPreloadModule('./features/chat/' + n + '.js');
+      }
+    }
     Promise.all(files.map(one).concat([
       window.__spaNeeds(['web/domain/text-ai.js', 'web/domain/polish-bi.cjs']).catch(function () {}),
     ])).then(function () {

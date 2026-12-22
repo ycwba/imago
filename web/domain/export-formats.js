@@ -2,7 +2,7 @@
    页头按钮（engine 现画现绑）、export_start 的校验 / 分派 / 文案、助手 export_start 的
    schema enum 与动作说明，全部从这一份派生。加一种导出 = 表里加一行（kind 是已有那三种之一）
    + engine 里接一个 builder；模板按钮、接线、校验、文案不再各改一处。
-   放在 domain 而不是 director：助手（web/features/chat.js）也要读同一份，而它是经典脚本，
+   放在 domain 而不是 director：助手（web/features/chat.js）也要读同一份，而这一份是经典脚本，
    按需加载时只能拿 window 面（加载点见 web/boot-assistant.js 与 web/director/index.js）。
    kind：film=整片合成；xml=交换文件（单文件 .fcpxml / bundle 媒体包 zip / project 持久工程目录，
    三档共用同一份 FCPXML 拼装器，不绑定任何一款剪辑软件）。 */

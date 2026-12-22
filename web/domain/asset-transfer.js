@@ -115,7 +115,7 @@
     return new Blob([arr], { type: mime || 'application/octet-stream' });
   }
   /* 上传用的文件名：调用方给了带尾缀的名就照用；否则现造一个。
-     尾缀口径在公共层（ui.js 的 blobExtOf），这里只管名字前缀。 */
+     尾缀口径在公共层（ui-pure.js 的 blobExtOf），这里只管名字前缀。 */
   function fileNameOf(blob, name) {
     if (name && /\.[a-z0-9]{2,5}$/i.test(name)) return name;
     return 'asset-' + Date.now() + '.' + window.blobExtOf(blob);
@@ -499,7 +499,7 @@
           ? String(blob.type).split('/')[1].replace('jpeg', 'jpg').replace('quicktime', 'mov').replace('mpeg', 'mp3') : '');
       if (!fmt) throw new Error('「' + nm + '」不是图片 / 视频 / 音频，本机资产库不收它');
       const ext = String(fmt).toLowerCase();
-      /* 洗字符走公共那一份（`ui.js` 的 `fileSafe`）：以前这一处自己换成 `_`、另一条链换成 `-`，
+      /* 洗字符走公共那一份（`ui-pure.js` 的 `fileSafe`）：以前这一处自己换成 `_`、另一条链换成 `-`，
          同一份字节在本机记录里与在文件名里就对不上号。 */
       const safe = window.fileSafe(nm, 60);
       const name2 = safe.slice(-(ext.length + 1)).toLowerCase() === '.' + ext ? safe : safe + '.' + ext;

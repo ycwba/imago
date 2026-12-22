@@ -39,11 +39,11 @@ const ctx = { window: win, document: doc, console, setTimeout, clearTimeout, set
   Blob: function () {}, URL: { createObjectURL: () => 'blob:x' } };
 win.window = ctx; win.self = win; win.document = doc;
 vm.createContext(ctx);
-for (const rel of ['web/ui/ui.js', 'web/ui/forms.js']) vm.runInContext(read(rel), ctx, { filename: rel });
+for (const rel of ['web/ui/ui-pure.js', 'web/ui/ui.js', 'web/ui/forms.js']) vm.runInContext(read(rel), ctx, { filename: rel });
 const SplitPlan = ctx.window.SplitPlan;
 assert.ok(SplitPlan && SplitPlan.FAM && SplitPlan.FAM.wb && SplitPlan.FAM.dir,
   'forms.js 没能加载出 window.SplitPlan（wb / dir 两家）');
-assert.ok(ctx.window.esc && ctx.window.aiBtnHTML, 'ui.js 没能加载出 esc / aiBtnHTML（判据在量替身）');
+assert.ok(ctx.window.esc && ctx.window.aiBtnHTML, 'ui-pure.js 没能加载出 esc / aiBtnHTML（判据在量替身）');
 
 /* ---- 文字 AI 的契约正文（两份 DEF 与「自动」那句要同一把尺子）---- */
 const tctx = { window: { LS: { get: () => '' }, Store: { read: () => [], write: () => {} },

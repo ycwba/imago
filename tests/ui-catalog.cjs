@@ -70,7 +70,7 @@ const FACES = [
   { face: 'Kv', layer: 'ui', owner: 'web/ui/kv.js', why: '「IndexedDB」：登记表只有一份，走 Kv.at' },
   { face: 'DataSync', layer: 'ui', owner: 'web/ui/datasync.js', why: '「数据同步」唯一实现' },
   { face: 'WbSkills', layer: 'ui', owner: 'web/ui/skills.js', why: '「Skill」面板唯一实现' },
-  { face: 'GoPage', layer: 'ui', owner: 'web/ui/ui.js', why: '「跳页」必须 GoPage.go，站内不再 location.href' },
+  { face: 'GoPage', layer: 'ui', owner: 'web/ui/ui-pure.js', why: '「跳页」必须 GoPage.go，站内不再 location.href' },
   { face: 'Wb', layer: 'ui', owner: 'web/ui/workbench.js', why: '任务面：cards / pager / viewToggle / thumbs / lightbox / save / vframe' },
   { face: 'VIEW_MODES', layer: 'ui', owner: 'web/ui/ui.js', why: '「视图档」：Wb.viewToggle 配的就是这一份模式表' },
   { face: 'Chips', layer: 'ui', owner: 'web/ui/ui.js', why: '「筛选芯片」：Chips.render 唯一' },

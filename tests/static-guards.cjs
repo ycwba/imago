@@ -59,7 +59,15 @@ const G2_CREATE_NO_GUARD = [
    原因同一句话（「空 catch 里混着真错误」），只有例外原因不同的才单独写。 */
 const G3_EMPTY_CATCH = [
   { file: 'web/media-backend.js', max: 2, why: '新增：统一取帧器的 dispose / 兜底失败吞错（解码器释放失败不影响结果）' },
-  { file: 'web/features/chat.js', max: 39, why: '存量：助手外壳（会话 / 渲染 / 发送）吞错的一批；工具循环与动作表已拆去 chat-tools.js' },
+  { file: 'web/features/chat/cards.js', max: 1, why: '存量：随历史卡片域从 chat.js 原样搬来的一批（原 chat.js 39 处随拆分分到各域，iframe 死代码删除收紧 4 处，合计 35）' },
+  { file: 'web/features/chat/files.js', max: 4, why: '存量：随附件域从 chat.js 原样搬来的一批（原 chat.js 39 处随拆分分到各域，iframe 死代码删除收紧 4 处，合计 35）' },
+  { file: 'web/features/chat/mount.js', max: 8, why: '存量：随抽屉装配域从 chat.js 原样搬来的一批（原 chat.js 39 处随拆分分到各域，iframe 死代码删除收紧 4 处，合计 35）' },
+  { file: 'web/features/chat/page.js', max: 1, why: '存量：随页面盘点域从 chat.js 原样搬来的一批（原 chat.js 39 处随拆分分到各域，iframe 死代码删除收紧 4 处，合计 35）' },
+  { file: 'web/features/chat/refs.js', max: 1, why: '存量：随素材引用域从 chat.js 原样搬来的一批（原 chat.js 39 处随拆分分到各域，iframe 死代码删除收紧 4 处，合计 35）' },
+  { file: 'web/features/chat/render.js', max: 5, why: '存量：随渲染域从 chat.js 原样搬来的一批（原 chat.js 39 处随拆分分到各域，iframe 死代码删除收紧 4 处，合计 35）' },
+  { file: 'web/features/chat/send.js', max: 6, why: '存量：随发送域从 chat.js 原样搬来的一批（原 chat.js 39 处随拆分分到各域，iframe 死代码删除收紧 4 处，合计 35）' },
+  { file: 'web/features/chat/shell.js', max: 7, why: '存量：随球与浮窗域从 chat.js 原样搬来的一批（原 chat.js 39 处随拆分分到各域，iframe 死代码删除收紧 4 处，合计 35）' },
+  { file: 'web/features/chat/watch.js', max: 2, why: '存量：随任务看护域从 chat.js 原样搬来的一批（原 chat.js 39 处随拆分分到各域，iframe 死代码删除收紧 4 处，合计 35）' },
   { file: 'web/features/chat-tools.js', max: 7, why: '存量：随工具循环与动作表搬过来的一批（拆文件不改行为，逐处补原因或显式处理）' },
   { file: 'web/domain/assetlib.js', max: 7, why: '存量：AssetLib 列表归一化吞错的一批（拆出后只剩列表层与费用）' },
   { file: 'web/pages/settings.js', max: 5, why: '存量：设置页装配吞错的一批（原 settings.js 21 处随拆分分到各域，合计不变）' },
@@ -515,7 +523,7 @@ function detectVideoCreate(file, src) {
   }
   return out;
 }
-/* G14 助手附件不落本机资产库：chat.js 里不许再有 Api.saveLocalAsset 的调用。
+/* G14 助手附件不落本机资产库：chat.js 与 chat/ 域文件里不许再有 Api.saveLocalAsset 的调用。
    附件字节只活在内存（blob:），不进索引、不出资产库、不额外占磁盘 ——
    模型读图用 File、视频/音频模型不读、文本只存快照，落盘没有用处。 */
 const SAVE_LOCAL_ASSET = /Api\.saveLocalAsset\b/g;
@@ -1065,8 +1073,9 @@ const GUARDS = [
     sampleFile: 'web/ui/workbench.js', okFile: 'web/media-backend.js',
     sample: `const v = document.createElement('video');`,
     ok: `const v = document.createElement('video');  // 这一份就是唯一允许造解码器的地方` },
-  { key: 'G14', title: '助手附件不落本机资产库（chat.js 里不许有 Api.saveLocalAsset）', table: G14_CHAT_SAVE, kind: 'counts', detect: detectChatSaveLocal,
-    sources: () => ['web/features/chat.js'], sampleFile: 'web/features/chat.js', okFile: 'web/features/chat.js',
+  { key: 'G14', title: '助手附件不落本机资产库（chat.js 与 chat/ 域文件里不许有 Api.saveLocalAsset）', table: G14_CHAT_SAVE, kind: 'counts', detect: detectChatSaveLocal,
+    sources: () => ['web/features/chat.js', ...['state', 'page', 'prompt', 'session', 'files', 'refs', 'render', 'watch', 'cards', 'send', 'shell', 'mount'].map(n => 'web/features/chat/' + n + '.js')],
+    sampleFile: 'web/features/chat/files.js', okFile: 'web/features/chat/files.js',
     sample: `Api.saveLocalAsset({ name: 'x.png', data: b64 });`,
     ok: `const rec = { file: f, src: URL.createObjectURL(f) };  // 附件只活在内存，不落资产库` },
   { key: 'G17', title: '素材库页走设计令牌（chars.js 里不许有裸十六进制色值）', table: G17_CHARS_HEX, kind: 'counts', detect: detectBareHex,

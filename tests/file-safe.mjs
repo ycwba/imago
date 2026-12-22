@@ -14,10 +14,10 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require_ = createRequire(import.meta.url);
 const nodeSafe = require_('../server/file-safe.js').fileSafe;
 
-/* 浏览器那份从 web/ui/ui.js 的闭包里抽出来在沙箱里跑（ui.js 是经典脚本，无法直接 import）。 */
-const src = fs.readFileSync(path.join(root, 'web', 'ui', 'ui.js'), 'utf8');
+/* 浏览器那份从 web/ui/ui-pure.js 的闭包里抽出来在沙箱里跑（ui.js 是经典脚本，无法直接 import）。 */
+const src = fs.readFileSync(path.join(root, 'web', 'ui', 'ui-pure.js'), 'utf8');
 const at = src.indexOf('function fileSafe(');
-assert.ok(at > 0, 'web/ui/ui.js 里找得到 fileSafe');
+assert.ok(at > 0, 'web/ui/ui-pure.js 里找得到 fileSafe');
 const end = src.indexOf('\n  }', at);
 const sandbox = { window: {} };
 vm.runInNewContext(src.slice(at, end + 4) + '\nwindow.__fileSafe = fileSafe;', sandbox);

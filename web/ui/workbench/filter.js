@@ -176,7 +176,7 @@ export function createWbFilter(ctx) {
        · 计数刷新只改文本 + .on，不重排；
        · **页面给的每一档恒画**：「这一档现在 0 条」不许多藏一颗 —— 资产是分几批到的（本机账 → 各平台列表），
          藏掉会让音频那一档过一会儿才冒出来、整排跟着左右挪。
-       · **顺序在这里定一次**：按 ui.js 的 mediaKindRank 排（全部 → 视频 → 图片 → 音频），
+       · **顺序在这里定一次**：按 ui-pure.js 的 mediaKindRank 排（全部 → 视频 → 图片 → 音频），
          页面给数组的顺序不作数；三档之外的档名落到末尾并保持页面自己的相对顺序。
      选中态统一 .on（与 Chips.render 同一枚 class，不分两派）。 */
   const kindFilter = {

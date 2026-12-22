@@ -39,8 +39,8 @@ window.Chars = (function () {
 
   /* ---------- 小工具 ---------- */
   const uid = p => (p || 'd') + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-  const esc = s => window.esc(s);          // 唯一实现在 ui.js
-  /* 图标同理：几何只有 ui.js 的 ICONS 一份，本文件不手写任何 path。
+  const esc = s => window.esc(s);          // 唯一实现在 ui-pure.js
+  /* 图标同理：几何只有 ui-pure.js 的 ICONS 一份，本文件不手写任何 path。
      默认带 `<span class="ic">` 外壳（ui.css 那条 :where(button,…) .ic 靠它消掉
      SVG 的 baseline 缝）；只有嵌进已有外壳时才传第三个参数 1。 */
   const ic = (name, size, bare) => {
@@ -2430,7 +2430,7 @@ window.Chars = (function () {
     return { ok: true };
   }
 
-  /* 下载的文件名不在这里洗：判据全站只有 `ui.js` 的 `fileSafe` 一份。
+  /* 下载的文件名不在这里洗：判据全站只有 `ui-pure.js` 的 `fileSafe` 一份。
      这一族以前有三份换法（这里换下划线、页面那两处换连字符、assetlib 那份直接删字符），
      而「第 1 段第 2 次」这类名字全靠长度与分隔对得上，换法不一致下载目录里就认不出是哪一集。 */
 

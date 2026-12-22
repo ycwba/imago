@@ -493,8 +493,15 @@ const residentBytes = resident.reduce((a, s) => a + (fs.existsSync(path.join(roo
      ·  +250B（2026-12-22，设置页按卡片域拆分）：同理只有常驻的 routes.js 涨——chunk
        点名 settings/ 十二枚域文件预取字节（原只点名 accounts 一枚）；域文件走页面
        模块图按需加载、不常驻 shell.html，枚数不变。实跑 27 枚 / 970086 字节，
-       超原登记 86 字节，上限按千字节档重登记 971000。 */
-const FIRST_SCREEN_MAX_SCRIPTS = 27, FIRST_SCREEN_MAX_BYTES = 971000;
+       超原登记 86 字节，上限按千字节档重登记 971000。
+     ·  +1 枚 / +1885B（2026-12-22，批次 8f）：ui.js 纯函数层抽到 ui-pure.js 并常驻
+       shell.html（esc/icon/格式化/文件名/媒体类型是每页求值期就要的公共面，
+       按需补载会让每页各等一趟；字节只多文件头与 shell 挂载注释，代码是搬移）；
+       同批助手 chat.js 按域拆分只涨常驻件三处小头——routes.js 补载器按 module
+       挂助手门面、boot-assistant.js 空闲预取 chat/ 域文件字节、app.js 预取钩子，
+       域文件本身空闲补载、不常驻。实跑 28 枚 / 971971 字节，
+       上限按千字节档重登记 28 枚 / 973000。 */
+const FIRST_SCREEN_MAX_SCRIPTS = 28, FIRST_SCREEN_MAX_BYTES = 973000;
 ok(`首屏同步脚本 ${resident.length} 枚 / ${(residentBytes / 1024).toFixed(0)}KB 不超登记（${FIRST_SCREEN_MAX_SCRIPTS} 枚 / ${(FIRST_SCREEN_MAX_BYTES / 1024).toFixed(0)}KB）`,
   resident.length <= FIRST_SCREEN_MAX_SCRIPTS && residentBytes <= FIRST_SCREEN_MAX_BYTES,
   `${resident.length} 枚 / ${residentBytes} 字节 —— 只许减：新挂一枚脚本要连着写下它为什么不能按需`);
@@ -583,7 +590,7 @@ ok('有全局错误处理', /config\.errorHandler/.test(core));
 
 /* ---------- 4. 站内跳转不再整页刷新 ---------- */
 group('§4 站内跳转');
-const ui = read('web/ui/ui.js');
+const ui = read('web/ui/ui-pure.js');
 ok('GoPage 优先走同文档 appShow', /host\.appShow\(f,\s*true\)/.test(ui));
 
 /* ---------- 5. 已迁移页面与 Vue 组件一一对应 ---------- */

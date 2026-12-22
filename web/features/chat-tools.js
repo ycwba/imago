@@ -14,10 +14,10 @@
   window.AiChatTools = {
     build(C) {
       const {
-        AS_SHELL, K_NOTICE, autoRun, TOOL_OUT, READ_DEF, READ_MAX, RESULT_MAX,
+        K_NOTICE, autoRun, TOOL_OUT, READ_DEF, READ_MAX, RESULT_MAX,
         CACHES, SCOPE_TYPE, pageZh, STUDIO_T, VAL_ZH, STD,
         EF, ctxFiles, ctxRefs, cap, num, when, $,
-        frameWin, page, hostCtx, hostDoc, navItems, reg,
+        page, hostCtx, navItems, reg,
         caps, usableMap, provFlags, DRA, needDRA, charRows,
         usageStat, domPicks, ensureSearchMod, noteSource, searchFail, uiInventory,
         labelOf, notForAi, findUI, zoneOf, riskyOf, save,
@@ -709,7 +709,7 @@
         const zone = String((a && (a.zone || a.块)) || '').trim();
         const kinds = kind === 'button' ? ['button'] : kind === 'input' ? ['input'] : ['input', 'button'];
         let pagePath = '';
-        try { const w = frameWin(); pagePath = (w.location.pathname.split('/').pop() || w.location.href); } catch (e) {}
+        try { pagePath = (location.pathname.split('/').pop() || location.href); } catch (e) {}
         const out = { 页面: pagePath || (location.pathname.split('/').pop() || location.href), 区块: {} };
         for (const k of kinds) {
           let inv = uiInventory(k, 140);
@@ -741,8 +741,7 @@
         if (!hit) return { 错误: '左栏里没有「' + a.page + '」', 可选: kids.map(x => x.page + ' = ' + x.label) };
         const target = hit.page + (t && hit.page === 'studio.html' ? '?t=' + t : '');
         try {
-          if (AS_SHELL) location.hash = '#' + target;
-          else window.top.location.hash = '#' + target;
+          location.hash = '#' + target;
         } catch (e) { return { 错误: '跳转失败：' + cap(errText(e), 160) }; }
         return { 已跳转: target + '（' + hit.label + (t ? ' · ' + (t === 'image' ? '图像' : t === 'audio' ? '音频' : '视频') : '') + '）',
           注意: '助手挂在外壳，切页面不会打断正在写的回答' };
@@ -1403,7 +1402,7 @@
     const r = D.Lib.commitForm(fields, {});
     if (r && r.error) return { ok: false, text: '没存进去：' + r.error };
     const saved = r.item;
-    try { const w = frameWin(); if (w && w.__charsChanged) w.__charsChanged(); } catch (e) {}
+    try { if (window.__charsChanged) window.__charsChanged(); } catch (e) {}
     return { ok: true, text: (chk.是更新 ? '已更新' : '已存进素材库') + '：' + saved.name
       + '（' + (CHAR_KINDS[fields.kind] || '角色') + (saved.group ? ' · ' + saved.group : '') + '）。'
       + '图片与音色还是空的话，到素材库那一页勾选后点「补预览图」与「AI 定声音」' };
@@ -1446,7 +1445,7 @@
     if (!target) return { ok: false, text: '素材库里已经找不到「' + nm2 + '」了（可能刚被别人删了）' };
     const r = D.Lib.remove(target.id);
     if (r && r.ok === false) return { ok: false, text: '没能删掉：' + (r.why || r.error || '未知原因') };
-    try { const w = frameWin(); if (w && w.__charsChanged) w.__charsChanged(); } catch (e) {}
+    try { if (window.__charsChanged) window.__charsChanged(); } catch (e) {}
     return { ok: true, text: '已从素材库删掉「' + nm2 + '」。' };
   }
   async function adjustCheck(a) {
@@ -1578,7 +1577,7 @@
        随手挑一个就是替用户在三个「重拍」里赌一个（页面里同名按钮一抓一把）。
        判据是**这一页里可见控件中逐字等于这个名字的个数**，不是「匹配得分最高的那几个」——
        用后者会漏掉那些文字更长的（它们得分低但仍然是同一个按钮）。 */
-    const same = Array.from(hostDoc().querySelectorAll('button,[role=button],a.btn,.ui-linkbtn'))
+    const same = Array.from(document.querySelectorAll('button,[role=button],a.btn,.ui-linkbtn'))
       .filter(x => x.offsetParent && !x.disabled && !notForAi(x) && labelOf(x).trim() === name);
     if (same.length > 1) {
       const wh = Array.from(new Set(same.map(x => zoneOf(x)))).filter(Boolean);

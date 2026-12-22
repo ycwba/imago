@@ -150,7 +150,7 @@ export function createStudioHistoryData(d) {
       : items.sort((a, b) => (b.ts || 0) - (a.ts || 0));
   }
   /* 类型筛选走公共件 Wb.kindFilter（全站一份：工作台 / 收藏页 / 资产库三处共用）。
-     档位表是 ui.js 的 mediaKindTabs 那一副（全部 → 视频 → 图片 → 音频），四档恒在 ——
+     档位表是 ui-pure.js 的 mediaKindTabs 那一副（全部 → 视频 → 图片 → 音频），四档恒在 ——
      以前这一页按「这一屏出现过的类型」现攒，音频那一档要等第一条音频到账才冒出来，
      整排跟着左右挪；顺序也不跟着数据到达顺序漂。 */
   let kindFilterApi = null;

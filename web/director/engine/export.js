@@ -404,7 +404,7 @@ function filmIsCurrent(m) {
 }
 
 function stampName(ext) {
-  /* 时间戳与非法字符各归公共一份（`web/ui/ui.js` 的 `fileStamp` / `fileSafe`）；
+  /* 时间戳与非法字符各归公共一份（`web/ui/ui-pure.js` 的 `fileStamp` / `fileSafe`）；
      这一页只管形状：「项目名-成片-年月日-时分秒.扩展名」。
      项目名跟着 fileSafe 收到 60 个字：Windows 的整条路径有上限。 */
   return window.fileSafe((projOf() && projOf().name) || '成片', 60) + '-成片-' + window.fileStamp() + '.' + ext;

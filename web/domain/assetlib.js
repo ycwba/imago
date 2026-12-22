@@ -74,7 +74,7 @@
        以前这里只认 'queued' / 'running' 是活的，creating / pending / processing 全被算成失败卡。 */
     const gstatus = (spec.statusMap || {})[g('status')] || g('status') || 'running';
     const st = classifyStatus(spec, g('status'));
-    /* 扩展名走全站那一份读法（ui.js 的 `fileExtOf`）：先认平台声明的 format，
+    /* 扩展名走全站那一份读法（ui-pure.js 的 `fileExtOf`）：先认平台声明的 format，
        认不出才按类型兜底。以前这一句是 `media === '视频' ? 'mp4' : (g('format') || 'png')` ——
        「png」兜到了**音频**头上：一条没声明 format 的语音任务在数据层就带着 `format:'png'`，
        于是资产库 / 收藏 / 助手卡片上的下载名（含这里拼的 `?dl=1&name=`）全是 .png，

@@ -46,7 +46,7 @@ server/
   local-assets/           identity 身份与落点 / scan 磁盘扫描 / ledger 账 /
                           adopt 对账认回 / actions 动作
   scan-worker.js          库根走树（worker 线程）：dirScan 的走树与 fid 算法唯一实现，主线程兜底共用
-  file-safe.js            Node 侧文件名实现（与 web/ui/ui.js 同算法的登记例外）
+  file-safe.js            Node 侧文件名实现（与 web/ui/ui-pure.js 同算法的登记例外）
   index-store.js          本机资产索引 journal（串行 update 队列）
   media-src.js            素材地址解析与下载
   user-dirs.js / open-dir.js / win-fg.js   用户目录、打开目录、前台锚定
@@ -80,8 +80,10 @@ web/
   media-export.js         浏览器内离线导出（合成 / 混音 / 编码）
   director/               index + template.html + engine.js + engine/<域>.js + 纯算法模块 / worker
   render/                 预编译 render 函数（工具生成，不手改）
-  ui/                     ui / forms / net / store / kv / toast / datasync / skills / workbench /
-                          sidebar / badge-state / raw-request / asset-mention / index
+  ui/                     ui-pure（无状态层：转义/图标/格式化/文件名/媒体类型）/ ui（有状态层：
+                          Dropdowns/Chips/PickSel/偏好/LS）/ forms / net / store / kv / toast /
+                          datasync / skills / workbench / sidebar / badge-state / raw-request /
+                          asset-mention / index
   ui/workbench.js         Wb 门面（ESM，只装配）：实现按域在 ui/workbench/（base / history /
                           filter / viewport / vframe / thumbs / detail / actions / cards /
                           poller / pager / split / lightbox），needs 补载一枚、chunk 预取域文件
@@ -89,7 +91,10 @@ web/
                           local / capabilities / text-ai / gen-rules / fav / prompt-log / asset-picker /
                           ai-find / chars / ident / asset-ref / identity / semantic / asr / search /
                           zip-read / chat/text-util / chat/contracts
-  features/               chat.js（助手外壳）/ chat-tools.js（工具循环与动作目录）
+  features/chat.js        助手外壳门面（ESM，只装配）：实现按域在 features/chat/（state 跨域
+                          状态 / page / prompt / session / files / refs / render / watch /
+                          cards / send / shell / mount），boot-assistant 空闲预取域文件
+  features/chat-tools.js  工具循环与动作目录
   styles/                 tokens / ui / wb / sidebar / chat / spa-*.css
 tools/                    precompile-vue / tokenize-css / token-lib /
                           sync-skill-contracts / vue-templates/
@@ -368,7 +373,7 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 | 素材身份键 | `AssetLib.entryKey` / `Wb.taskKey` |
 | 整包备份 | `PACK_VERSION` / `assertPack` / `describePack` |
 | 异步身份（代次 / in-flight / 指纹） | `web/director/op-identity.js` 的 `createOpSeq` / `createInFlight` / `canonicalOf` / `fingerprintOf`；前端各页同口径用代次号 |
-| 弹窗兑现 / 链接放行 | `DialogSettle` / `window.safeHref`（`web/ui/ui.js`） |
+| 弹窗兑现 / 链接放行 | `DialogSettle` / `window.safeHref`（`web/ui/ui-pure.js`） |
 | 判据登记 | `tests/registry.cjs`（唯一登记表） |
 
 ## Vue SPA
@@ -451,7 +456,7 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 - `shotModels` 是只读面：返回 `modelsText(catalog)`，与拆分镜 Skill 的 `{models}` 同一份文本。
 
 ## AI 助手与 Skill
-- UI 外壳 `features/chat.js`；工具循环与动作目录 `features/chat-tools.js`（`TOOLS` / `ACTS` / `TOOL_INPUT` / `ACTION_META`），经 `window.AiChatTools.build(C)` 取共享函数。
+- UI 外壳 `features/chat.js`（ESM 门面，只装配）：实现按域在 `features/chat/`（state 跨域状态 / page / prompt / session / files / refs / render / watch / cards / send / shell / mount），boot-assistant 空闲预取域文件字节、补载器按 module 挂门面；工具循环与动作目录 `features/chat-tools.js`（`TOOLS` / `ACTS` / `TOOL_INPUT` / `ACTION_META`），经 `window.AiChatTools.build(C)` 取共享函数（域函数先给转发）。
 - 联网搜索是 `TextAI` 的工具循环，不是预注入；结果只回灌模型，不画来源卡片。
 - 所有文字 AI 调用默认带工具；纯协议调用（反问 JSON / 看图说明 / 起标题 / 设置探针）传 `noTools: true`。
 - 正文生成一律流式；短 JSON 判定与后台步骤可一次性。

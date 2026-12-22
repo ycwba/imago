@@ -13,12 +13,12 @@ const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
 let n = 0;
 const ok = (c, m) => { n += 1; assert.ok(c, m); };
 
-/* ---------- safeHref / DialogSettle（ui.js 真片段） ---------- */
+/* ---------- safeHref / DialogSettle（ui-pure.js 真片段） ---------- */
 {
-  const src = read('web/ui/ui.js');
+  const src = read('web/ui/ui-pure.js') + read('web/ui/ui.js');
   const at = src.indexOf('window.esc = function esc');
   const end = src.indexOf('/* ============================================================================\n   sanitizeHTML');
-  assert.ok(at > 0 && end > at, 'ui.js 里应当找得到 esc/safeHref/DialogSettle 那一段');
+  assert.ok(at > 0 && end > at, 'ui-pure.js 里应当找得到 esc/safeHref/DialogSettle 那一段');
   const ctx = { window: {}, console };
   vm.createContext(ctx);
   vm.runInContext(src.slice(at, end), ctx);
@@ -211,7 +211,7 @@ const ok = (c, m) => { n += 1; assert.ok(c, m); };
     'web/director/engine/render.js', 'web/domain/asset-picker.js', 'web/domain/chars.js',
     'web/features/chat.js', 'web/pages/assets.js', 'web/pages/chars.js', 'web/pages/favorites.js',
     'web/pages/settings.js', 'web/pages/usage.js', 'web/ui/forms.js',
-    'web/ui/sidebar.js', 'web/ui/ui.js', 'web/ui/workbench.js', 'web/core/routes.js',
+    'web/ui/sidebar.js', 'web/ui/ui-pure.js', 'web/ui/workbench.js', 'web/core/routes.js',
   ]);
   const bad = [];
   for (const f of files) {

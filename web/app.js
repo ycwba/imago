@@ -90,6 +90,10 @@ for (const p of R.pages || []) {
    needs 是经典脚本、取回即执行，空闲时执行等于把全站公共件全装上，按需加载就白做了。
    意图档（侧栏 hover / focus）：用户已经把手放上去了，这时才把 needs 执行掉，
    切页只剩一次 import()。 */
+/* 非页面模块（助手门面与域文件）的字节预取也走 page-css 那一处 link 出口：
+   boot-assistant.js 是经典脚本、import 不了 page-css，经这个钩子递地址
+   （相对本文件解析，与路由表 src/chunk 同一基准）。 */
+window.__spaPreloadModule = preloadModule;
 window.__spaPrefetch = (file, opts) => {
   const p = R.byFile[file];
   if (!p || !p.src) return;

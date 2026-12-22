@@ -4,9 +4,9 @@
    在媒体包里叫「镜头 3-7.mp4」、而底下的文件又是 `la_xxx.mp4`，对着 missing.txt 根本对不上。
    规则：`场景01-雨夜街头_镜头03-推门_候选2.mp4`；空名只留序号（`场景01_镜头03`），
    场景名与镜头名各自先截 24 字，扩展名由 withExt 拼回**恰好一个**。
-   纯函数、不碰 DOM；字符清洗仍归 ui.js 的 `fileSafe`（浏览器里直接用），Node 单测没有它就按原样。 */
+   纯函数、不碰 DOM；字符清洗仍归 ui-pure.js 的 `fileSafe`（浏览器里直接用），Node 单测没有它就按原样。 */
 
-/* 补零取公共层那一份（ui.js 的 `window.pad2`）；Node 单测里由测试补同规则桩。 */
+/* 补零取公共层那一份（ui-pure.js 的 `window.pad2`）；Node 单测里由测试补同规则桩。 */
 const pad2 = n => window.pad2(n);
 /* 按字符截断（不用 slice 拆开代理对）：中文名超过 24 字时只影响文件名，不影响工程里的名字。 */
 const clipText = (s, max) => Array.from(String(s == null ? '' : s).replace(/[\r\n\t]+/g, ' ').trim())

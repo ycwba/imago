@@ -43,6 +43,9 @@
 </head>
 <body>
 <div id="app"></div>
+<!-- 公共面无状态层（转义 / 图标 / 格式化 / 文件名 / 媒体类型）：排在 ui.js 之前，
+     与原 ui.js 里的求值顺序一致（Dropdowns 运行时读 window.icon / window.esc）。 -->
+<script src="web/ui/ui-pure.js"></script>
 <script src="web/ui/ui.js"></script>
 <!-- 表单族：InlinePolish / PromptReview / Confirm / UiDialog / PromptForm / DatePicker。
      仍排在 ui.js 之后、其余脚本之前，与原 ui.js 里的求值顺序一致。 -->

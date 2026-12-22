@@ -93,7 +93,7 @@ function boot(opts) {
     CustomEvent: class { constructor(t, x) { this.type = t; this.detail = x && x.detail; } },
     /* 浏览器里这条文案来自 web/ui/net.js；镜像失败那条路会念它（本 VM 不装 net.js） */
     errText: e => String((e && e.message) || e || ''),
-    /* 扩展名与音频类型这两个判据在浏览器里是 web/ui/ui.js 的 fileExtOf / isAudioType
+    /* 扩展名与音频类型这两个判据在浏览器里是 web/ui/ui-pure.js 的 fileExtOf / isAudioType
        （assetlib.js 的 normalizeRaw 要用）。本 VM 不装 ui.js，这里照那一份抄同样的算法 ——
        抄的是判据本身，不是结论：先认条目自己带的 format，认不出才按类型猜。 */
     isAudioType: t => t === '音频' || t === '音乐',
@@ -103,7 +103,7 @@ function boot(opts) {
       if (/^[a-z0-9]+$/.test(fmt)) return fmt === 'jpeg' ? 'jpg' : fmt;
       return t === '视频' ? 'mp4' : (t === '音频' || t === '音乐') ? 'wav' : 'png';
     },
-    /* 名字怎么洗在浏览器里是 ui.js 的 fileSafe；落盘前给文件起名会用到（本 VM 不装 ui.js） */
+    /* 名字怎么洗在浏览器里是 ui-pure.js 的 fileSafe；落盘前给文件起名会用到（本 VM 不装 ui.js） */
     fileSafe: (s, max) => String(s == null ? '' : s).replace(/[\\/:*?"<>|]/g, '-').slice(0, max || 60),
   };
   ctx.window = ctx; ctx.globalThis = ctx; ctx.self = ctx;

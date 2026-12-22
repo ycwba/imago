@@ -115,7 +115,7 @@ ok('有站内换页事件（pushState 不发 hashchange）', /spa:navigate/.test
 ok('切页前记录滚动位置', /spa:before-leave/.test(core));
 ok('每个页面都有助手只读快照', ['director.html','studio.html','chars.html','assets.html','settings.html','usage.html','favorites.html']
   .every(f => read('web/core/page-context.js').includes("'" + f + "'")) && /__acPageCtx/.test(read('web/core/page-context.js')));
-ok('助手在 compose 里自动带当前界面', /【当前界面/.test(read('web/features/chat.js')) && /hostCtx\(\)/.test(read('web/features/chat.js')));
+ok('助手在 compose 里自动带当前界面', /【当前界面/.test(read('web/features/chat/send.js')) && /hostCtx\(\)/.test(read('web/features/chat/send.js')));
 ok('助手有本地语义检索工具', /find\s*:\s*\{/.test(read('web/features/chat-tools.js')) && /SemanticSearch/.test(read('web/features/chat-tools.js')));
 ok('语义检索模块有 rank', /SemanticSearch\s*=\s*\{\s*norm/.test(read('web/domain/semantic.js')) && /function\s+rank/.test(read('web/domain/semantic.js')));
 ok('切片缓存用稳定键 / 失败 TTL / 同图不重绘', /function\s+sliceKey/.test(EL)
@@ -147,10 +147,10 @@ group('§5b AI 动作按钮只有一份画法');
     .concat(fs.readdirSync(tplDir).filter(f => /\.html$/.test(f)).map(f => read('tools/vue-templates/' + f)))
     .concat([read('web/director/template.html')]);
   const join = uiSrc.join('\n');
-  const ui = read('web/ui/ui.js');
-  /* 定义处（ui.js 的 aiBtnHTML 本体）当然写着这一副外壳，扫描时把它排掉。 */
+  const ui = read('web/ui/ui-pure.js');
+  /* 定义处（ui-pure.js 的 aiBtnHTML 本体）当然写着这一副外壳，扫描时把它排掉。 */
   const notUi = uiSrc.filter(s => s !== ui);
-  ok('AI 动作按钮的外壳只有 ui.js 的 aiBtnHTML 一份（.tool.acc + .ic sparkles 14 + .tx）',
+  ok('AI 动作按钮的外壳只有 ui-pure.js 的 aiBtnHTML 一份（.tool.acc + .ic sparkles 14 + .tx）',
     /window\.aiBtnHTML\s*=\s*function/.test(ui) && /window\.aiBtnState\s*=\s*function/.test(ui)
     && !notUi.some(s => /class="tool acc[^"]*"[^>]*>[\s\S]{0,400}?icon\('sparkles'/.test(s)));
   ok('忙与闲只经 aiBtnState 切（没有哪一处再重写整副 innerHTML 或裸 textContent）',
@@ -210,8 +210,10 @@ group('§6b 本机优先判据的接线（local-first 由登记表常驻档独�
 /* ---------- 7. 助手改时间线：唯一写入桥 ---------- */
 group('§7 导演台时间线写入桥');
 const frag = EL;
-/* 动作表与查询表在 chat-tools.js，外壳/会话仍在 chat.js；这一组判据两半合看 */
-const chat = read('web/features/chat.js') + '\n' + read('web/features/chat-tools.js');
+/* 动作表与查询表在 chat-tools.js，外壳/会话在 chat.js 门面与 chat/ 域文件；这一组判据合看 */
+const chat = read('web/features/chat.js') + '\n' + read('web/features/chat-tools.js') + '\n'
+  + ['state', 'page', 'prompt', 'session', 'files', 'refs', 'render', 'watch', 'cards', 'send', 'shell', 'mount']
+    .map(n => read('web/features/chat/' + n + '.js')).join('\n');
 ok('时间线写入桥只有一份', (frag.match(/WBBridge\.install\('director'/g) || []).length === 1
   && !/__directorActions/.test(frag));
 ok('桥的切段走编辑器自己的函数', /function cutDelegated\(/.test(frag)

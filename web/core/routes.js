@@ -127,8 +127,9 @@
          不让 resolve 之后轮询还在跑、甚至再 reject 一次。 */
     } else {
       const s = document.createElement('script');
-      /* workbench 门面是 ESM：按 module 挂，load 在整图求值后才发，Wb 完整契约不变。 */
-      if (src === 'web/ui/workbench.js') s.type = 'module';
+      /* workbench / 助手门面是 ESM：按 module 挂，load 在整图求值后才发，
+         Wb / AiChat 完整契约不变（域文件字节由 chunk / boot-assistant 预取）。 */
+      if (src === 'web/ui/workbench.js' || src === 'web/features/chat.js') s.type = 'module';
       s.src = src;
       s.onload = done;
       s.onerror = () => { s.remove(); purgePending(); };
