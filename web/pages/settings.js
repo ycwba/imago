@@ -2300,7 +2300,7 @@ const SettingsView = {
 
     /* ---------- 云同步（WebDAV） ---------- */
     const CK = { url: 'sk_cloud_url', user: 'sk_cloud_user', pass: 'sk_cloud_pass', keys: 'sk_cloud_keys', prompts: 'sk_cloud_prompts' };
-    /* 默认云端地址的唯一一份在代理侧（server/data-hub.js 的 CLOUD_DEFAULT_URL）：
+    /* 默认云端地址的唯一一份在代理侧（server/data-hub/cloud.js 的 CLOUD_DEFAULT_URL）：
        页面留空 → .env → 两处都没填才轮到它。这里只从 /cloud/status 取回来做输入提示，
        绝不预填进输入框 —— 预填会被当成「页面填了」，反而把 .env 写的地址压掉。 */
     const cloudUrl = ref('');

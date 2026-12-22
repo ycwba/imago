@@ -35,10 +35,12 @@ const DEFS = [
   /^\s*(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s+)?function\b/gm,
   /\bwindow\.([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:function\b|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>)/g,
 ];
-/* 导演台 engine 层算**一个文件**：engine.js 按域机械拆进 engine/*.js（按域拆开，
-   只搬函数不改逻辑）。搬出去一份就计一份新的，等于「拆得越干净越有罪」—— 数的是重复实现，
-   不是文件数。层**内部**真长出第二份由 tests/scope-guards.cjs 与人工走查管，这一条只守跨层。 */
-const bucketOf = rel => rel.startsWith('web/director/engine/') ? 'web/director/engine.js' : rel;
+/* 导演台 engine 层与数据层 data-hub/ 各算**一个文件**：engine.js 按域机械拆进 engine/*.js、
+   data-hub.js 按域机械拆进 data-hub/*.js（按域拆开，只搬函数不改逻辑）。搬出去一份就计
+   一份新的，等于「拆得越干净越有罪」—— 数的是重复实现，不是文件数。层**内部**真长出
+   第二份由 tests/scope-guards.cjs 与人工走查管，这一条只守跨层。 */
+const bucketOf = rel => rel.startsWith('web/director/engine/') ? 'web/director/engine.js'
+  : rel.startsWith('server/data-hub/') ? 'server/data-hub.js' : rel;
 function scan() {
   const map = new Map();
   for (const f of files) {

@@ -35,7 +35,7 @@ const LOCAL_KIND_BY_EXT = {
    为什么资产库只收媒体：库根是「一条产物一个本体」的作品堆，账、缩略图、播放、回源外链、
    用量清理全按这三类运转；字幕 / 文本没有类型档位，写进来只会落进 其他\，再被列表的
    「认不出兜底成音频」（localMediaType 那句，只服务老数据的读路径）画成一条假音频。
-   字幕 / 文本有自己的去处：下载目录与 提示词\ 归档（server/data-hub.js）。
+   字幕 / 文本有自己的去处：下载目录与 提示词\ 归档（server/data-hub/prompts.js）。
    与 productKindOfName 同一张表、同一个「只认扩展名、不猜类型」的立场。 */
 function isMediaExt(fmt) {
   const f = String(fmt || '').toLowerCase().replace(/^\./, '');

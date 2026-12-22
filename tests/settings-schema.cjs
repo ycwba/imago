@@ -188,7 +188,7 @@ ok('ui.js 先于 datasync.js 求值（壳里排在前面，或 datasync 走路�
    页面既不能预填、也不能把空串顶回默认地址，三格空值更不能当成「填了」带进请求头 ——
    任何一样漏了，.env 里的值就永远用不上。 */
 const tpl = read('tools/vue-templates/settings.html');
-const hubSrc = read('server/data-hub.js');
+const hubSrc = read('server/data-hub/cloud.js');
 const cloudSrc = st.slice(st.indexOf('/* ---------- 云同步（WebDAV） ---------- */'),
   st.indexOf('/* 归档目录不在正文里'));
 ok('云同步地址：本机没存过 / 存了空串都保持空（不预填默认地址）',

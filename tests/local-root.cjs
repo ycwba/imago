@@ -171,6 +171,7 @@ try {
     delete process.env.PROMPTS_DIR;
     delete require.cache[require.resolve('../server/user-dirs.js')];
     delete require.cache[require.resolve('../server/data-hub.js')];
+    delete require.cache[require.resolve('../server/data-hub/prompts.js')];
     const { createPromptsStore } = require('../server/data-hub.js');
     const promptStoreOf = root => createPromptsStore({
       root: ROOT, localRoot: () => root, log: () => {},
@@ -194,6 +195,7 @@ try {
     if (savedAuto2 === undefined) delete process.env.AUTOSAVE_DIR; else process.env.AUTOSAVE_DIR = savedAuto2;
     if (savedPromptsDir === undefined) delete process.env.PROMPTS_DIR; else process.env.PROMPTS_DIR = savedPromptsDir;
     delete require.cache[require.resolve('../server/data-hub.js')];
+    delete require.cache[require.resolve('../server/data-hub/prompts.js')];
     delete require.cache[require.resolve('../server/user-dirs.js')];
   }
 } catch (e) {

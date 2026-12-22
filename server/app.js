@@ -19,7 +19,7 @@ const { safeOutboundUrl, baseKeyOf, guardOutboundUrl } = require('./security.js'
 const { outboundProxy, upRequest, failUpstream, anyRequest, destroyAgents, startProxyWatcher } = require('./outbound.js');
 const { createHealth } = require('./health.js');
 const { acquire: acquireInstanceLock } = require('./lock.js');
-/* 数据落盘、备份、云同步、提示词归档与两条通道的设置都在 server/data-hub.js：
+/* 数据落盘、备份、云同步、提示词归档与两条通道的设置都在 server/data-hub.js（组合根）与 server/data-hub/ 各域：
    盘上只有 state.json 与 backup.json 两份，/data/<key> 是前者的逻辑视图。 */
 const { createDataHub, atomicWrite } = require('./data-hub.js');
 const { handleSkills } = require('./routes/skills.js');

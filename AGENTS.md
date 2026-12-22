@@ -44,7 +44,9 @@ server/
   index-store.js          本机资产索引 journal（串行 update 队列）
   media-src.js            素材地址解析与下载
   user-dirs.js / open-dir.js / win-fg.js   用户目录、打开目录、前台锚定
-  data-hub.js             唯一数据层：state.json / backup.json / 云同步 / 备份 / ASR / 搜索 / Skill
+  data-hub.js             唯一数据层组合根：装配各域、对外接口（调用方只认这一处）
+  data-hub/               fs-atomic 原子写 / state 状态仓 / backup 快照 / asr / search /
+                          skills / prompts 归档 / cloud 云同步
   channel-cred.js         识别 / 搜索两条通道共用取数件
   static.js               静态文件（ETag / brotli / gzip / CSP / warmStatic）
   security.js / outbound.js   同源、Cookie、出站护栏 / 出站 HTTP
@@ -141,7 +143,7 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
   （都经 `beginEdit` 压快照）；转场拖动、标记、轨道眼睛 / 锁同样走它，live 拖动先开撤销窗再改。
   工具条动作全走 `Edit.toolAction`。撤销 = 只追加日志 + 当前指针（parentId 祖先链，
   撤销不穿越已放弃分支），上限 30 条 / 24 MB。
-- **服务端 state**：`server/data-hub.js` 状态仓 copy-on-write——候选表先拼好、落盘成功才提交
+- **服务端 state**：`server/data-hub/state.js` 状态仓 copy-on-write——候选表先拼好、落盘成功才提交
   内存与修订号并通知订阅者；写失败不被下一次成功写带上。逐项 schema 校验，坏形状判 degraded
   并拒绝写入；恢复是降级下唯一允许的校验后原子替换。子 store（ASR / search / skills）订阅
   状态仓变更失效缓存，自写不自失效。备份快照同口径：copy-on-write 落盘才提交。
@@ -233,7 +235,7 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 - 判据：`tests/git-scope.cjs`。
 
 ### 写入可靠性
-- 覆盖 / 删除 / 云端拉取 / 恢复前，`server/data-hub.js` 统一向 `.data/backup.json` 留快照（最多 5 份、带 sha256、同内容不留）。
+- 覆盖 / 删除 / 云端拉取 / 恢复前，`server/data-hub/backup.js` 统一向 `.data/backup.json` 留快照（最多 5 份、带 sha256、同内容不留）。
 - `state.json` 的 `checksum` 覆盖全部键；对不上判 degraded，**拒绝任何写入**，由 `/backup/status` 报给设置页。
 - 写入口与事务口径见「写入口唯一与事务」（copy-on-write、index journal、云键闸、保存真值）。
 - 关标签前注册 flush / dirty：`window.__spaRegister(flush, dirty)`；导演台另写同步救生包。
@@ -256,7 +258,7 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 - 「已丢失」角标按图自己的盒子定位；媒体槽必须 `position: relative`。
 
 ### 云同步
-- WebDAV 三格：设置页 > `.env` 的 `CLOUD_WEBDAV_*` > 地址的内置默认（`CLOUD_DEFAULT_URL`，只在 `data-hub.js`）。
+- WebDAV 三格：设置页 > `.env` 的 `CLOUD_WEBDAV_*` > 地址的内置默认（`CLOUD_DEFAULT_URL`，只在 `server/data-hub/cloud.js`）。
 - 设置页不预填默认地址（预填会压掉 `.env`），只把它当 placeholder。
 - `/cloud/sync` / `/cloud/resolve`；备份走 `/backup/*`。
 - 冲突判定靠 `__cloud_baseline`，不看时间；远端读不下来判 `error` 跳过、不 push。
@@ -345,7 +347,7 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 | 视口滚动位 / 页头几何 | `Wb.viewport` / `Wb.pageHead` |
 | 程序性 focus | `window.focusQuiet` |
 | 文件类型筛选 / 筛选工具条 | `Wb.kindFilter` / `Wb.filterBar` |
-| 业务数据 / 原子写 / 索引写入口 | `server/data-hub.js` / `atomicWrite` 一族 / `server/index-store.js` |
+| 业务数据 / 原子写 / 索引写入口 | `server/data-hub.js` 组合根 + `server/data-hub/` 各域 / `server/data-hub/fs-atomic.js` 的 `atomicWrite` 一族 / `server/index-store.js` |
 | 素材身份键 | `AssetLib.entryKey` / `Wb.taskKey` |
 | 整包备份 | `PACK_VERSION` / `assertPack` / `describePack` |
 | 异步身份（代次 / in-flight / 指纹） | `web/director/op-identity.js` 的 `createOpSeq` / `createInFlight` / `canonicalOf` / `fingerprintOf`；前端各页同口径用代次号 |
@@ -444,7 +446,7 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 - Skill：`skills/<id>/SKILL.md`，按页面 + 触发词自动加载（最多 2 个）；内置正文退回副本由 `sync-skill-contracts` 生成，别手抄。
 - 项目引用规则 = `{cast}` `{what}` `{board}` `{assets}` `{dur}` `{models}` 等占位符，由 `TplVars.fill` 填；`@素材` 是另一件事。
 - 「素材范围优先」读 `WbSkills.refRule`。
-- contract 白名单在 `server/data-hub.js` 的 `CONTRACTS`，页面侧 `TextAI.SKILL_CONTRACT` 同步。
+- contract 白名单在 `server/data-hub/skills.js` 的 `CONTRACTS`，页面侧 `TextAI.SKILL_CONTRACT` 同步。
 - 占同一 contract 的 Skill 恰好一份启用（服务端硬约束）；停最后一份被拒；卸载自动顶回内置。
 - 设置页 Skill 卡一级菜单 = 使用场景；新建 / 编辑 Skill 在浏览器里做。
 - 查询结果按 `estimateTokens` 预算；发出前 `redactSecrets`。
@@ -566,7 +568,7 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 | 共享纯逻辑 | `web/domain/<domain>.js` | 只暴露最小方法 |
 | 外壳 / 路由 / 生命周期 | `web/core/*.js` / `web/app.js` | 跨页桥走 `WBBridge` |
 | 新服务端路由 | `server/routes/<name>.js` | app.js 装配 + `LOCAL_ONLY` + e2e |
-| 新数据 / 存储 | `data-hub.js` 状态仓；独立账本才用 `index-store.js` | 原子重写 + sha256 + 快照 + 基线 |
+| 新数据 / 存储 | `data-hub/state.js` 状态仓；独立账本才用 `index-store.js` | 原子重写 + sha256 + 快照 + 基线 |
 | 新供应商 | `server/registry-config.js` | `validate.js` + 判据 |
 | 新导演台纯算法 | `web/director/<domain>.js` | engine 只调用 + `tests/director-<domain>.mjs` |
 | 新助手动作 | `chat-tools.js` 的 `ACTS` + `ACTION_META` | `TOOL_INPUT` + e2e |
