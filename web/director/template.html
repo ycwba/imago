@@ -878,7 +878,10 @@
      ============================================================================ */
   /* 时间线盒（demo .tl）：页面容器下半截里一只 panel 盒圆角 10、padding 10/12；
      轨道标签列收窄右对齐（眼/锁两颗功能钮保留，56 放不下、取 76 登记差异）、
-     画面轨 34 / 配音字幕轨 24、片段圆角 5、播放头红三角。 */
+     画面轨 34 / 配音字幕轨 24、片段圆角 5、播放头红三角。
+     背景栏层次只有三档，不许再叠 panel 底：① 容器 bg → ② 时间线卡 panel（line2 边 + 小阴影抬起）
+     → ③ 卡内只分工不分底：工具条一条 panel2 浅条、标尺/标签列/轨道区/读数行透明靠分隔线分工、
+     每条 lane 是 bg 凹槽（line 边 + 圆角 7 + 内阴影），片段坐在凹槽里。 */
   .tl-board { --tl-side-w: 76px; --tlh-tools: 36px; --tlh-ruler: 20px; --tlh-marker: 18px;
     --tlh-image: 34px; --tlh-voice: 24px; --tlh-cap: 24px; --tlh-foot: 24px; --cell: 64px;
     position: relative; display: flex; flex-direction: column; flex: 0 0 auto;
@@ -900,26 +903,27 @@
   .tl-board > .wb-split-y i { width: 54px; height: var(--hair-3); }
   /* 重画只换这一层：拖高把手（Wb.split 插在 .tl-board 上的第一个子节点）住在它外面。 */
   .tl-board-in { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0;
-    overflow: hidden; background: var(--panel); border: var(--hair) solid var(--line);
-    border-radius: var(--radius-10); padding: var(--sp-10) var(--sp-12) var(--sp-12); }
+    overflow: hidden; background: var(--panel); border: var(--hair) solid var(--line2);
+    border-radius: var(--radius-10); box-shadow: var(--shadow-1);
+    padding: var(--sp-10) var(--sp-12) var(--sp-12); }
 
   /* ---------------- 工具条 ---------------- */
   .tl-board .tl-tools { display: flex; align-items: center; gap: var(--sp-4); flex: 0 0 auto;
-    min-height: var(--tlh-tools); padding: 0 var(--sp-8); border-bottom: var(--hair) solid var(--line);
-    background: var(--panel); }
+    min-height: var(--tlh-tools); padding: 0 var(--sp-8); margin-bottom: var(--sp-8);
+    border-radius: var(--radius-7); background: var(--panel2); }
   .tl-board .tl-tgroup { display: flex; align-items: center; gap: var(--sp-2); }
   .tl-board .tl-tb { display: inline-flex; align-items: center; justify-content: center;
     width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--radius-7);
     background: none; color: var(--sub); cursor: pointer; transition: background var(--dur-120), color var(--dur-120); }
-  .tl-board .tl-tb:hover { background: var(--panel2); color: var(--txt); }
-  .tl-board .tl-tb:active { background: var(--input); }
+  .tl-board .tl-tb:hover { background: var(--control-hover); color: var(--txt); }
+  .tl-board .tl-tb:active { background: var(--control-pressed); }
   .tl-board .tl-tb:focus-visible { outline: var(--hair-2) solid var(--acc); outline-offset: var(--hair); }
   .tl-board .tl-tb.is-on { color: var(--acc); background: var(--sel-bg); }
   .tl-board .tl-tb[disabled] { opacity: .35; cursor: not-allowed; }
   .tl-board .tl-zoom, .tl-board .tl-undocount { min-width: 52px; padding: 0 var(--sp-4); text-align: center;
     font-size: var(--fs-11); color: var(--sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .tl-board .tl-sep { flex: 0 0 auto; width: var(--hair); align-self: stretch;
-    margin: var(--sp-8) var(--sp-4); background: var(--line); }
+    margin: var(--sp-8) var(--sp-4); background: var(--line2); }
   .tl-board .tl-grow { flex: 1 1 auto; }
   .tl-board .tl-total { padding-right: var(--sp-8); font-size: var(--fs-12); color: var(--sub);
     font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -937,8 +941,7 @@
   .tl-board .tl-menu-row.is-on { color: var(--acc); background: var(--acc-tint-10); }
 
   /* ---------------- 刻度尺（自己一道，在滚动区外面） ---------------- */
-  .tl-board .tl-ruler-row { display: flex; flex: 0 0 auto; height: var(--tlh-ruler);
-    background: var(--panel); }
+  .tl-board .tl-ruler-row { display: flex; flex: 0 0 auto; height: var(--tlh-ruler); }
   .tl-board .tl-corner { display: flex; align-items: center; flex: 0 0 var(--tl-side-w); min-width: 0;
     padding: 0 var(--sp-8); border-right: var(--hair) solid var(--line); overflow: hidden; }
   .tl-board .tl-corner-txt { font-size: var(--fs-11); color: var(--sub); white-space: nowrap; }
@@ -947,12 +950,13 @@
   .tl-board .tl-tick { position: absolute; top: 0; bottom: 0; width: var(--hair); background: none; }
   .tl-board .tl-tick::after { content: ""; position: absolute; left: 0; bottom: 0;
     width: var(--hair); height: 6px; background: color-mix(in srgb, var(--sub) var(--a-34), transparent); }
-  .tl-board .tl-tick.major::after { height: 9px; background: color-mix(in srgb, var(--sub) var(--a-60), transparent); }
+  .tl-board .tl-tick.major::after { height: 9px; background: color-mix(in srgb, var(--sub) var(--a-72), transparent); }
   .tl-board .tl-tick em { position: absolute; left: var(--sp-4); top: var(--sp-4); font-style: normal;
     font-size: var(--fs-11); line-height: 1; color: var(--faint); white-space: nowrap;
     font-variant-numeric: tabular-nums; }
-  .tl-board .tl-ruler-head { position: absolute; left: 0; top: 0; bottom: 0; width: var(--hair-2); margin-left: calc(-1 * var(--sp-2));
-    background: var(--err); pointer-events: none; will-change: transform; }
+  .tl-board .tl-ruler-head { position: absolute; left: 0; top: 0; bottom: 0; width: var(--hair-2); margin-left: calc(-1 * var(--hair));
+    background: var(--err); box-shadow: 0 0 0 var(--hair) color-mix(in srgb, var(--panel) var(--a-72), transparent);
+    pointer-events: none; will-change: transform; }
   .tl-board .tl-ruler-head::after { content: ""; position: absolute; left: calc(-1 * (var(--sp-4) + var(--hair))); top: 0;
     border: calc(var(--sp-4) + var(--sp-2)) solid transparent; border-top: calc(var(--sp-8) - var(--hair)) solid var(--err); border-bottom: 0; }
   .tl-board .tl-ruler-snap { position: absolute; top: 0; bottom: 0; width: var(--hair);
@@ -962,12 +966,12 @@
   /* ---------------- 主体：左列 + 轨道区 ---------------- */
   .tl-board .tl-body { display: flex; flex: 1 1 auto; min-height: 0; }
   .tl-board .tl-labels { position: relative; flex: 0 0 var(--tl-side-w); min-width: 0; overflow: hidden;
-    background: var(--panel); }
+    border-right: var(--hair) solid var(--line); }
   .tl-board .tl-labels-inner { position: absolute; left: 0; top: 0; width: 100%; will-change: transform; }
   .tl-board .tl-label { display: flex; align-items: center; gap: var(--sp-2); min-width: 0;
     margin-top: calc(var(--sp-4) + var(--sp-2));
-    padding: 0 calc(var(--sp-8) + var(--hair)) 0 0; background: var(--panel); }
-  .tl-board .tl-label.is-markers { height: var(--tlh-marker); background: var(--panel); cursor: pointer; }
+    padding: 0 calc(var(--sp-8) + var(--hair)) 0 0; }
+  .tl-board .tl-label.is-markers { height: var(--tlh-marker); cursor: pointer; }
   .tl-board .tl-label[data-row^="image-"] { height: var(--tlh-image); }
   .tl-board .tl-label[data-row^="voice-"] { height: var(--tlh-voice); }
   .tl-board .tl-label[data-row^="caption-"] { height: var(--tlh-cap); }
@@ -980,25 +984,27 @@
     white-space: nowrap; font-size: var(--fs-11); color: var(--sub); text-align: right; }
   .tl-board .tl-count { display: none; flex: 0 0 auto; font-size: var(--fs-11); color: var(--sub);
     font-variant-numeric: tabular-nums; }
-  .tl-board .tl-label.is-off .tl-name { color: var(--sub); }
+  .tl-board .tl-label.is-off .tl-name { color: var(--faint); }
   .tl-board .tl-label.is-off .tl-flag[data-eye] { color: var(--sub); opacity: .7; }
   .tl-board .tl-label.is-locked .tl-flag[data-lock] { color: var(--warn); }
   .tl-board .tl-label.is-locked .tl-name { color: var(--warn); }
 
   .tl-board .tl-scroll { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0;
-    overflow: auto; outline: none; background: var(--panel); scrollbar-width: thin;
+    overflow: auto; outline: none; scrollbar-width: thin;
     scrollbar-color: var(--scroll) transparent; }
   .tl-board .tl-scroll:focus-visible { box-shadow: inset 0 0 0 var(--hair-2) color-mix(in srgb, var(--acc) var(--a-50), transparent); }
   .tl-board .tl-scroll::-webkit-scrollbar { width: 10px; height: 10px; }
   .tl-board .tl-scroll::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: var(--radius-7); }
   .tl-board .tl-scroll::-webkit-scrollbar-track { background: transparent; }
   .tl-board .tl-content { position: relative; min-height: 100%;
-    background-image: linear-gradient(90deg, color-mix(in srgb, var(--line) var(--a-72), transparent) var(--hair), transparent var(--hair));
+    background-image: linear-gradient(90deg, color-mix(in srgb, var(--line) var(--a-40), transparent) var(--hair), transparent var(--hair));
     background-size: var(--tl-grid) 100%; background-repeat: repeat-x; }
 
   /* ---------------- 播放头 / 吸附线 ---------------- */
   .tl-board .tl-playhead { position: absolute; left: 0; top: 0; bottom: 0; z-index: 8; width: var(--hair-2);
-    margin-left: calc(-1 * var(--sp-2)); background: var(--err); pointer-events: none; will-change: transform; }
+    margin-left: calc(-1 * var(--hair)); background: var(--err);
+    box-shadow: 0 0 0 var(--hair) color-mix(in srgb, var(--panel) var(--a-72), transparent);
+    pointer-events: none; will-change: transform; }
   .tl-board .tl-playhead-knob { position: absolute; left: 50%; top: 0; width: 0; height: 0;
     transform: translateX(-50%); border: calc(var(--sp-4) + var(--sp-2)) solid transparent;
     border-top: calc(var(--sp-8) - var(--hair)) solid var(--err); border-bottom: 0; background: transparent; }
@@ -1008,9 +1014,9 @@
 
   /* ---------------- 标记条（四类 × 五色，颜色落在 --mc 上） ---------------- */
   .tl-board .tl-marker-rail { position: relative; height: var(--tlh-marker);
-    border-bottom: var(--hair) solid var(--line); background: var(--panel2); }
+    border-bottom: var(--hair) solid var(--line); }
   .tl-board .tl-rail-hint { position: absolute; left: var(--sp-8); top: var(--sp-4);
-    font-size: var(--fs-11); color: var(--sub); white-space: nowrap; }
+    font-size: var(--fs-11); color: var(--faint); white-space: nowrap; }
   .tl-board .tl-marker { position: absolute; top: var(--sp-2); z-index: 2; display: inline-flex;
     align-items: center; justify-content: center; width: 17px; height: 16px; transform: translateX(-50%); padding: 0;
     border: 0; border-radius: var(--radius-4); background: color-mix(in srgb, var(--mc) var(--a-18), transparent);
@@ -1040,9 +1046,10 @@
   .tl-board .tl-lane.is-voice { height: var(--tlh-voice); }
   .tl-board .tl-lane.is-caption { height: var(--tlh-cap); }
   .tl-board .tl-lane::before { content: ''; position: absolute; inset: 0; background: var(--bg);
-    border: var(--hair) solid var(--line); border-radius: var(--radius-7); }
+    border: var(--hair) solid var(--line); border-radius: var(--radius-7);
+    box-shadow: inset 0 var(--hair) var(--hair-2) color-mix(in srgb, var(--txt) var(--a-8), transparent); }
   .tl-board .tl-lane-hint { position: absolute; left: var(--sp-8); top: 50%; transform: translateY(-50%);
-    font-size: var(--fs-11); color: var(--sub); white-space: nowrap; pointer-events: none; }
+    font-size: var(--fs-11); color: var(--faint); white-space: nowrap; pointer-events: none; }
   .tl-board .tl-overflow { padding: var(--sp-4) var(--sp-8); font-size: var(--fs-11); color: var(--warn); }
   /* 隐藏 / 锁定：块照画在原位置（收一轨不改行高、不挪别的行），手势层由 edit.js 拒绝编辑 */
   .tl-board .tl-lane.is-off > .tl-clip,
@@ -1053,12 +1060,12 @@
   .tl-board .tl-lane.is-locked > .tl-cap { cursor: default; }
   /* 上下拖到某一行之上：那一行自己亮起来（配合那根竖线，说清「松手就落到这一行」）。
      拖到最后一行之下时没有行可亮，那一行是松手才新开的 —— 那句提示由 `hint()` 说。 */
-  .tl-board .tl-lane.is-drop { background: color-mix(in srgb, var(--acc) var(--a-14), transparent);
-    box-shadow: inset 0 0 0 var(--hair) color-mix(in srgb, var(--acc) var(--a-50), transparent); }
+  /* 亮在凹槽那一层（::before）：lane 自己的底会被凹槽盖住，写在 lane 上等于没亮。 */
+  .tl-board .tl-lane.is-drop::before { background: var(--acc-soft); border-color: var(--acc); }
 
   /* ---------------- 画面段（胶片带 + 名称 / 倍速 / 静音） ---------------- */
   .tl-board .tl-clip { position: absolute; top: calc(var(--sp-2) + var(--hair)); bottom: calc(var(--sp-2) + var(--hair));
-    border: var(--hair) solid var(--line); border-radius: calc(var(--radius-4) + var(--hair)); overflow: hidden;
+    border: var(--hair) solid var(--line2); border-radius: calc(var(--radius-4) + var(--hair)); overflow: hidden;
     background: var(--thumbbg); cursor: grab; user-select: none; transition: border-color var(--dur-120), box-shadow var(--dur-120); }.tl-board .tl-clip:hover { border-color: var(--line-strong); }
   .tl-board .tl-clip:active { cursor: grabbing; }
   .tl-board .tl-clip.is-selected { border-color: var(--acc);
@@ -1069,13 +1076,14 @@
   .tl-board .tl-fr { flex: 0 0 var(--cell); height: 100%; background-size: cover;
     background-position: center; background-color: var(--thumbbg); border-right: var(--hair) solid color-mix(in srgb, var(--media-bg) var(--a-20), transparent); }
   .tl-board .tl-fr.gap { background-color: var(--panel2);
-    background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--txt) var(--a-8), transparent) 0 5px, transparent 5px 10px); }
+    background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--txt) var(--a-4), transparent) 0 5px, transparent 5px 10px); }
   .tl-board .tl-strip.is-image { display: block; background-size: auto 100%; background-repeat: repeat-x; background-position: left center; }
   .tl-board .tl-clip-top { position: absolute; left: 0; right: 0; top: 0; z-index: 2; display: flex;
     align-items: center; gap: var(--sp-4); padding: var(--sp-2) var(--sp-8); pointer-events: none;
-    background: linear-gradient(to bottom, color-mix(in srgb, var(--media-bg) var(--a-55), transparent), transparent); }
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--media-bg) var(--a-72), transparent), transparent); }
   .tl-board .tl-clip-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
-    white-space: nowrap; font-size: var(--fs-11); font-weight: 600; color: var(--on-acc); }
+    white-space: nowrap; font-size: var(--fs-11); font-weight: 600; color: var(--on-acc);
+    text-shadow: 0 var(--hair) var(--hair-2) color-mix(in srgb, var(--media-bg) var(--a-60), transparent); }
   .tl-board .tl-spd { flex: 0 0 auto; padding: 0 var(--sp-4); border-radius: var(--radius-4);
     background: color-mix(in srgb, var(--media-bg) var(--a-60), transparent); color: var(--on-acc);
     font-size: var(--fs-11); font-variant-numeric: tabular-nums; }
@@ -1092,7 +1100,7 @@
   /* ---------------- 配音 ---------------- */
   .tl-board .tl-voice { position: absolute; top: calc(var(--sp-2) + var(--hair)); bottom: calc(var(--sp-2) + var(--hair));
     border: var(--hair) solid color-mix(in srgb, var(--acc) var(--a-34), transparent);
-    border-radius: var(--radius-7); overflow: hidden; cursor: grab; user-select: none;
+    border-radius: calc(var(--radius-4) + var(--hair)); overflow: hidden; cursor: grab; user-select: none;
     background: var(--acc-soft);
     transition: border-color var(--dur-120), box-shadow var(--dur-120); }.tl-board .tl-voice:hover { border-color: var(--line-strong); }
   .tl-board .tl-voice:active { cursor: grabbing; }
@@ -1109,7 +1117,7 @@
   /* ---------------- 字幕 ---------------- */
   .tl-board .tl-cap { position: absolute; top: var(--sp-2); bottom: var(--sp-2);
     border: var(--hair) solid color-mix(in srgb, var(--ok) var(--a-34), transparent);
-    border-radius: var(--radius-7); overflow: hidden; cursor: grab; user-select: none;
+    border-radius: calc(var(--radius-4) + var(--hair)); overflow: hidden; cursor: grab; user-select: none;
     background: var(--ok-tint);
     transition: border-color var(--dur-120), box-shadow var(--dur-120); }
   .tl-board .tl-cap:hover { border-color: color-mix(in srgb, var(--ok) var(--a-72), transparent); }
@@ -1157,7 +1165,8 @@
 
   /* ---------------- 底部读数行 ---------------- */
   .tl-board .tl-foot { display: flex; align-items: center; gap: var(--sp-8); flex: 0 0 auto;
-    min-height: var(--tlh-foot); padding: var(--sp-4) 0 0; background: var(--panel); }
+    min-height: var(--tlh-foot); margin-top: var(--sp-8); padding: var(--sp-8) 0 0;
+    border-top: var(--hair) solid var(--line); }
   .tl-board .tl-read { font-size: var(--fs-11); color: var(--txt); font-variant-numeric: tabular-nums; }
   .tl-board #tlT0 { color: var(--acc); }
   .tl-board .tl-foot-sep { font-size: var(--fs-11); color: var(--sub); }
