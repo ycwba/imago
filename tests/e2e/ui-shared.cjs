@@ -45,36 +45,30 @@ const must = (cond, msg) => { ++n; if (!cond) throw new Error('第 ' + n + ' 项
     await page.eval(async rec => { await window.Kv.at('ws').put('workspace', rec); },
       { projects: [project], curId: project.id, roles: [], ts: Date.now() });
 
-    /* ---------- 用量页：账单筛选下拉由公共 Dropdowns 包住 ---------- */
+    /* ---------- 用量页：时间范围是公共 .ui-seg 分段（demo 拼装后不再是下拉） ---------- */
     await page.goto(proxy.base + '/shell.html#usage.html');
     await page.waitFor(() => !!document.querySelector('.usage-page'), 20000);
     const usageBits = await readWhen(() => {
-      const sel = document.querySelector('#fRange');
-      const dd = sel && sel.closest('.dd');
-      const btn = dd && dd.querySelector('.dd-btn');
-      if (!sel || !dd || !btn || !sel.options.length) return null;
-      return { label: btn.querySelector('.lbl').textContent, nativeInside: dd.querySelector('select') === sel };
+      const seg = document.querySelector('.usage-page .ui-seg[aria-label="时间范围"]');
+      if (!seg) return null;
+      const btns = [...seg.querySelectorAll('button')];
+      if (btns.length !== 3) return null;
+      return { labels: btns.map(b => b.textContent.trim()),
+        on: btns.filter(b => b.classList.contains('on')).map(b => b.textContent.trim()) };
     }, 20000);
-    must(usageBits.nativeInside, '原生 select 被挪出了 .dd：数据源必须留在里面');
-    must(usageBits.label === '近 30 天', '公共下拉没读出当前值：' + usageBits.label);
+    must(usageBits.labels.join('/') === '7 天/30 天/90 天', '时间范围分段档位不对：' + usageBits.labels.join('/'));
+    must(usageBits.on.length === 1 && usageBits.on[0] === '30 天', '时间范围默认应停在 30 天：' + JSON.stringify(usageBits.on));
 
-    /* 点开公共浮层、选「今天」：原生 select 与按钮文字要一起变 */
+    /* 点「7 天」：选中态只剩一颗且移到 7 天 */
     const picked = await page.eval(() => {
-      const sel = document.querySelector('#fRange');
-      const dd = sel.closest('.dd');
-      dd.querySelector('.dd-btn').click();
-      const list = document.querySelector('.dd-list.on');
-      if (!list) return { err: '点开范围下拉没有出现 .dd-list.on' };
-      const opt = list.querySelector('.dd-opt[data-val="1"]');
-      if (!opt) return { err: '浮层里没有「今天」这一项：' + list.textContent };
-      opt.click();
-      return { value: sel.value, label: dd.querySelector('.dd-btn .lbl').textContent,
-        closed: !document.querySelector('.dd-list.on') };
+      const seg = document.querySelector('.usage-page .ui-seg[aria-label="时间范围"]');
+      const btn = [...seg.querySelectorAll('button')].find(b => b.textContent.trim() === '7 天');
+      if (!btn) return { err: '分段里没有「7 天」' };
+      btn.click();
+      return { on: [...seg.querySelectorAll('button.on')].map(b => b.textContent.trim()) };
     });
     must(!picked.err, picked.err || '');
-    must(picked.value === '1' && picked.label === '今天', '公共下拉的选择没回到原生 select / 按钮：' + JSON.stringify(picked));
-    must(picked.closed, '选完之后浮层没有收起');
-    await page.eval(() => window.Dropdowns && window.Dropdowns.closeAll && window.Dropdowns.closeAll());
+    must(picked.on.length === 1 && picked.on[0] === '7 天', '点 7 天后选中态不对：' + JSON.stringify(picked.on));
 
     /* ---------- 导演台：右栏档位条 + 时间线缩放（公共件的两处落点） ---------- */
     await page.goto(proxy.base + '/shell.html?probe=1#director.html');

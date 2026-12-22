@@ -22,7 +22,7 @@
     'usage.html': root => {
       const o = {};
       add(o, '平台', txt(root, '#fPlatform option:checked'));
-      add(o, '时间范围', txt(root, '#fRange option:checked'));
+      add(o, '时间范围', txt(root, '.usage-page .ui-seg[aria-label="时间范围"] button.on'));
       add(o, '搜索', val(root, '#fQ'));
       add(o, '账单读数', txt(root, '#billCnt'));
       add(o, '余额卡', qa(root, '.usage-page .bal').length || '');
