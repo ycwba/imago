@@ -287,7 +287,8 @@ const must = (cond, msg) => { ++n; if (!cond) throw new Error('第 ' + n + ' 项
 
     await page.eval(() => window.GoPage.go('settings.html'));
     await page.waitFor(() => !!document.querySelector('.settings-page button[data-panel]'), 30000);
-    const inputPadding = await page.eval(() => getComputedStyle(document.querySelector('#cloudUrl')).paddingLeft);
+    await page.waitFor(() => !!document.querySelector('.settings-page input:not([type="checkbox"]):not([type="radio"])'), 30000);
+    const inputPadding = await page.eval(() => getComputedStyle(document.querySelector('.settings-page input:not([type="checkbox"]):not([type="radio"])')).paddingLeft);
     must(parseFloat(inputPadding) >= 8, '设置页文本输入框的公共内边距被页面复位抹掉');
     await page.eval(() => document.querySelector('.settings-page button[data-panel]').click());
     await page.waitFor(() => !!document.querySelector('.settings-page button[data-panel].active'));
