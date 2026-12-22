@@ -24,7 +24,16 @@
   <button class="tool on" type="button">磁贴 · 选中</button>
   <button class="tool mini" type="button">紧凑磁贴</button>
   <button class="pri" type="button" disabled>禁用</button>
+  <button class="ghost plain" type="button">幽灵</button>
+  <button class="ghost danger" type="button">删除</button>
+  <button class="pri danger" type="button">确认删除</button>
   <button class="iconbtn" type="button" title="关闭">×</button>
+  <button class="iconbtn plain" type="button" title="更多">…</button>
+  <button class="iconbtn mini" type="button" title="小图标钮">×</button>
+  <button class="pill-opt on" type="button">胶囊单选</button>
+  <button class="pill-opt" type="button">未选</button>
+  <button class="tool-tile on" type="button"><span>文生图</span></button>
+  <button class="tool-tile" type="button"><span>图生图</span></button>
 </div></section>
 
 <section class="gal-sec"><h2>标签 · 小胶囊按钮 · 胶囊选项</h2><div class="gal-row">
@@ -32,14 +41,24 @@
   <span class="ui-tag is-ok">完成</span><span class="ui-tag is-warn">待确认</span><span class="ui-tag is-err">失败</span>
   <button class="chip sm" type="button">重新搜</button><button class="chip sm on" type="button">高级 (3)</button>
   <button class="chip" type="button">胶囊选项</button>
+  <button class="chip on" type="button">已选</button>
+  <span class="ui-st is-doing">生成中</span><span class="ui-st is-done">已完成</span>
+  <span class="ui-st is-fail">失败</span><span class="ui-st is-queue">排队中</span><span class="ui-st is-wait">待确认</span>
 </div></section>
 
 <section class="gal-sec"><h2>输入 · 分段 · 勾选</h2><div class="gal-row">
   <input class="ui-inp" placeholder="单行输入">
   <div class="ui-seg" role="group"><button class="on" type="button">全部</button><button type="button">草稿</button><button type="button">可生成</button></div>
   <label class="pf-check-l"><input type="checkbox" checked><span>带文字的勾选</span></label>
+  <label class="pf-check-l"><input type="radio" name="gal-r" checked><span>单选</span></label>
   <select><option>原生下拉（页面里由 Dropdowns 包装）</option></select>
+  <div class="ui-search"><input class="ui-inp" placeholder="搜索"><kbd>⌘K</kbd></div>
+  <button class="ui-switch" type="button" role="switch" aria-checked="true" aria-label="开关开"></button>
+  <button class="ui-switch" type="button" role="switch" aria-checked="false" aria-label="开关关"></button>
+  <span class="ui-stepper"><button type="button">−</button><output>4</output><button type="button">+</button></span>
+  <input type="range" value="60" aria-label="滑杆">
 </div>
+<div class="ui-switch-row"><span>自动保存<span class="sub">改动后立即写入</span></span><button class="ui-switch" type="button" role="switch" aria-checked="true" aria-label="自动保存"></button></div>
 <div class="ui-toolbar gal-mt"><input class="ui-inp" placeholder="工具行：搜索框吃满"><button class="chip sm" type="button">只用 AI 选的</button><button class="chip sm" type="button">全不选</button></div>
 </section>
 
@@ -58,8 +77,31 @@
   <label class="ui-pickrow"><input type="checkbox"><span class="ui-pickrow-thumb">无图</span><span class="ui-pickrow-txt"><b>河岸</b><span class="meta">场景 · 范围外</span><span class="sub">黄昏的河岸，柳树，石阶</span></span></label>
 </div></section>
 
+<section class="gal-sec"><h2>数据</h2><div class="gal-grid2">
+  <div class="ui-kpi"><div class="k">本月消耗</div><div class="v">¥128.40</div><div class="d">较上月 <span class="up">+12%</span></div></div>
+  <div class="ui-card"><div class="ui-prog"><i style="width:62%"></i></div>
+    <div class="ui-prog ok gal-mt"><i style="width:88%"></i></div>
+    <div class="ui-prog warn gal-mt"><i style="width:30%"></i></div>
+    <div class="ui-bars"><div class="ui-bar"><span class="tip">周一 12</span><i style="height:40%"></i><span>一</span></div><div class="ui-bar hot"><span class="tip">周二 30</span><i style="height:90%"></i><span>二</span></div><div class="ui-bar"><span class="tip">周三 18</span><i style="height:55%"></i><span>三</span></div></div>
+  </div>
+</div>
+<div class="ui-tbl-wrap gal-mt"><table><thead><tr><th>时间</th><th>模型</th><th>金额</th></tr></thead><tbody><tr><td>12-22 16:00</td><td>gpt-image</td><td>¥0.42</td></tr></tbody></table></div>
+<div class="ui-keyrow gal-mt"><span>密钥</span><span class="mono">sk-••••••••4f2a</span></div>
+<div class="ui-skel gal-mt" style="height:calc(var(--sp-32) + var(--sp-24))"></div>
+</section>
+
+<section class="gal-sec"><h2>浮层件</h2><div class="gal-row">
+  <div class="ui-menu"><button type="button">重命名<kbd>F2</kbd></button><button type="button">复制</button><div class="sep"></div><button class="danger" type="button">删除</button></div>
+  <span class="has-tip"><button class="ghost" type="button">悬停看提示</button><span class="tipbox">tooltip 深底</span></span>
+  <span style="position:relative;display:inline-block;width:calc(var(--sp-32) + var(--sp-24));height:calc(var(--sp-32) + var(--sp-24))"><button class="ui-pin" type="button" style="left:var(--sp-16);top:var(--sp-16)">1</button><span class="ui-dur">0:08</span></span>
+</div></section>
+
 <section class="gal-sec"><h2>提示 · 空状态</h2>
   <div class="ui-note">提示条：需要注意但不阻断的警告。</div>
+  <div class="ui-note info gal-mt">信息提示。</div>
+  <div class="ui-note ok gal-mt">成功提示。</div>
+  <div class="ui-note err gal-mt">错误提示。</div>
+  <div class="ui-errbox gal-mt"><b>加载失败</b>网络不可用，稍后重试。</div>
   <p class="hint gal-mt">说明文字 .hint：控件下的一句解释（12 号、次要色）。</p>
   <div class="empty">区块级空状态 .empty</div>
 </section>

@@ -69,7 +69,7 @@
 /* 卡宽固定：轨道取 --sz-card 整档（只在小到放不下时才缩），面板开合只改变列数 ——
    卡面大小不跟着右栏挤不挤变。 */
 .chars-page .mat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--sz-card)), var(--sz-card))); gap: var(--sp-16); align-items: stretch; }
-.chars-page .mcard { position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden; cursor: pointer; border-radius: var(--radius-7); }
+.chars-page .mcard { position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden; cursor: pointer; padding: calc(var(--sp-8) + var(--hair)); background: var(--bg); }
 .chars-page .mcard.sel { border-color: var(--acc); box-shadow: 0 0 0 var(--hair-2) var(--acc-tint-18); }
 .chars-page .mthumb { position: relative; height: auto; flex-shrink: 0; aspect-ratio: 4 / 3; background: var(--panel2); overflow: hidden; }
 .chars-page .mthumb img { object-position: center 22%; }

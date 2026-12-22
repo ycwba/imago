@@ -475,9 +475,9 @@ window.ICONS = {
 window.icon = function icon(name, size) {
   const b = window.ICONS[name];
   if (!b) return '';
-  const s = size || 14;
+  const s = size || 16;
   return '<svg class="ui-icon" viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor"'
-    + ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + b + '</svg>';
+    + ' stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + b + '</svg>';
 };
 
 /* HTML 静态标记里的图标：写 <span class="ic" data-icon="sparkles" data-size="17"></span>，
@@ -491,7 +491,7 @@ window.fillIcons = function fillIcons(root) {
   if (!box || typeof box.querySelectorAll !== 'function') return;
   box.querySelectorAll('[data-icon]').forEach(el => {
     try {
-      el.innerHTML = window.icon(el.getAttribute('data-icon'), +el.getAttribute('data-size') || 14);
+      el.innerHTML = window.icon(el.getAttribute('data-icon'), +el.getAttribute('data-size') || 16);
       el.removeAttribute('data-icon');
     } catch (e) { /* 一颗图标画不出来不许拖垮整页：宁可空着，下面的内容照常出来 */ }
   });
@@ -512,7 +512,7 @@ else window.fillIcons();
 window.iconSet = function iconSet(el, name, size) {
   if (!el) return;
   const box = (el.querySelector ? el.querySelector('.ic') : null) || el;
-  box.innerHTML = window.icon(name, size || 14);
+  box.innerHTML = window.icon(name, size || 16);
 };
 window.btnText = function btnText(el, txt) {
   if (!el) return;

@@ -14,7 +14,7 @@
 
    ⚠ 新写样式只许用终表里的档（2026-12-22 按 demo 外壳数值扩终表：间距补 10/14/28/72、
      字号补 12.5/15/18/19、圆角补 8、透明度补 88 —— 名字即值，补档同步设计规范与判据）：
-     间距 2/4/8/10/12/14/16/24/28/32/64/72、字号 11/12/12.5/13/14/15/16/18/19/20/24（+展示档 42/54）、
+     间距 2/4/8/10/12/14/16/24/28/32/64/72、字号 11/11.5/12/12.5/13/13.5/14/15/15.5/16/18/19/20/24（+展示档 42/54）、
      行高 1.3/1.5/1.7、圆角 4/6/7/8/10/12/14/999、时长 120/180/280/800/1200。
      写裸值会被 tools/tokenize-css.cjs 吸附到最近档（裸 6px → --sp-8），
      终表外的档名不许再出现。
@@ -43,7 +43,7 @@
   --bg-base:#f7f7f8; --panel-base:#fdfdfe; --panel2-base:#f0f0f2; --line-base:#e4e4e7;
   --line2-base:#d4d4d8; --side-base:#fdfdfe; /* = --panel-base：demo 侧栏是白色 panel 底（G19 成对规矩下基色与 panel 同值、深色同推导） */ --faint-base:#9a9ea6;
   --txt-base:#17181a; --sub-base:#62666d; --acc-base:#4a55c4;
-  --ok-base:#077a42; --warn-base:#7d5f0d; --err-base:#c81e1e; --pri-base:#5e6ad2; --input-base:#f0f0f2;
+  --ok-base:#067440; /* 深一档：压 13% 淡底仍 ≥4.5（实测 4.78） */ --warn-base:#7d5f0d; --err-base:#c81e1e; --pri-base:#5e6ad2; --input-base:#f7f7f8; /* = --bg-base：demo 输入底 = bg（深色同推导） */
   /* 中性灰阶为底、单一靛蓝强调：状态墨取同族深一档，压在 panel2 与各自淡底上仍读得出正文；
      亮一档的那组色只作图形与深色推导的色相来源，不直接当浅色文字墨。 */
   --thumbbg-base:#e6e6ea;
@@ -71,7 +71,7 @@
   --acc-line-32:color-mix(in srgb, var(--acc) 32%, transparent);
   /* 选中态那一格底色：唯一一份「被选中」的写法，深浅同为 12%。
      更浓会把强调色文字压近底色亮度：18% 时浅色压 panel2 只剩 4.24:1，12% 时最薄一格 4.62:1。 */
-  --sel-bg:color-mix(in srgb, var(--acc) var(--a-12), transparent);
+  --sel-bg:var(--acc-soft); /* demo 选中底 = acc-soft 不透明淡底，深浅同式 */
   /* 语义色淡底：状态牌那一族（成功 / 失败 / 警告）与警告条。
      ⚠ 底要压在**不透明的面板**上，不是 transparent：状态牌（`.plate--*`）铺满整格，
      背后是缩略图槽（`--thumbbg`）甚至还没落定的画面 —— 透明淡底等于把「墨 × 底」这一对
@@ -79,13 +79,13 @@
      同一枚墨压在 `--panel` 上是 4.91:1；浅档那一格更糟（红墨 3.85、橙墨 3.76）。
      换成压面板之后，同一形状在深浅两档、在任何格子背后都是同一个可算的颜色。
      透明度也只从 `--a-*` 阶梯取（原来那三枚是裸 10% / 12%）。 */
-  --ok-tint:color-mix(in srgb, var(--ok) var(--a-10), var(--panel));
-  --err-tint:color-mix(in srgb, var(--err) var(--a-10), var(--panel));
-  --warn-tint:color-mix(in srgb, var(--warn) var(--a-12), var(--panel));
+  --ok-tint:color-mix(in srgb, var(--ok) var(--a-13), var(--panel));
+  --err-tint:color-mix(in srgb, var(--err) var(--a-13), var(--panel));
+  --warn-tint:color-mix(in srgb, var(--warn) var(--a-15), var(--panel));
   /* 强调色淡实底：与上面三枚同构造（压在不透明面板上），给替掉画面 / 铺在轨道上的
      强调色表面用（音频占位牌、配音块、转场菱形）。必须走令牌引用：声明里直接写
      color-mix(…) 会被强制夜间模式那类扩展整条跳过，浅底留在变黑了的页面上。 */
-  --acc-soft:color-mix(in srgb, var(--acc) var(--a-16), var(--panel));
+  --acc-soft:color-mix(in srgb, var(--acc) var(--a-13), var(--panel));
   /* 次按钮 = 与面板同色的白底 + 一圈细描边（--shadow-ctl），悬停只深一点点灰。 */
   --control-bg:var(--panel2);
   --control-hover:color-mix(in srgb, var(--txt) var(--a-8), var(--panel2));
@@ -113,9 +113,9 @@
      淡底 / 描边 / 遮罩的透明度只有这一份：color-mix(…, var(--a-10), transparent)。
      阶梯 = 用量 ≥4 次的那些档；剩下零星几个百分比还留在调用点（存量），
      判据 G21 盯着不让它再长 —— 布局重构那一轮再把它们收进阶梯。 */
-  --a-4:4%; --a-8:8%; --a-10:10%; --a-12:12%; --a-14:14%; --a-16:16%; --a-18:18%;
+  --a-4:4%; --a-8:8%; --a-10:10%; --a-12:12%; --a-13:13%; --a-14:14%; --a-15:15%; --a-16:16%; --a-18:18%;
   --a-20:20%; --a-24:24%; --a-26:26%; --a-28:28%; --a-30:30%; --a-34:34%; --a-35:35%;
-  --a-50:50%; --a-55:55%; --a-60:60%; --a-72:72%; --a-80:80%; --a-82:82%; --a-88:88%; --a-90:90%;
+  --a-38:38%; --a-40:40%; --a-45:45%; --a-50:50%; --a-55:55%; --a-60:60%; --a-72:72%; --a-80:80%; --a-82:82%; --a-88:88%; --a-90:90%;
 
   /* ---------- 尺寸档位：组件尺寸（名字即值）----------
      这些是**跨页复用**的组件尺寸：同一个角色（缩略图 / 卡片列宽 / 控件高 / 图标）
@@ -166,10 +166,10 @@
   --sp-2:2px; --sp-4:4px; --sp-8:8px; --sp-10:10px; --sp-12:12px; --sp-14:14px;
   --sp-16:16px; --sp-24:24px; --sp-28:28px; --sp-32:32px; --sp-64:64px; --sp-72:72px;
 
-  /* ---------- 尺寸档位：字号（终表 11 档 + 展示 2 档）----------
-     正文带是 11–14；12.5 页头副行 / 15 品牌名 / 18 余额大数 / 19 页头标题是 demo 外壳数值；
+  /* ---------- 尺寸档位：字号（终表 14 档 + 展示 2 档）----------
+     正文带是 11–14；11.5 标签/状态 / 12.5 页头副行与胶囊 / 13.5 输入 / 15 品牌名 / 15.5 弹窗标题 / 18 余额大数 / 19 页头标题是 demo 数值；
      42/54 是展示档（空态大图字 / 字幕画布换算基准）。 */
-  --fs-11:11px; --fs-12:12px; --fs-12-5:12.5px; --fs-13:13px; --fs-14:14px; --fs-15:15px;
+  --fs-11:11px; --fs-11-5:11.5px; --fs-12:12px; --fs-12-5:12.5px; --fs-13:13px; --fs-13-5:13.5px; --fs-14:14px; --fs-15:15px; --fs-15-5:15.5px;
   --fs-16:16px; --fs-18:18px; --fs-19:19px; --fs-20:20px; --fs-24:24px;
   --fs-42:42px; --fs-54:54px;
 
@@ -254,10 +254,9 @@ html[data-theme="dark"] {
   --warn: oklch(from var(--warn-base) 0.807 calc(c * 1.3) h);
   --err: oklch(from var(--err-base) 0.663 calc(c * 0.95) h);
   --pri: oklch(from var(--pri-base) 0.540 c h);
-  --input: oklch(from var(--input-base) 0.175 calc(c * 2) h);
+  --input: oklch(from var(--input-base) 0.139 calc(c * 2.2) h); /* 与 --bg 同推导：demo 深色输入底 = bg */
   --thumbbg: oklch(from var(--thumbbg-base) 0.210 calc(c * 1.5) h);
   --atbg: color-mix(in srgb, var(--txt) var(--a-14), transparent);
-  --sel-bg: color-mix(in srgb, var(--acc) var(--a-16), transparent);
   --scroll: oklch(from var(--scroll-base) 0.550 c h);
   --mark-ready: oklch(from var(--mark-ready-base) 0.800 c h);
   --shadow-1:0 1px 2px rgba(0,0,0,.4);

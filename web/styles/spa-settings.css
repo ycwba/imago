@@ -105,8 +105,8 @@
 /* 自定义下拉（ui.js 的 Dropdowns 会在 select 外面包一层 .dd）也要参与伸缩 ——
    不然它在 flex 行里会缩成一小条（供应方 / 识图能力那两行就是这个毛病）。 */
 .settings-page .krow .dd { flex: 1 1 320px; min-width: 200px; max-width: 560px; }
-.settings-page .krow .dd-btn { height: var(--sz-ctl); }
-.settings-page .krow input { height: var(--sz-ctl); }
+.settings-page .krow .dd-btn { height: 38px; }
+.settings-page .krow input { height: 38px; }
 /* 一行里的动作按钮：顶到行尾、同一基线，不再跟着输入框排下去 */
 .settings-page .krow .acts { flex: 0 0 auto; margin-left: auto; display: flex; align-items: center; gap: var(--sp-8); }
 .settings-page .krow .acts button { height: var(--sz-ctl); white-space: nowrap; }
@@ -127,10 +127,10 @@
 .settings-page .acct-tools { margin-bottom: var(--sp-12); }
 .settings-page .filters { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
 /* 「全部 / 图片 / 视频 / …」这排按档筛的芯片：与「多选 / 刷新」同档小圆角，不再是胶囊。 */
-.settings-page .fchip { height: var(--sz-chip); padding: 0 var(--sp-8); border-radius: var(--radius-7);
-  border: var(--hair) solid var(--line); background: var(--panel); color: var(--txt);
-  font-size: var(--fs-12); }.settings-page .fchip:hover { border-color: var(--line-strong); color: var(--txt); }
-.settings-page .fchip.on { background: var(--sel-bg); border-color: var(--acc-line-32); color: var(--acc); font-weight: 600; }
+.settings-page .fchip { height: 32px; padding: calc(var(--sp-4) + var(--hair)) var(--sp-12); border-radius: var(--radius-999);
+  border: var(--hair) solid var(--line2); background: var(--panel); color: var(--sub);
+  font-size: var(--fs-12-5); }.settings-page .fchip:hover { background: var(--panel2); color: var(--txt); }
+.settings-page .fchip.on { background: var(--acc-soft); border-color: var(--acc); color: var(--acc); font-weight: 600; }
 .settings-page .fchip .n { margin-left: var(--sp-4); color: var(--sub); font-family: var(--font-mono); font-size: var(--fs-11); }
 .settings-page .fchip.on .n { color: var(--acc); }
 .settings-page .fsum { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; min-height: 0;
@@ -148,7 +148,7 @@
   gap: var(--sp-12); align-items: start; }
 /* 卡片骨架（账号卡 / 添加卡共用这一副）：卡高固定，中段滚。 */
 .settings-page .fcard { display: flex; flex-direction: column; gap: var(--sp-8);
-  padding: var(--sp-16); border: var(--hair) solid var(--line); border-radius: var(--radius-12); background: var(--panel); }.settings-page .fcard:hover { border-color: var(--line2); }
+  padding: var(--sp-14); border: var(--hair) solid var(--line); border-radius: var(--radius-12); background: var(--bg); }.settings-page .fcard:hover { background: var(--panel2); border-color: var(--line2); }
 .settings-page .acct { height: var(--sz-acct); box-sizing: border-box; }
 /* 摊开型号面板的这一张卡按内容长高：面板本就比卡内那段滚区高，等高只会把清单裁成一条缝。
    上限兜住「几档面板一起摊开」的极端情形 —— 超过上限的部分照旧由 .acct-mid 内滚。 */
@@ -180,8 +180,8 @@
 .settings-page .acct-mid::-webkit-scrollbar { width: var(--sz-scroll); }
 
 /* 密钥开关：就在名字右边（收着是常态 —— 地址不再单独可编辑，密钥是这一张卡唯一要填的东西）。 */
-.settings-page .keytoggle { height: var(--sz-chip); padding: 0 var(--sp-8); border-radius: var(--radius-7);
-  border: var(--hair) solid var(--line); background: var(--panel2); color: var(--sub); font-size: var(--fs-11); }.settings-page .keytoggle:hover { border-color: var(--line-strong); color: var(--txt); }
+.settings-page .keytoggle { height: var(--sz-ctl-sm); padding: calc(var(--sp-4) - var(--hair)) calc(var(--sp-8) + var(--hair)); border-radius: var(--radius-6);
+  border: var(--hair) solid var(--line2); background: var(--panel2); color: var(--txt); font-size: var(--fs-12); font-weight: 550; }.settings-page .keytoggle:hover { border-color: var(--line-strong); }
 .settings-page .keytoggle.on { background: var(--sel-bg); border-color: var(--acc-line-32); color: var(--acc); }
 /* 卡里的键值行：这一张卡只有 330px 宽，标签列与输入框都窄一档。 */
 .settings-page .acct .krow { gap: var(--sp-8); margin: 0; padding: var(--sp-8) 0; }
@@ -191,8 +191,8 @@
 /* 这条输入框配方不收复选框 / 单选框：卡里「启用联网搜索」的勾选框会吃到 flex:1 1 0
    与 32px 高（同特异性、写在全局 14px 复选框规则之后），被拉成一块 56×32 的白方块；
    勾选框的原形按全局那条 14px 的走。 */
-.settings-page .acct .krow input:not([type=checkbox], [type=radio]) { flex: 1 1 0; min-width: 0; height: var(--sz-ctl); font-size: var(--fs-12); }
-.settings-page .acct .krow .eye, .settings-page .acct .krow .clr { padding: 0 var(--sp-8); height: var(--sz-ctl); }
+.settings-page .acct .krow input:not([type=checkbox], [type=radio]) { flex: 1 1 0; min-width: 0; height: 38px; font-size: var(--fs-12); }
+.settings-page .acct .krow .eye, .settings-page .acct .krow .clr { padding: 0 var(--sp-8); height: 38px; }
 .settings-page .acct .keyrow { flex-wrap: nowrap; }
 .settings-page .acct .msg { font-size: var(--fs-12); color: var(--sub); line-height: var(--lh-1-5); }
 .settings-page .acct .msg.ok { color: var(--ok); }
@@ -202,25 +202,25 @@
 /* 卡底右侧那枚余额：读外壳那一份（与侧栏「账户余额」同一份缓存），旁边那颗勾选只管左侧栏。
    固定在卡底那一行的右端（换行时也靠右）；取不到时卡面只写「读取失败」，原因挂在 title 上
    （与侧栏余额卡同一口径）。 */
-.settings-page .balnow { display: inline-flex; align-items: center; gap: var(--sp-4); height: var(--sz-chip);
-  margin-left: auto; padding: 0 var(--sp-8); border-radius: var(--radius-7); border: var(--hair) solid var(--line);
-  background: var(--panel2); color: var(--sub); font-size: var(--fs-11); line-height: 1; white-space: nowrap; }
+.settings-page .balnow { display: inline-flex; align-items: center; gap: calc(var(--sp-4) + var(--hair)); min-height: 22px;
+  margin-left: auto; padding: var(--sp-2) var(--sp-8); border-radius: var(--radius-6); border: var(--hair) solid transparent;
+  background: var(--panel2); color: var(--sub); font-size: var(--fs-11-5); line-height: 1; white-space: nowrap; }
 .settings-page .balnow b { color: var(--txt); font-weight: 600; font-variant-numeric: tabular-nums; }
 .settings-page .balnow .u { color: var(--sub); }
 .settings-page .balnow.err { border-color: var(--err); }
 .settings-page .balnow.err b { color: var(--err); }
 
 /* 状态牌：强调描边 = 主位、淡底 = 在用、白底 = 备用、虚线压暗 = 停用。 */
-.settings-page .st { display: inline-flex; align-items: center; gap: var(--sp-4); height: var(--sz-chip);
-  padding: 0 var(--sp-8); border-radius: var(--radius-7); border: var(--hair) solid var(--line);
-  background: var(--panel2); color: var(--sub); font-size: var(--fs-11); line-height: 1; white-space: nowrap; }
-.settings-page .st.on { background: var(--sel-bg); border-color: var(--acc-line-32); color: var(--acc); }
-.settings-page .st.pri { background: var(--panel); border-color: var(--acc); color: var(--acc); font-weight: 600; }
-.settings-page .st.alt { background: var(--panel); border-color: var(--line); color: var(--txt); }
-.settings-page .st.off { background: var(--panel2); border-color: var(--line); border-style: dashed; color: var(--sub); }
-.settings-page .st.ok { background: var(--ok-tint); border-color: var(--ok); color: var(--ok); }
-.settings-page .st.warn { background: var(--warn-tint); border-color: var(--warn); color: var(--warn); }
-.settings-page .st.err { background: var(--err-tint); border-color: var(--err); color: var(--err); }
+.settings-page .st { display: inline-flex; align-items: center; gap: calc(var(--sp-4) + var(--sp-2)); min-height: 22px;
+  padding: var(--sp-2) calc(var(--sp-8) + var(--hair)); border-radius: var(--radius-999); border: var(--hair) solid transparent;
+  background: var(--panel2); color: var(--sub); font-size: var(--fs-11-5); font-weight: 550; line-height: 1; white-space: nowrap; }
+.settings-page .st.on { background: var(--acc-soft); border-color: var(--acc); color: var(--acc); }
+.settings-page .st.pri { background: var(--acc-soft); border-color: var(--acc); color: var(--acc); font-weight: 600; }
+.settings-page .st.alt { background: var(--panel); border-color: var(--line2); color: var(--txt); }
+.settings-page .st.off { background: var(--panel2); color: var(--sub); }
+.settings-page .st.ok { background: var(--ok-tint); color: var(--ok); }
+.settings-page .st.warn { background: var(--warn-tint); color: var(--warn); }
+.settings-page .st.err { background: var(--err-tint); color: var(--err); }
 .settings-page .st-btn { font-family: inherit; cursor: pointer; }.settings-page .st-btn:hover { border-color: var(--line-strong); }
 .settings-page .st-btn.pri:hover { filter: brightness(1.06); }
 
@@ -251,7 +251,7 @@
   background: var(--acc-tint-10); color: var(--acc); font-family: var(--font-mono); font-size: var(--fs-11);
   display: inline-flex; align-items: center; justify-content: center; }
 .settings-page .acct-mid > .crow .dd { flex: 1 1 0; min-width: 0; }
-.settings-page .acct-mid > .crow .dd-btn { width: 100%; height: var(--sz-ctl); font-size: var(--fs-12); }
+.settings-page .acct-mid > .crow .dd-btn { width: 100%; height: 38px; font-size: var(--fs-12); }
 .settings-page .acct-mid > .crow > .hint { flex: 1 1 0; min-width: 0; }
 .settings-page .acct-mid > .crow > .hint code { font-size: var(--fs-11); }
 .settings-page .acct-mid > .crow.dim > .cn { color: var(--sub); }
@@ -467,7 +467,7 @@
 .settings-page .set-rail-h { flex: 0 0 auto; padding: 0 var(--sp-12) var(--sp-8);
   font-size: var(--fs-12); font-weight: 600; color: var(--sub); letter-spacing: .08em; }
 .settings-page .set-rail-top { flex: 0 0 auto; display: flex; align-items: center; gap: var(--sp-8); margin-bottom: var(--sp-8); }
-.settings-page .set-rail-top input[type=search] { flex: 1 1 auto; min-width: 0; height: var(--sz-ctl);
+.settings-page .set-rail-top input[type=search] { flex: 1 1 auto; min-width: 0; height: 38px;
   padding: 0 var(--sp-12); background: var(--input); border: var(--hair) solid var(--line2);
   border-radius: var(--radius-7); color: var(--txt); font-size: var(--fs-13); }
 .settings-page .set-rail-top input[type=search]:focus { border-color: var(--acc); box-shadow: var(--focus-shadow); }
@@ -761,7 +761,7 @@
   .settings-page .set-rail-h { display: none; }
   .settings-page > .set-doc { grid-column: 1; grid-row: 3; }
   .settings-page .set-rail-top { margin-bottom: var(--sp-8); }
-  .settings-page .set-rail-top input[type=search] { height: var(--sz-ctl); }
+  .settings-page .set-rail-top input[type=search] { height: 38px; }
   .settings-page .set-rail-scroll { display: flex; align-items: center; gap: var(--sp-4);
     margin: 0; padding: var(--sp-2) 0; overflow-x: auto; overflow-y: hidden; }
   .settings-page .set-rail-scroll .set-rail-g { display: none; }
@@ -812,7 +812,7 @@ html.sb-sub-settings .settings-page > .set-rail { position: fixed; z-index: 91; 
   display: flex; flex-direction: column; background: var(--bg); border: 0; border-right: var(--hair) solid var(--line); border-radius: 0; box-shadow: none; }
 html.sb-sub-settings .settings-page .set-rail-h { display: none; }
 html.sb-sub-settings .settings-page .set-rail-top { padding: 0; margin-bottom: var(--sp-8); }
-html.sb-sub-settings .settings-page .set-rail-top input[type=search] { height: var(--sz-ctl); background: var(--input); border: var(--hair) solid var(--line2); border-radius: var(--radius-7); box-shadow: none; }
+html.sb-sub-settings .settings-page .set-rail-top input[type=search] { height: 38px; background: var(--input); border: var(--hair) solid var(--line2); border-radius: var(--radius-7); box-shadow: none; }
 html.sb-sub-settings .settings-page .set-rail-scroll { padding: 0; margin: 0; }
 /* 目录的滚动条：细、平时透明，鼠标进到目录里才出现（Vercel 侧栏不常驻滚动条） */
 html.sb-sub-settings .settings-page .set-rail-scroll { scrollbar-width: thin; scrollbar-color: transparent transparent; }
@@ -825,37 +825,24 @@ html.sb-sub-settings .settings-page .set-rail-foot { border-top: var(--hair) sol
 .settings-page .set-rail-g { padding: var(--sp-12) var(--sp-8) var(--sp-4); }
 .settings-page .set-rail-g .t { font-size: var(--fs-12); font-weight: 500; color: var(--sub); }
 .settings-page .set-rail-g .n { display: none; }
-.settings-page .set-rail-i { height: var(--sz-ctl); min-height: 0; padding: 0 var(--sp-8); border-radius: var(--radius-7); border: 0;
-  color: var(--sub); font-size: var(--fs-14); font-weight: 500; background: transparent; }
+.settings-page .set-rail-i { height: 34px; min-height: 0; padding: calc(var(--sp-8) - var(--hair)) var(--sp-10); border-radius: var(--radius-7); border: 0;
+  color: var(--sub); font-size: var(--fs-13-5); font-weight: 500; background: transparent; }
 .settings-page .set-rail-i:hover { background: var(--control-hover); color: var(--txt); }
 .settings-page .set-rail-i:hover .set-rail-ic { color: inherit; }
-.settings-page .set-rail-i.on { background: var(--sel-bg); color: var(--acc); font-weight: 600; box-shadow: inset 0 0 0 var(--hair) var(--acc-line-32); }
+.settings-page .set-rail-i.on { background: var(--acc-soft); color: var(--acc); font-weight: 600; }
 .settings-page .set-rail-i.on .set-rail-ic { color: inherit; }
 /* ---------- 6c. 设置页正文：去掉卡里的小框 ----------
    账号卡是唯一一层框；卡里的状态、能力、型号数、余额都改成纯文字 / 文字按钮，不再各带一圈描边和底色。 */
 .settings-page .fsum { border: 0; background: transparent; padding-left: 0; padding-right: 0; }
 .settings-page .fcard-ic { background: transparent; border: var(--hair) solid var(--line); }
-.settings-page :is(.keytoggle, .capcell, .st, .st-btn, .balnow, .crow .ghost.mini) { border-color: transparent; box-shadow: none; }
-.settings-page :is(.keytoggle, .crow .ghost.mini) { background: transparent; color: var(--sub); }
-.settings-page :is(.keytoggle, .crow .ghost.mini):hover:not(:disabled) { background: var(--control-hover); color: var(--txt); }
 .settings-page .crow .ghost.mini b { color: var(--txt); }
-.settings-page :is(.st, .st-btn) { background: transparent; color: var(--sub); padding-left: var(--sp-4); padding-right: var(--sp-4); }
-.settings-page :is(.st, .st-btn).on { color: var(--acc); }
-.settings-page :is(.st, .st-btn).on, .settings-page .fcard-badge .st { background: transparent; border-color: transparent; }
-.settings-page .st-btn.on:hover:not(:disabled) { background: var(--control-hover); }
 .settings-page .capcell.on { background: var(--sel-bg); border-color: var(--acc-line-32); color: var(--acc); }
 .settings-page .capcell:not(.on) { border-color: transparent; }
-.settings-page .keytoggle { background: transparent; border-color: transparent; }
 /* 筛选胶囊（全部 / 图片生成 …）：Vercel 式标签条 —— 未选只是文字，选中是一块浅灰底 */
-.settings-page .filters .fchip { border-color: transparent; background: transparent; color: var(--sub); box-shadow: none; }
-.settings-page .filters .fchip:hover { background: var(--control-hover); color: var(--txt); }
-.settings-page .filters .fchip.on { background: var(--sel-bg); color: var(--acc); border-color: var(--acc-line-32); }
-.settings-page :is(.st, .st-btn).on::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: var(--radius-999);
-  background: currentColor; margin-right: var(--sp-4); vertical-align: middle; }
-.settings-page .st-btn:hover:not(:disabled) { background: var(--control-hover); }
+.settings-page :is(.st, .st-btn).on::before { content: ''; display: inline-block; width: calc(var(--sp-4) + var(--sp-2)); height: calc(var(--sp-4) + var(--sp-2)); border-radius: var(--radius-999);
+  background: currentColor; }
 .settings-page .capcell { background: transparent; color: var(--sub); }
 .settings-page .capcell.on { background: var(--sel-bg); color: var(--acc); }
-.settings-page .balnow { background: transparent; padding-right: 0; }
 .settings-page .crow { border-color: transparent; }
 .settings-page .cg { background: transparent; color: var(--sub); }
 .settings-page .set-group > .set-group-h::before { display: none; }

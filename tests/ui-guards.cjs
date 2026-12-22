@@ -44,7 +44,7 @@ for (const f of nativeFiles) {
 ok('G4 导演台不再给下拉加 data-native', !nativeHits.length, nativeHits.join('；'));
 
 const gal = fs.existsSync(path.join(root, 'web/ui-gallery.html')) ? read('web/ui-gallery.html') : '';
-const comps = ['ui-tag', 'chip sm', 'ui-card', 'ui-card-head', 'ui-toolbar', 'ui-tilegrid', 'ui-tile', 'ui-pickgrid', 'ui-pickrow', 'empty sm', 'ui-note', 'ui-seg', 'chip', 'card-surface'];
+const comps = ['ui-tag', 'chip sm', 'ui-card', 'ui-card-head', 'ui-toolbar', 'ui-tilegrid', 'ui-tile', 'ui-pickgrid', 'ui-pickrow', 'empty sm', 'ui-note', 'ui-seg', 'chip', 'card-surface', 'ghost plain', 'ghost danger', 'pri danger', 'iconbtn plain', 'iconbtn mini', 'pill-opt', 'tool-tile', 'ui-st', 'ui-search', 'ui-switch', 'ui-switch-row', 'ui-stepper', 'ui-kpi', 'ui-prog', 'ui-bars', 'ui-tbl-wrap', 'ui-keyrow', 'ui-skel', 'ui-menu', 'has-tip', 'ui-pin', 'ui-dur', 'ui-errbox'];
 const miss = comps.filter(c => gal.indexOf(c) < 0);
 ok('G5 样例页覆盖公共组件层', !!gal && !miss.length, gal ? '样例页缺：' + miss.join('、') : '没有 web/ui-gallery.html');
 

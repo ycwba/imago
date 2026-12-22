@@ -222,15 +222,15 @@ const must = (cond, msg) => { ++n; if (!cond) throw new Error('第 ' + n + ' 项
     must(studio.btnW >= 120, '公共那颗型号按钮被页面样式压塌了（宽 ' + studio.btnW
       + 'px —— 页面样式不该再按原生 select 定尺寸）');
     must(studio.btnPad >= 8, '公共那颗型号按钮的内边距被页面那条重置抹掉了（padding-left '
-      + studio.btnPad + 'px，公共件是 9px）');
+      + studio.btnPad + 'px，公共件是 11px）');
     must(studio.advPublic, '高级设置用的不是公共参数卡（.adv）');
     must(studio.advSels > 0 && studio.advInDD, '高级设置里的下拉有 ' + studio.advSels
       + ' 颗，不是每一颗都在公共 .dd 里');
     must(studio.advBtnPad >= 8, '高级设置里公共那颗下拉按钮的内边距被页面那条重置抹掉了（padding-left '
-      + studio.advBtnPad + 'px，公共件是 9px）');
+      + studio.advBtnPad + 'px，公共件是 11px）');
     if (studio.theme === 'light') {
-      must(studio.advBtnBg === 'rgb(255, 255, 255)' && studio.advBtnShadow !== 'none',
-        '高级设置里的下拉按钮不是白底轻阴影（' + studio.advBtnBg + ' / ' + studio.advBtnShadow + '）');
+      must(studio.advBtnBg === 'rgb(247, 247, 248)' && studio.advBtnShadow === 'none',
+        '高级设置里的下拉按钮不是 demo 输入形态（bg 底、无阴影）（' + studio.advBtnBg + ' / ' + studio.advBtnShadow + '）');
     }
     must(studio.typeRow >= 0 && studio.dlRow >= 0 && studio.typeRow < studio.dlRow,
       '右栏次序不对：类型选择那一排（' + studio.typeRow + '）要排在下载/动作那一排（' + studio.dlRow + '）上面');
@@ -261,7 +261,7 @@ const must = (cond, msg) => { ++n; if (!cond) throw new Error('第 ' + n + ' 项
         tool: { x: r.x, y: r.y, width: r.width, height: r.height },
       };
     });
-    must(controls.height === 32 && controls.inset, '分段按钮没有完整收在 32px 公共控件内');
+    must(controls.height === 36 && controls.inset, '分段按钮没有完整收在 36px 公共控件内');
     must(controls.selectedShadow !== 'none' && controls.selectedBg !== controls.trackBg && controls.selectedFg !== controls.selectedBg,
       '选中分段没有从底色和文字上拉开层次');
     must(controls.primary && controls.disabled, '生成按钮没有复用公共主按钮或空提示词禁用态');

@@ -94,7 +94,8 @@ html[data-theme="dark"] .wb .col-right #result::-webkit-scrollbar-thumb { backgr
    （模板里不写 id —— 页面池里同时挂着好几页，id 会重），于是从迁到 SPA 起就一直没命中过，
    状态行按正文默认字号与颜色在画。按 `data-r` 选才对得上。 */
 .wb button.go {
-  margin-top: var(--sp-12); width: 100%; height: auto; padding: var(--sp-12); font-size: var(--fs-14);
+  margin-top: var(--sp-12); width: 100%; height: var(--sz-ctl);
+  padding: calc(var(--sp-8) - var(--hair)) var(--sp-14); font-size: var(--fs-13);
 }
 .wb .wb-dock [data-r="goWhy"] { display: none; margin-top: var(--sp-8); font-size: var(--fs-12); color: var(--warn); }
 

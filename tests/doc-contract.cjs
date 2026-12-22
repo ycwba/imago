@@ -36,7 +36,7 @@ ok(!/--sp-1\s*:\s*4px/.test(tokens) && !/--fs-1\s*:\s*12px/.test(tokens) && !/--
 const spVals = [...tokens.matchAll(/--sp-([\d.]+)\s*:/g)].map(m => Number(m[1]));
 ok(spVals.length === 12, '间距档位应为 12 枚（终表 2/4/8/10/12/14/16/24/28/32/64/72，demo 外壳数值入终表），实际 ' + spVals.length);
 const aVals = [...tokens.matchAll(/--a-([\d.]+)\s*:/g)].map(m => m[1]);
-ok(aVals.length === 22, '透明度阶梯应为 22 档（demo 页头毛玻璃 88 入阶梯），实际 ' + aVals.length);
+ok(aVals.length === 27, '透明度阶梯应为 27 档（demo 毛玻璃 88 / 淡底 13·15 / note 边 38·40 / 禁用与危险边 45 入阶梯），实际 ' + aVals.length);
 ok(!/--sp-17\s*:|--sp-21\s*:|--sp-23\s*:|--sp-25\s*:/.test(tokens), '间距档位里出现了没登记的值');
 
 /* ---------- 主题分段：①主题色 / ①b固定 / ②派生 / ③固定中性 / ③b导演台标记色 ----------

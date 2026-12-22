@@ -89,7 +89,7 @@ body.drop { outline: var(--hair-2) dashed var(--acc); outline-offset: calc(-1 * 
 .fav-page .grid.view-compact .card.is-open { border-color: var(--acc); }
 
 /* 收藏网格：视口外的卡跳过布局与绘制（与资产库网格同一条做法） */
-.fav-page .grid .fav-card { content-visibility: auto; contain-intrinsic-size: auto 200px; }
+.fav-page .grid .fav-card { content-visibility: auto; contain-intrinsic-size: auto 200px; padding: calc(var(--sp-8) + var(--hair)); background: var(--bg); }
 
 /* ---------- 原覆盖层规则回原籍：与基样式同文件、靠文件内顺序生效 ---------- */
 .fav-page .grid { gap: var(--card-gap); }
