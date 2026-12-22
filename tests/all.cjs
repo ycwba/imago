@@ -361,6 +361,7 @@ run('tests/data-pack.cjs', process.execPath, ['tests/data-pack.cjs']);
 /* 集中状态仓与快照仓：一次性迁移、校验和拒写、逻辑视图、轮转 / 校验 / 恢复、/backup/* 端点。
    整份在 os.tmpdir 的探针目录里跑，不写共享 .data。 */
 run('tests/data-hub.cjs', process.execPath, ['tests/data-hub.cjs']);
+run('tests/server-hardening.cjs', process.execPath, ['tests/server-hardening.cjs']);
 run('tests/command-palette.cjs', process.execPath, ['tests/command-palette.cjs']);
 /* 静态预压缩：br→gzip→原文 退档、ETag 带表示名、缓存命中不再压。
    常驻这一档不起实例（进程内驱动 serveStatic）；线上响应头与体积比对在同一条文件的 `--live` 档，

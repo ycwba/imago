@@ -55,7 +55,7 @@ function createModelsRoutes(ctx) {
      mirror 顺序在入口（handleModels）读好传进来，会话本身不认请求参数。 */
   function startDownload(key, parsed, mirror) {
     const clients = new Set();
-    const session = { done: false, aborted: false, res: null, stream: null };
+    const session = { done: false, aborted: false, res: null, stream: null, sentBytes: 0 };
     /* 收摊：先关掉那一份还开着的 .part 写句柄，句柄 close 之后才删文件。
        为什么不能直接 unlinkSync：Windows 上句柄没关时删是**静默失败**的（cleanupPart 整个包在
        try/catch 里，看不见也报不出），残下的那几百 MB 既删不掉也认不出来，下一轮 attempt
@@ -88,6 +88,7 @@ function createModelsRoutes(ctx) {
         resolve({ ok: false, why });
       };
       const attempt = async list => {
+        if (session.sentBytes > 0) return fail('镜像连接中断（已发出的字节不能与另一镜像拼接，请重试）');
         if (session.aborted) { settled = true; return resolve({ ok: false, why: '已取消' }); }
         const m = list[0];
         if (!m) return resolve({ ok: false, why: '两个镜像都取不到：' + key + '（网络不通，或这份模型没镜到那里）' });
@@ -126,9 +127,22 @@ function createModelsRoutes(ctx) {
             session.stream = out;
             let got = 0;
             res.on('data', c => {
-              got += c.length;
+              got += c.length; session.sentBytes = got;
               if (got > MAX_DL_BYTES) { try { req.destroy(new Error('超出大小上限')); } catch (e) {} return; }
-              for (const cl of Array.from(clients)) { try { cl.write(c); } catch (e) { clients.delete(cl); } }
+              let blocked = false;
+              for (const cl of Array.from(clients)) {
+                try { if (!cl.write(c)) blocked = true; } catch (e) { clients.delete(cl); }
+              }
+              if (blocked || out.writableNeedDrain) {
+                res.pause();
+                const resumeModelUpstream = () => { try { res.resume(); } catch (e) {} };
+                out.once('drain', resumeModelUpstream);
+                for (const cl of Array.from(clients)) cl.once('drain', resumeModelUpstream);
+                setTimeout(resumeModelUpstream, 5000).unref();
+              }
+            });
+            res.on('end', () => {
+              if (total > 0 && got !== total) { sticky = -1; fail('镜像下载不完整（' + got + '/' + total + ' 字节，请重试）'); }
             });
             res.on('error', () => { sticky = -1; fail('镜像连接中断'); });
             out.on('error', () => fail('写盘失败（磁盘满或被占用）'));
@@ -206,19 +220,21 @@ function createModelsRoutes(ctx) {
     const root = path.join(dirOf(), id.replace(/\//g, path.sep));
     const files = [];
     let bytes = 0;
-    const walk = d => {
+    const walk = (d, depth) => {
+      if (depth > 8 || files.length > 2000) return;
       for (const name of fs.readdirSync(d)) {
         const p = path.join(d, name);
         let st = null;
-        try { st = fs.statSync(p); } catch (e) { continue; }
-        if (st.isDirectory()) walk(p);
+        try { st = fs.lstatSync(p); } catch (e) { continue; }
+        if (st.isSymbolicLink()) continue;
+        if (st.isDirectory()) walk(p, depth + 1);
         else if (!name.endsWith('.part')) {
           files.push({ file: path.relative(root, p).replace(/\\/g, '/'), bytes: st.size });
           bytes += st.size;
         }
       }
     };
-    try { walk(root); } catch (e) { /* 目录还没有 → 空清单 */ }
+    try { walk(root, 0); } catch (e) { /* 目录还没有 → 空清单 */ }
     return { id, files, bytes, present: files.length > 0 };
   }
 
@@ -228,7 +244,7 @@ function createModelsRoutes(ctx) {
     try {
       if (rest === 'status' && req.method === 'GET') {
         const id = clean(url.searchParams.get('id'), 260);
-        if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(id)) {
+        if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(id) || id.split('/').some(s => s === '.' || s === '..')) {
           sendJson(res, 400, { error: '模型 id 形如 org/name（字母数字与 . _ -）' });
           return true;
         }

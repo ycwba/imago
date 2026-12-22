@@ -92,7 +92,7 @@ function createPickDirRoute(ctx) {
           const done = fn => { if (over) return; over = true; if (timer) clearTimeout(timer); try { p.kill(); } catch (e) {} fn(); };
           /* 兜底上限：用户开着框忘了选，不能一直占着一个连接 */
           timer = setTimeout(() => done(() => fail(504, '5 分钟没人选，代理把它关掉了（选完点「选择…」再试一次）')), 300000);
-          p.stdout.on('data', d => out += d.toString());
+          p.stdout.on('data', d => { if (out.length < 65536) out += d.toString().slice(0, 65536 - out.length); });
           p.stderr.on('data', d => { err += d.toString(); if (err.length > 8000) err = err.slice(-8000); });
           p.on('error', e => done(() => fail(500, '弹不出文件夹选择框：' + (e.message || e.code))));
           p.on('close', code => done(() => {

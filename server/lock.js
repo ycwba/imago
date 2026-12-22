@@ -1,5 +1,5 @@
 /* 单实例锁：同一个 DATA_DIR 只允许一个代理写 journal / index / .data。
-   锁文件 .proxy.lock = { pid, port, started }；进程死了或锁超过 24h 才能接管。 */
+   锁文件 .proxy.lock = { pid, port, started }；持锁进程活着就永不接管，死了才接管。 */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -31,8 +31,14 @@ function acquire(opts = {}) {
       if (e.code !== 'EEXIST') throw e;
       let cur = null;
       try { cur = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e2) {}
-      const age = cur && cur.started ? Date.now() - cur.started : STALE_MS + 1;
-      if (cur && alive(cur.pid) && age < STALE_MS) {
+      if (!cur) {
+        let mtime = 0;
+        try { mtime = fs.statSync(file).mtimeMs; } catch (e2) {}
+        if (mtime && Date.now() - mtime < STALE_MS) {
+          throw new Error('单实例锁文件损坏且较新（' + file + '），可能有代理正在跑；确认没有代理在跑后再删掉它。');
+        }
+      }
+      if (cur && alive(cur.pid)) {
         throw new Error('这个数据目录已经有一个代理在跑（pid ' + cur.pid + '，端口 ' + cur.port + '，锁 ' + file + '）。'
           + '同一个数据目录不能同时起两个代理；要另起实例请换 DATA_DIR。');
       }

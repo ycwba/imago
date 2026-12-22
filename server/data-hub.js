@@ -57,10 +57,12 @@ function atomicWrite(file, data, opts) {
   const tmp = file + tmpSuffix();
   let fsyncWhy = '';
   try {
-    fs.writeFileSync(tmp, data);
+    fs.writeFileSync(tmp, data, { mode: 0o600 });
+    try { fs.chmodSync(tmp, 0o600); } catch {}
     const f1 = fsyncPath(tmp);
     if (!f1.ok) fsyncWhy = 'tmp: ' + f1.why;
     renameWithRetry(tmp, file);
+    try { const dfd = fs.openSync(dir, 'r'); try { fs.fsyncSync(dfd); } finally { fs.closeSync(dfd); } } catch {}
     const f2 = fsyncPath(file);
     if (!f2.ok) fsyncWhy = (fsyncWhy ? fsyncWhy + ' / ' : '') + '目标: ' + f2.why;
     return { fsyncWhy };
@@ -135,7 +137,7 @@ function bodyFragsOf(k, body) {
   let hit = fragCache.get(k);
   if (!hit || hit.body !== body) {
     hit = { body, keyFrag: JSON.stringify(k), bodyFrag: JSON.stringify(body) };
-    if (fragCache.size >= FRAG_CACHE_MAX) fragCache.clear();
+    if (fragCache.size >= FRAG_CACHE_MAX || body.length > 1024 * 1024) fragCache.clear();
     fragCache.set(k, hit);
   }
   return hit;
@@ -152,7 +154,7 @@ const checksumOf = keys => {
   const sorted = Object.keys(keys).sort();
   for (let i = 0; i < sorted.length; i++) {
     if (i) h.update(',');
-    const f = bodyFragsOf(sorted[i], keys[sorted[i]].body);
+    const f = bodyFragsOf(sorted[i], String((keys[sorted[i]] && keys[sorted[i]].body) || ''));
     h.update('['); h.update(f.keyFrag); h.update(','); h.update(f.bodyFrag); h.update(']');
   }
   h.update(']');
@@ -186,6 +188,11 @@ function createStateStore(opts) {
   /* 状态表修订号：每次真改内存表 +1。快照的「内容没变」判断只看它，
      不必每次都把全库读一遍才知道有没有变。 */
   let rev = 0;
+  const subscribers = new Set();
+  const notifySubscribers = changed => { for (const fn of subscribers) { try { fn(changed); } catch (e) { log('[data] 变更订阅异常：' + e.message); } } };
+  const validKeys = keys => !!keys && typeof keys === 'object' && !Array.isArray(keys)
+    && Object.entries(keys).every(([k, v]) => DATA_KEY_RE.test(k) && v && typeof v === 'object'
+      && typeof v.body === 'string' && Number.isFinite(Number(v.size)) && Number.isFinite(Number(v.mtime)));
 
   function load() {
     if (state) return state;
@@ -199,7 +206,7 @@ function createStateStore(opts) {
     }
     let v = null;
     try { v = JSON.parse(raw); } catch { v = null; }
-    if (!v || v.version !== STATE_VERSION || !v.keys || typeof v.keys !== 'object'
+    if (!v || v.version !== STATE_VERSION || !validKeys(v.keys)
       || typeof v.checksum !== 'string' || checksumOf(v.keys) !== v.checksum) {
       degraded = 'state.json 校验不通过（内容坏了或版本不对）：已拒绝写入，先到「数据与备份」从快照恢复';
       log('[data] ' + degraded);
@@ -209,13 +216,18 @@ function createStateStore(opts) {
     state = v;
     return state;
   }
-  function persist() {
-    if (degraded) throw new Error(degraded);
-    const next = { version: STATE_VERSION, updatedAt: Date.now(), checksum: checksumOf(state.keys), keys: state.keys };
+  /* 落盘成功才提交内存：先按候选表拼整包写盘，写成才换 state 并通知订阅者。
+     写失败时内存仍是旧表，下一次成功写不会把这次失败的修改偷偷带上。 */
+  function persist(nextKeys, changed, allowDegraded) {
+    if (degraded && !allowDegraded) throw new Error(degraded);
+    const keys = nextKeys || state.keys;
+    const next = { version: STATE_VERSION, updatedAt: Date.now(), checksum: checksumOf(keys), keys };
     const { fsyncWhy } = atomicWrite(statePath(), serializeState(next));
     state = next;
+    if (allowDegraded) degraded = '';
     rev++;
     if (fsyncWhy) { fsyncDegraded = fsyncWhy; log('[data] state.json 落盘同步退化：' + fsyncWhy); }
+    notifySubscribers(changed || Object.keys(keys));
     return next;
   }
   function readKey(key) {
@@ -255,9 +267,9 @@ function createStateStore(opts) {
       return { key: k, size: old.size, mtime: old.mtime };
     }
     noteSnapshot('before-overwrite', { key: k });
-    s.keys[k] = { body: text, size: Buffer.byteLength(text), mtime: Date.now() };
-    persist();
-    return { key: k, size: s.keys[k].size, mtime: s.keys[k].mtime };
+    const entry = { body: text, size: Buffer.byteLength(text), mtime: Date.now() };
+    persist({ ...s.keys, [k]: entry }, [k]);
+    return { key: k, size: entry.size, mtime: entry.mtime };
   }
   /* 一次改多键、只落一次盘。DataSync 突发窗口里常有几把键同时到期（用量、余额、
      任务账、skills 各写各的），逐把走 writeKey 就是逐把 11MB 原子重写 + 逐把快照。
@@ -291,11 +303,12 @@ function createStateStore(opts) {
       }) };
     }
     noteSnapshot('before-batch-overwrite', { keys: changed.map(x => x.k) });
-    for (const { k, text } of changed) s.keys[k] = { body: text, size: Buffer.byteLength(text), mtime: now };
-    persist();
+    const nextKeys = { ...s.keys };
+    for (const { k, text } of changed) nextKeys[k] = { body: text, size: Buffer.byteLength(text), mtime: now };
+    persist(nextKeys, changed.map(x => x.k));
     return {
       written: changed.length,
-      results: staged.map(({ k }) => ({ key: k, size: s.keys[k].size, mtime: s.keys[k].mtime })),
+      results: staged.map(({ k }) => ({ key: k, size: state.keys[k].size, mtime: state.keys[k].mtime })),
     };
   }
   function deleteKey(key, noBak) {
@@ -305,26 +318,29 @@ function createStateStore(opts) {
     if (degraded) throw new Error(degraded);
     if (!s.keys[k]) return false;
     if (!noBak) noteSnapshot('before-delete', { key: k });
-    delete s.keys[k];
-    persist();
+    const nextKeys = { ...s.keys };
+    delete nextKeys[k];
+    fragCache.delete(k);
+    persist(nextKeys, [k]);
     return true;
   }
+  /* 恢复是降级状态下唯一允许的写：候选表先在内存拼好并逐项校验，
+     原子写成功才提交并解除降级；失败则旧状态与降级标记原样保留。 */
   function restoreKeys(next, only) {
     const s = load();
-    if (degraded) throw new Error(degraded);
-    const keys = { ...s.keys };
+    const keys = degraded ? {} : { ...s.keys };
     let written = 0;
+    const changed = [];
     for (const [k, v] of Object.entries(next || {})) {
       if (!DATA_KEY_RE.test(k)) continue;
       if (only && !only.includes(k)) continue;
-      const body = String(v && v.body != null ? v.body : v);
+      const body = v && typeof v === 'object' ? v.body : v;
+      if (typeof body !== 'string' || body.includes(String.fromCharCode(0))) continue;
       keys[k] = { body, size: Buffer.byteLength(body), mtime: Date.now() };
-      written++;
+      written++; changed.push(k);
     }
-    state = { version: STATE_VERSION, updatedAt: Date.now(), checksum: checksumOf(keys), keys };
-    const { fsyncWhy } = atomicWrite(statePath(), serializeState(state));
-    rev++;
-    if (fsyncWhy) { fsyncDegraded = fsyncWhy; log('[data] 恢复落盘同步退化：' + fsyncWhy); }
+    if (degraded && !written) throw new Error(degraded + '；恢复包里没有可用的业务键');
+    persist(keys, changed, true);
     return written;
   }
   /* ---------- 一次性搬迁：旧的一堆 <key>.json / .bak.json 合成 state.json ----------
@@ -355,13 +371,12 @@ function createStateStore(opts) {
       keys[rawKey] = { body, size: Buffer.byteLength(body), mtime: st ? st.mtimeMs : Date.now() };
       toMove.push(f);
     }
-    state = { version: STATE_VERSION, updatedAt: Date.now(), checksum: checksumOf(keys), keys };
-    atomicWrite(statePath(), serializeState(state));
-    rev++;
+    const stagedState = { version: STATE_VERSION, updatedAt: Date.now(), checksum: checksumOf(keys), keys };
+    atomicWrite(statePath(), serializeState(stagedState));
     let back;
     try { back = JSON.parse(fs.readFileSync(statePath(), 'utf8')); }
     catch (e) { throw new Error('迁移回读 state.json 失败：' + e.message); }
-    if (back.checksum !== state.checksum || Object.keys(back.keys || {}).length !== Object.keys(keys).length) {
+    if (back.checksum !== stagedState.checksum || Object.keys(back.keys || {}).length !== Object.keys(keys).length) {
       throw new Error('迁移回读校验不通过：键数或校验和对不上，旧文件一个都没动');
     }
     for (const k of Object.keys(keys)) {
@@ -369,6 +384,9 @@ function createStateStore(opts) {
         throw new Error('迁移回读校验不通过：' + k + ' 内容不一致，旧文件一个都没动');
       }
     }
+    state = stagedState;
+    rev++;
+    migrationLegacy = { keys: Object.keys(legacyBaks).length, baks: legacyBaks, migrated: Object.keys(keys).length };
     const staging = path.join(dir, '.migration-' + Date.now());
     fs.mkdirSync(staging, { recursive: true });
     for (const f of toMove) renameWithRetry(path.join(dir, f), path.join(staging, f));
@@ -377,7 +395,6 @@ function createStateStore(opts) {
       catch (e) { throw new Error('迁移暂存目录里的 ' + f + ' 删不掉（' + e.message + '），请手动清理 ' + staging); }
     }
     try { fs.rmdirSync(staging); } catch { /* 空目录留着不影响数据 */ }
-    migrationLegacy = { keys: Object.keys(legacyBaks).length, baks: legacyBaks, migrated: Object.keys(keys).length };
     log('[data] 已把 ' + Object.keys(keys).length + ' 份旧数据键与 ' + Object.keys(legacyBaks).length
       + ' 份旧备份合成 state.json，旧文件已删除');
   }
@@ -410,6 +427,9 @@ function createStateStore(opts) {
         try {
           const j = JSON.parse(buf.toString('utf8') || '{}');
           const items = Array.isArray(j && j.items) ? j.items : [];
+          const owned = k => String(k || '').startsWith('__')
+            || ['asr', 'asr-jobs', 'search', 'skills'].includes(String(k || ''));
+          if (items.some(it => owned(it && it.key))) throw new Error('批量写入里有服务端管理的键，已整批拒绝');
           const r = writeKeys(items.map(it => ({ key: it && it.key, body: it && it.body })));
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ ok: true, written: r.written, results: r.results }));
@@ -429,6 +449,14 @@ function createStateStore(opts) {
       return true;
     }
     const key = safeDecode(req.url.slice('/data/'.length).split('?')[0]);
+    /* 服务端自有键不经通用视图直读直写：密钥类与内部键各有自己的接口与不变量。 */
+    const serverOwned = k => k.startsWith(INTERNAL_PREFIX)
+      || ['asr', 'asr-jobs', 'search', 'skills'].includes(k);
+    if (key !== 'batch' && serverOwned(key)) {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: '这份数据由服务端管理，请走它自己的设置接口' } }));
+      return true;
+    }
     if (!DATA_KEY_RE.test(key)) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end('{"error":"非法的数据键名"}');
@@ -470,9 +498,8 @@ function createStateStore(opts) {
     }
     if (req.method === 'DELETE') {
       const q = req.url.split('?')[1] || '';
-      const nobak = /(^|&)nobak=1(&|$)/.test(q);
       try {
-        deleteKey(key, nobak);
+        deleteKey(key, false);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end('{"ok":true}');
       } catch (e) {
@@ -498,6 +525,7 @@ function createStateStore(opts) {
     setSnapshotHook(fn) { snapshotHook = fn; },
     pauseSnapshots(fn) { snapshotsPaused = true; try { return fn(); } finally { snapshotsPaused = false; } },
     revision() { return rev; },
+    subscribe(fn) { subscribers.add(fn); return () => subscribers.delete(fn); },
     CLOUD_STATE_KEY, CLOUD_BASE_KEY,
   };
 }
@@ -548,12 +576,29 @@ function createBackupStore(opts) {
       cache = { version: BACKUP_VERSION, snapshots: [] };
       return cache;
     }
-    cache = v;
+    const good = v.snapshots.filter(s => s && typeof s === 'object' && typeof s.id === 'string'
+      && s.body && typeof s.body === 'object' && typeof s.checksum === 'string');
+    if (good.length !== v.snapshots.length) {
+      degraded = 'backup.json 里有形状不对的快照条目：已隔离坏文件后重建，好快照保留';
+      log('[backup] ' + degraded);
+    }
+    cache = { version: BACKUP_VERSION, snapshots: good };
     return cache;
   }
-  function persist() {
-    if (degraded) throw new Error(degraded);
-    const { fsyncWhy } = atomicWrite(file(), JSON.stringify(cache));
+  /* 坏 backup.json 不许把整机砖掉：隔离改名保留原字节，再以当前内存里的好快照重建。 */
+  function quarantine() {
+    try {
+      const bad = file() + '.bad-' + Date.now();
+      if (fs.existsSync(file())) renameWithRetry(file(), bad);
+      log('[backup] 坏的 backup.json 已隔离到 ' + path.basename(bad));
+    } catch (e) { log('[backup] 隔离坏 backup.json 失败：' + e.message); }
+    degraded = '';
+  }
+  function persist(next) {
+    if (degraded) quarantine();
+    const target = next || cache;
+    const { fsyncWhy } = atomicWrite(file(), JSON.stringify(target));
+    cache = target;
     if (fsyncWhy) log('[backup] 落盘同步退化：' + fsyncWhy);
   }
   /* 名字带语义：合并进来的几个模块里本来就有 collect / find / status / reply 这些通用短名，
@@ -589,23 +634,26 @@ function createBackupStore(opts) {
     const keys = stateStore.state.keys;
     const state = {};
     for (const k of Object.keys(keys).sort()) state[k] = { body: keys[k].body, size: keys[k].size, mtime: keys[k].mtime };
-    let assetsIndex = null;
+    let assetsIndex = null, incomplete = [];
     try { assetsIndex = fs.readFileSync(path.join(dataDirPath(), 'local-assets', 'index.json'), 'utf8'); }
-    catch { /* 还没建过资产索引：不是错误 */ }
+    catch (e) { if (!absent(e)) incomplete.push('资产索引读不出来：' + e.message); }
     const promptPack = { files: [], skipped: 0, bytes: 0 };
     try {
       const dir = prompts.promptsDefaultDir();
-      for (const f of prompts.promptFileList(dir)) {
-        if (promptPack.files.length >= PROMPT_PACK_MAX_FILES || promptPack.bytes >= PROMPT_PACK_MAX_BYTES) { promptPack.skipped++; continue; }
+      /* 超限时保最新归档：按 mtime 降序收，丢的是最旧的。 */
+      const list = prompts.promptFileList(dir).slice().sort((a, b) => b.mtime - a.mtime);
+      for (const f of list) {
+        if (promptPack.files.length >= PROMPT_PACK_MAX_FILES || promptPack.bytes + f.size > PROMPT_PACK_MAX_BYTES) { promptPack.skipped++; continue; }
         try {
           const text = fs.readFileSync(path.join(dir, f.name), 'utf8');
           promptPack.files.push({ name: f.name, text });
-          promptPack.bytes += text.length;
-        } catch { promptPack.skipped++; }
+          promptPack.bytes += Buffer.byteLength(text, 'utf8');
+        } catch (e) { promptPack.skipped++; incomplete.push('归档读不出来：' + f.name); }
       }
-    } catch { /* 归档目录还没建：不是错误 */ }
+      if (promptPack.skipped) incomplete.push('归档超出整包上限，未带上 ' + promptPack.skipped + ' 份');
+    } catch (e) { if (!absent(e)) incomplete.push('归档目录读不出来：' + e.message); }
     return {
-      state, assetsIndex, prompts: promptPack,
+      state, assetsIndex, prompts: promptPack, incomplete,
       cloud: { state: stateStore.readKey(CLOUD_STATE_KEY), baseline: stateStore.readKey(CLOUD_BASE_KEY) },
       legacyBaks: (extra && extra.legacyBaks) || null,
       key: (extra && extra.key) || '',
@@ -642,7 +690,6 @@ function createBackupStore(opts) {
   };
   function createSnapshot(reason, extra) {
     const c = load();
-    if (degraded) throw new Error(degraded);
     const force = !!(extra && extra.force) || FORCED_SNAPSHOT_REASONS.has(String(reason));
     const latest = c.snapshots[0];
     /* 10 分钟窗口先判：窗口内的覆盖本来就不落新快照（最新那份就是撤销点），
@@ -661,15 +708,14 @@ function createBackupStore(opts) {
       /* 强制类正文带 legacyBaks 这类令牌外的变数，别让它进缓存。 */
       if (!force) snapMemo = { token, body, checksum };
     }
-    if (latest && latest.checksum === checksum && !force) return { created: false, id: latest.id, why: '内容没变' };
+    if (latest && latest.checksum === checksum && !(extra && extra.legacyBaks)) return { created: false, id: latest.id, why: '内容没变' };
     const snap = {
       id: 'snap-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
       ts: Date.now(), reason: String(reason || 'auto'), checksum, body,
     };
-    c.snapshots.unshift(snap);
-    if (c.snapshots.length > MAX_SNAPSHOTS) c.snapshots.length = MAX_SNAPSHOTS;
+    const next = { version: BACKUP_VERSION, snapshots: [snap].concat(c.snapshots).slice(0, MAX_SNAPSHOTS) };
+    persist(next);
     snapRev++;
-    persist();
     lastAutoAt = Date.now();
     log('[backup] 已留快照 ' + snap.id + '（' + snap.reason + '，' + Object.keys(body.state).length + ' 个键）');
     return { created: true, id: snap.id, ts: snap.ts, reason: snap.reason, keys: Object.keys(body.state).length };
@@ -685,7 +731,7 @@ function createBackupStore(opts) {
     if (verifyMemo && verifyMemo.forCache === c && verifyMemo.atRev === snapRev) return verifyMemo.result;
     const bad = [];
     for (const s of c.snapshots) {
-      if (!s || !s.body || s.checksum !== checksumOfSnapshot(s.body)) bad.push(s && s.id);
+      if (!s || typeof s !== 'object' || !s.body || typeof s.body !== 'object' || s.checksum !== checksumOfSnapshot(s.body)) bad.push((s && s.id) || '(无 id)');
     }
     const result = { ok: bad.length === 0, bad, count: c.snapshots.length, degraded };
     verifyMemo = { forCache: c, atRev: snapRev, result };
@@ -696,6 +742,8 @@ function createBackupStore(opts) {
       id: s.id, ts: s.ts, reason: s.reason, checksum: s.checksum,
       keys: Object.keys((s.body && s.body.state) || {}).length,
       prompts: ((s.body && s.body.prompts && s.body.prompts.files) || []).length,
+      promptsSkipped: (s.body && s.body.prompts && s.body.prompts.skipped) || 0,
+      incomplete: (s.body && s.body.incomplete) || [],
       assetsIndex: !!(s.body && s.body.assetsIndex),
     }));
   }
@@ -707,8 +755,7 @@ function createBackupStore(opts) {
   function preview(id) {
     const snap = snapshotById(id);
     if (!snap) throw new Error('没有这份快照');
-    const v = verify();
-    if (!v.ok) throw new Error('快照校验不通过，已拒绝恢复：' + v.bad.join('、'));
+    if (!snap.body || snap.checksum !== checksumOfSnapshot(snap.body)) throw new Error('这份快照的校验和对不上，已拒绝恢复');
     const cur = stateStore.state.keys;
     const pack = snap.body.state || {};
     let overwrite = 0, add = 0, same = 0;
@@ -721,6 +768,8 @@ function createBackupStore(opts) {
     return {
       id: snap.id, ts: snap.ts, reason: snap.reason, overwrite, add, same, kept,
       prompts: (snap.body.prompts && snap.body.prompts.files || []).length,
+      promptsSkipped: (snap.body.prompts && snap.body.prompts.skipped) || 0,
+      incomplete: snap.body.incomplete || [],
       assetsIndex: !!snap.body.assetsIndex,
       text: '快照 ' + snap.ts + '（' + snap.reason + '）：将覆盖 ' + overwrite + ' 项、补回 ' + add
         + ' 项、' + same + ' 项一致；不在快照里的当前数据 ' + kept + ' 项保留，不会被删；'
@@ -734,8 +783,9 @@ function createBackupStore(opts) {
       if (wanted && !wanted.includes(k)) continue;
       next[k] = val;
     }
-    /* 恢复前那一份必须在写任何东西之前落盘，且强制新增；写回过程不再逐键留快照。 */
-    createSnapshot('before-restore', { force: true });
+    /* 恢复前那一份必须在写任何东西之前落盘，且强制新增；写回过程不再逐键留快照。
+       状态已降级时当前表是空的：留它只会轮转掉好快照，这一步跳过。 */
+    if (!stateStore.degraded) createSnapshot('before-restore', { force: true });
     let written = 0, failed = 0, promptsRestored = 0, promptsDup = 0, promptsBad = 0, assetsOk = false;
     stateStore.pauseSnapshots(() => {
       try { written = stateStore.restoreKeys(next); }
@@ -769,15 +819,14 @@ function createBackupStore(opts) {
   function restore(input) {
     const snap = snapshotById(input && input.snapshot);
     if (!snap) throw new Error('没有这份快照');
-    const v = verify();
-    if (!v.ok) throw new Error('快照校验不通过，已拒绝恢复：' + v.bad.join('、'));
-    if (snap.checksum !== checksumOfSnapshot(snap.body)) throw new Error('这份快照的校验和对不上，已拒绝恢复');
+    if (!snap.body || snap.checksum !== checksumOfSnapshot(snap.body)) throw new Error('这份快照的校验和对不上，已拒绝恢复');
     const wanted = input && Array.isArray(input.keys) && input.keys.length ? input.keys : null;
     return restoreBody(snap.body, wanted);
   }
   function restorePack(pack) {
     if (!pack || pack.version !== BACKUP_VERSION) throw new Error('整包备份版本不对，已拒绝导入');
     const body = { state: pack.state, assetsIndex: pack.assetsIndex, prompts: pack.prompts,
+      ...(pack.incomplete ? { incomplete: pack.incomplete } : {}),
       cloud: pack.cloud, legacyBaks: pack.legacyBaks || null, key: '' };
     if (pack.checksum !== checksumOfSnapshot(body)) throw new Error('整包备份校验和对不上，已拒绝导入');
     return restoreBody(body, null);
@@ -793,7 +842,7 @@ function createBackupStore(opts) {
       verified: v.ok, bad: v.bad,
       lastAt: c.snapshots[0] ? c.snapshots[0].ts : 0,
       stateDegraded: stateStore.degraded, fsyncDegraded: stateStore.fsyncDegraded,
-      legacy: stateStore.migrationLegacy || null,
+      legacy: stateStore.migrationLegacy ? { keys: stateStore.migrationLegacy.keys, migrated: stateStore.migrationLegacy.migrated } : null,
     };
   }
   function exportPack() {
@@ -806,10 +855,10 @@ function createBackupStore(opts) {
     const cmd = pn === '/backup' ? 'status' : pn.slice('/backup/'.length);
     const backupReply = (code, obj) => sendJson(res, code, obj);
     if (cmd === 'status' && req.method === 'GET') { backupReply(200, backupStatus()); return true; }
-    if (cmd === 'export' && req.method === 'GET') { backupReply(200, { ok: true, pack: exportPack() }); return true; }
+    if (cmd === 'export' && req.method === 'GET') { backupReply(200, { ok: true, containsSecrets: true, pack: exportPack() }); return true; }
     if (cmd === 'verify' && req.method === 'POST') { backupReply(200, { ok: true, ...verify() }); return true; }
     if (req.method !== 'POST') { fail(res, 405, '不支持的请求：' + req.method + ' ' + pn); return true; }
-    opts.readBody(req, res, 2 * 1024 * 1024).then(raw => {
+    opts.readBody(req, res, cmd === 'import' ? 192 * 1024 * 1024 : 2 * 1024 * 1024).then(raw => {
       if (raw == null) return;
       let body = {};
       try { body = JSON.parse(raw.toString('utf8') || '{}'); } catch { body = {}; }
@@ -896,14 +945,20 @@ function normSegments(raw) {
     const start = Math.max(0, Number(s && s.start) || 0);
     const end = Math.max(start, Number(s && s.end) || start);
     const text = String((s && s.text) == null ? '' : s.text).replace(/\s+/g, ' ').trim();
-    return { start, end, text };
+    return { start, end, text: text.slice(0, 2000) };
   }).filter(s => s.text);
 }
 
 function createAsrStore(opts) {
   const dataDir = opts.dataDir;
   const readKey = opts.readKey;
-  const writeKey = opts.writeKey;
+  let ownWrite = 0;
+  const writeKey = (k, v) => { ownWrite++; try { return opts.writeKey(k, v); } finally { ownWrite--; } };
+  if (opts.subscribe) opts.subscribe(changed => {
+    if (ownWrite) return;
+    if (changed.includes('asr')) settings = null;
+    if (changed.includes('asr-jobs')) jobs = null;
+  });
   const log = opts.log || (() => {});
   const settingsPath = path.join(dataDir, 'asr.json');
   const jobsPath = path.join(dataDir, 'asr-jobs.json');
@@ -948,9 +1003,9 @@ function createAsrStore(opts) {
   };
   const saveSettings = () => {
     const s = loadSettings();
-    s.revision = (Number(s.revision) || 0) + 1;
-    s.updatedAt = new Date().toISOString();
-    atomic(settingsPath, s);
+    const next = { ...s, service: { ...s.service }, revision: (Number(s.revision) || 0) + 1, updatedAt: new Date().toISOString() };
+    atomic(settingsPath, next);
+    settings = next;
     return publicSettings();
   };
   const publicSettings = () => {
@@ -996,8 +1051,11 @@ function createAsrStore(opts) {
       if (!isHttpUrl(url)) throw new Error('接口地址要以 http:// 或 https:// 开头');
       s.service.baseUrl = url;
     }
+    if (svc.key != null && String(svc.key).trim().length > 500) throw new Error('密钥太长（超过 500 字符），请检查是不是粘错了内容');
+    const prevBase = base.service.baseUrl;
     if (p.clearKey === true) s.service.key = '';
     else if (svc.key != null && String(svc.key).trim()) s.service.key = cleanStr(svc.key, 500);
+    if (s.service.baseUrl !== prevBase && !(svc.key != null && String(svc.key).trim())) s.service.key = '';
     /* 换在线服务商：接口地址 / 型号 / 单独那把密钥都属于「上一家」，一并作废。
        不清的话，上一家的密钥会带着 Authorization 发到新那家的地址上，
        上一家的自定义地址也会顶掉新那家声明的默认端点。同一趟显式给了新值就以新值为准。 */
@@ -1006,8 +1064,8 @@ function createAsrStore(opts) {
       if (svc.model == null) s.service.model = '';
       if (p.clearKey !== true && !String(svc.key == null ? '' : svc.key).trim()) s.service.key = '';
     }
-    Object.assign(base, s);
-    return saveSettings();
+    settings = s;
+    try { return saveSettings(); } catch (e) { settings = base; throw e; }
   };
 
   const normJob = raw => {
@@ -1019,7 +1077,7 @@ function createAsrStore(opts) {
       state,
       progress: Math.max(0, Math.min(1, Number(j.progress) || 0)),
       segments,
-      srt: state === 'done' ? (String(j.srt || '') || toSrt(segments)) : '',
+      srt: state === 'done' ? (String(j.srt || '').slice(0, 2000000) || toSrt(segments)) : '',
       error: cleanStr(j.error, 800),
       sourceHash: cleanStr(j.sourceHash, 40),
       route: cleanStr(j.route, 20),
@@ -1057,7 +1115,10 @@ function createAsrStore(opts) {
   const persistJobs = () => {
     const all = Object.values(loadJobs()).sort((a, b) => b.updatedAt - a.updatedAt);
     const keep = {};
-    for (const j of all.slice(0, JOB_KEEP)) keep[j.id] = j;
+    for (const j of all) {
+      if (Object.keys(keep).length >= JOB_KEEP && j.state !== 'running' && j.state !== 'queued') continue;
+      keep[j.id] = j;
+    }
     jobs = keep;
     atomicJobs({ revision: 1, items: keep });
   };
@@ -1171,7 +1232,9 @@ function urlOk(v) {
 function createSearchStore(opts) {
   const dataDir = opts.dataDir;
   const readKey = opts.readKey;
-  const writeKey = opts.writeKey;
+  let ownWrite = 0;
+  const writeKey = (k, v) => { ownWrite++; try { return opts.writeKey(k, v); } finally { ownWrite--; } };
+  if (opts.subscribe) opts.subscribe(changed => { if (!ownWrite && changed.includes('search')) cur = null; });
   const log = opts.log || (() => {});
   const file = path.join(dataDir, 'search.json');
   let cur = null;
@@ -1199,9 +1262,9 @@ function createSearchStore(opts) {
   const atomic = obj => writeKey('search', JSON.stringify(obj, null, 2));
   const persist = () => {
     const s = load();
-    s.revision = (Number(s.revision) || 0) + 1;
-    s.updatedAt = new Date().toISOString();
-    atomic(s);
+    const next = { ...s, revision: (Number(s.revision) || 0) + 1, updatedAt: new Date().toISOString() };
+    atomic(next);
+    cur = next;
     return pub();
   };
   const pub = () => {
@@ -1243,8 +1306,11 @@ function createSearchStore(opts) {
       if (!urlOk(base)) throw new Error('接口地址要以 http:// 或 https:// 开头');
       s.baseUrl = base;
     }
+    if (o.key != null && String(o.key).trim().length > 500) throw new Error('密钥太长（超过 500 字符），请检查是不是粘错了内容');
+    const prevBase = base.baseUrl;
     if (o.clearKey === true) s.key = '';
     else if (o.key != null && String(o.key).trim()) s.key = clean(o.key, 500);
+    if (s.baseUrl !== prevBase && !(o.key != null && String(o.key).trim())) s.key = '';
     /* 换搜索服务：接口地址 / 对话型号 / 单独那把密钥都属于「上一家」，一并作废。
        不清的话，上一家的密钥会被发到新那家的域名上（Tavily 与供应商两个方向都会漏），
        上一家的接口地址也会顶掉新那家声明的默认地址。同一趟显式给了新值就以新值为准。 */
@@ -1254,8 +1320,8 @@ function createSearchStore(opts) {
       if (o.clearKey !== true && !String(o.key == null ? '' : o.key).trim()) s.key = '';
       if (o.credentialSource == null) s.credentialSource = 'channel';
     }
-    Object.assign(base, s);
-    return persist();
+    cur = s;
+    try { return persist(); } catch (e) { cur = base; throw e; }
   };
   return { file, settings: pub, raw: load, patch };
 }
@@ -1306,7 +1372,9 @@ function parseFrontmatter(text) {
 function createSkillsStore(opts) {
   const root = opts.root;
   const readKey = opts.readKey;
-  const writeKey = opts.writeKey;
+  let ownWrite = 0;
+  const writeKey = (k, v) => { ownWrite++; try { return opts.writeKey(k, v); } finally { ownWrite--; } };
+  if (opts.subscribe) opts.subscribe(changed => { if (!ownWrite && changed.includes('skills')) state = null; });
   const builtinDir = path.join(root, 'skills');
   /* 用户 Skill 目录默认在项目里；隔离实例用 SKILLS_DIR 指出去 ——
      否则 e2e 安装的测试 Skill 会直接写进用户真实的那一份。 */
@@ -1437,15 +1505,29 @@ function createSkillsStore(opts) {
     if (files.length > 50) throw new Error('文件超过 50 个');
     let total = 0;
     const out = [];
+    const seen = new Set();
     for (const f of files) {
-      const rel = String(f.path || '').replace(/\\/g, '/');
-      if (!rel || rel.startsWith('/') || rel.includes('..') || /^[a-z]:/i.test(rel)) throw new Error('非法路径：' + rel);
+      const raw = String(f.path || '').replace(/\\/g, '/');
+      const segs = raw.split('/').filter(x => x && x !== '.');
+      const rel = segs.join('/');
+      if (!rel || raw.startsWith('/') || segs.includes('..') || /^[a-z]:/i.test(raw)) throw new Error('非法路径：' + raw);
       const ext = path.extname(rel).toLowerCase();
       if (!ALLOWED_EXT.has(ext)) throw new Error('不允许的文件类型：' + rel);
       const text = String(f.text == null ? '' : f.text);
       total += Buffer.byteLength(text, 'utf8');
       if (total > 5 * 1024 * 1024) throw new Error('解压后超过 5MB');
       out.push({ rel, text });
+    }
+    if (out.filter(f => f.rel.split('/').pop().toLowerCase() === 'skill.md').length > 1) {
+      throw new Error('安装包里有多份 SKILL.md，已拒绝');
+    }
+    /* 前缀剥离后的目标路径大小写不敏感去重：重复即拒，校验的那一份就是落盘的那一份。 */
+    const main0 = out.find(f => f.rel === 'SKILL.md') || out.find(f => /^[^/]+\/SKILL\.md$/.test(f.rel));
+    const prefix0 = main0 && main0.rel.includes('/') ? main0.rel.slice(0, main0.rel.lastIndexOf('/') + 1) : '';
+    for (const f of out) {
+      const target = (f.rel.startsWith(prefix0) ? f.rel.slice(prefix0.length) : f.rel).toLowerCase();
+      if (seen.has(target)) throw new Error('安装包里有重复文件：' + f.rel);
+      seen.add(target);
     }
     return out;
   };
@@ -1477,6 +1559,11 @@ function createSkillsStore(opts) {
         fs.mkdirSync(path.dirname(dest), { recursive: true });
         atomicWrite(dest, f.text);        // 落盘（fsync）之后才允许那次目录 swap，否则掉电后 swap 过去的是半个文件
       }
+      /* 落盘后从 tmp 重新解析复核：校验对象与最终文件必须是同一份。 */
+      const landed = parseFrontmatter(fs.readFileSync(path.join(tmp, 'SKILL.md'), 'utf8')).meta;
+      if (String(landed.id || '') !== id || String(landed.contract || '') !== String(meta.contract || '')) {
+        throw new Error('Skill 落盘复核不一致，安装已中止：' + id);
+      }
       let bak = '';
       if (cur) {
         bak = dst + '.bak-' + Date.now();
@@ -1494,6 +1581,11 @@ function createSkillsStore(opts) {
         if (bak) { try { renameWithRetry(bak, dst); } catch {} }
         throw new Error('Skill 目录换不到位（' + ((e && e.code) || '') + ' ' + ((e && e.message) || e) + '）：' + id + ' 已保持原样');
       }
+      /* 旧版本备份只留最近一份，更老的清掉（不无限堆积）。 */
+      try {
+        const baks = fs.readdirSync(userDir).filter(n => n.startsWith(id + '.bak-')).sort();
+        for (const n of baks.slice(0, -1)) fs.rmSync(path.join(userDir, n), { recursive: true, force: true });
+      } catch {}
       const st = loadState();
       let displaced = [];
       if (!opts2.keepState) {
@@ -1533,8 +1625,9 @@ function createSkillsStore(opts) {
   /* 根目录内的文本文件：列表 / 读取 / 整包哈希。
      路径规范化、扩展名、大小与行数上限都只在这里判一次；路由与助手不另写一套。 */
   const safeRel = rel => {
-    const s = String(rel || '').replace(/\\/g, '/');
-    if (!s || s.startsWith('/') || s.includes('..') || /^[a-z]:/i.test(s)) return '';
+    const raw = String(rel || '').replace(/\\/g, '/');
+    const s = raw.split('/').filter(x => x && x !== '.').join('/');
+    if (!s || raw.startsWith('/') || raw.split('/').includes('..') || /^[a-z]:/i.test(raw)) return '';
     if (!ALLOWED_EXT.has(path.extname(s).toLowerCase())) return '';
     return s;
   };
@@ -1542,17 +1635,22 @@ function createSkillsStore(opts) {
     const x = get(id);
     if (!x) throw new Error('没有这个 Skill');
     const out = [];
-    const walk = (dir, base) => {
+    const walk = (dir, base, depth) => {
+      if (depth > 8 || out.length >= 200) return;
       for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (ent.isSymbolicLink()) continue;
         const full = path.join(dir, ent.name);
         const rel = path.relative(base, full).replace(/\\/g, '/');
-        if (ent.isDirectory()) { walk(full, base); continue; }
+        if (ent.isDirectory()) { walk(full, base, depth + 1); continue; }
         if (!ent.isFile() || !safeRel(rel)) continue;
+        const st = fs.statSync(full);
+        if (st.size > 5 * 1024 * 1024) continue;
         const buf = fs.readFileSync(full);
         out.push({ path: rel, size: buf.length, hash: crypto.createHash('sha1').update(buf).digest('hex') });
+        if (out.length >= 200) return;
       }
     };
-    walk(x.dir, x.dir);
+    walk(x.dir, x.dir, 0);
     return out.sort((a, b) => a.path.localeCompare(b.path));
   };
   const skillHash = id => crypto.createHash('sha1')
@@ -1564,6 +1662,11 @@ function createSkillsStore(opts) {
     if (!rel) throw new Error('非法文件（只读 Skill 目录下的 .md / .txt / .json）');
     const full = path.join(x.dir, rel);
     if (!full.startsWith(x.dir + path.sep)) throw new Error('非法文件');
+    try {
+      const realDir = fs.realpathSync(x.dir);
+      const realFull = fs.realpathSync(full);
+      if (!realFull.startsWith(realDir + path.sep)) throw new Error('非法文件');
+    } catch (e) { if (e.message === '非法文件') throw e; throw new Error('没有这个文件：' + rel); }
     let st;
     try { st = fs.statSync(full); } catch { throw new Error('没有这个文件：' + rel); }
     if (!st.isFile()) throw new Error('不是文件：' + rel);
@@ -1662,6 +1765,7 @@ function createPromptsStore(opts) {
       rows = Array.isArray(a) ? a : null;
     } catch { rows = null; }
     if (!rows) { indexMemo.delete(key); return null; }
+    if (indexMemo.size > 32) indexMemo.clear();
     indexMemo.set(key, { mt: st.mtimeMs, size: st.size, rows });
     return rows;
   }
@@ -1698,8 +1802,8 @@ function createPromptsStore(opts) {
   function promptMetaOf(file) {
     try {
       const fd = fs.openSync(file, 'r');
-      const buf = Buffer.alloc(1024);
-      const n = fs.readSync(fd, buf, 0, 1024, 0);
+      const buf = Buffer.alloc(8192);
+      const n = fs.readSync(fd, buf, 0, 8192, 0);
       fs.closeSync(fd);
       return parseFrontMatter(buf.slice(0, n).toString('utf8'));
     } catch { return null; }
@@ -1758,6 +1862,7 @@ function createPromptsStore(opts) {
         p: o.provider || '', m: o.model || '', i: o.task || '',
         pl: o.lang || '', pal: o.alt_lang || '' });
     });
+    if (metaScans.size > 32) metaScans.clear();
     metaScans.set(key, { at: Date.now(), rows });
     return rows;
   }
@@ -1920,7 +2025,7 @@ function createPromptsStore(opts) {
         if (task) fm.push('task: ' + task);
         if (promptLang) fm.push('lang: ' + promptLang);
         if (promptAltLang) fm.push('alt_lang: ' + promptAltLang);
-        metaKeys.forEach(k => fm.push(fileSafe(k, 24) + ': ' + oneLine(meta[k]).slice(0, 120)));
+        metaKeys.filter(k => !['title','type','ts','time','provider','model','task','lang','alt_lang'].includes(k)).forEach(k => fm.push(fileSafe(k, 24) + ': ' + oneLine(meta[k]).slice(0, 120)));
         fm.push('---');
         const body = ['', '# ' + rawTitle, ''].concat([
           '- 类型：' + rawType, '- 时间：' + timeText(now),
@@ -1958,7 +2063,7 @@ function createPromptsStore(opts) {
           let bytes = 0, skipped = 0;
           for (const f of all) {
             if (files.length >= PROMPT_PACK_MAX_FILES || bytes >= PROMPT_PACK_MAX_BYTES) { skipped++; continue; }
-            try { const text = fs.readFileSync(path.join(dir, f.name), 'utf8'); bytes += text.length; files.push({ name: f.name, text }); }
+            try { const text = fs.readFileSync(path.join(dir, f.name), 'utf8'); bytes += Buffer.byteLength(text, 'utf8'); files.push({ name: f.name, text }); }
             catch (e) { skipped++; }
           }
           return json(200, { ok: true, dir, count: files.length, total: all.length, skipped, bytes, files,
@@ -2036,7 +2141,12 @@ async function cloudCfg(req) {
   const pick = (hdr, env) => String(h[hdr] || process.env[env] || '').trim();
   /* 三档里的最后一档：页面留空、env 也没写地址时，用仓库同名的默认目录。
      账号与应用密码没有默认值，缺了照样当场报错，不会拿空凭据去试。 */
-  const url = (pick('x-cloud-url', 'CLOUD_WEBDAV_URL') || CLOUD_DEFAULT_URL).replace(/\/+$/, '');
+  let url = (pick('x-cloud-url', 'CLOUD_WEBDAV_URL') || CLOUD_DEFAULT_URL).replace(/\/+$/, '');
+  try {
+    const u = new URL(url);
+    if (u.username || u.password || u.search || u.hash) throw new Error('云端地址不能带账号、查询串或片段，请只填目录地址');
+    url = (u.origin + u.pathname).replace(/\/+$/, '');
+  } catch (e) { if (/不能带/.test(e.message)) throw e; throw new Error('云端地址不合法'); }
   const user = pick('x-cloud-user', 'CLOUD_WEBDAV_USER');
   const pass = String(h['x-cloud-pass'] || process.env.CLOUD_WEBDAV_PASS || '');
   // 必须 https（明文 http 会把账号密码暴露在网上）；只有本机回环地址例外，方便自建 WebDAV 调试
@@ -2067,7 +2177,8 @@ function cloudRequest(cfg, method, sub, headers, body, asCollection) {
       headers: { Authorization: cloudAuth(cfg), 'User-Agent': 'local-workbench', ...(headers || {}) },
     }, ur => {
       const bufs = [];
-      ur.on('data', c => bufs.push(c));
+      let total = 0;
+      ur.on('data', c => { total += c.length; if (total > 128 * 1024 * 1024) { try { ur.destroy(new Error('云端响应超过 128MB，已中止')); } catch {} return; } bufs.push(c); });
       ur.on('end', () => resolve({ status: ur.statusCode, body: Buffer.concat(bufs) }));
       ur.on('error', e => reject(new Error('云同步读取失败：' + e.message)));
     });
@@ -2132,7 +2243,7 @@ async function cloudEnsureDir(cfg) {
   const mk = await cloudRequest(cfg, 'MKCOL', '', { 'Content-Length': 0 }, undefined, true);
   if (mk.status < 400 || mk.status === 405) return true;                // 405 = 已存在
   throw new Error('云端目录不存在，自动创建也失败（MKCOL 返回 ' + mk.status + '）。'
-    + '有些网盘不允许通过 WebDAV 建目录，请先在网盘网页端手动建好这个目录：' + cfg.url);
+    + '有些网盘不允许通过 WebDAV 建目录，请先在网盘网页端手动建好这个目录');
 }
 /* ============================================================================
    提示词归档 → 云端（默认不勾，跟着 push/pull/sync 一起走）
@@ -2161,7 +2272,7 @@ async function cloudListSub(cfg, sub) {
   const r = await cloudRequest(cfg, 'PROPFIND', sub, { Depth: '1', 'Content-Type': 'application/xml' });
   if (r.status === 401 || r.status === 403) throw new Error('云端拒绝访问（' + r.status + '）');
   if (r.status === 404) return new Map();
-  if (r.status >= 400) return new Map();                        // 列不出来就当没有：只会上传，不会误删
+  if (r.status >= 400) throw new Error('列云端归档失败 HTTP ' + r.status);
   return parseDavList(r.body.toString('utf8'), 'md');
 }
 /* 返回 { up, down, same, onlyRemote, failed[] }，**不删任何东西** */
@@ -2183,6 +2294,7 @@ async function cloudSyncPrompts(cfg, dir, cmd) {
     /* 「一致」先判，模式后判：这样 same 在三种模式下都是「两边一模一样」这一个意思，
        pull 模式下也能如实报出「云端已有的那几份没动」。 */
     if (finfo && Number(finfo.size) === f.size) { out.same++; continue; }   // 同名同大小：归档不会被改写，不必下载比对
+    if (finfo) { out.skipped++; out.failed.push(f.name + '（云端同名但内容不同，未覆盖）'); continue; }
     if (cmd === 'pull') { out.skipped++; continue; }            // 只下载：本地那份不动
     if (out.up >= PROMPT_CLOUD_MAX) { out.skipped++; continue; }
     try {
@@ -2293,23 +2405,31 @@ function cloudExclusive(fn) {
   cloudTx = run.then(() => null, () => null);
   return run;
 }
-const sha1Of = buf => require('crypto').createHash('sha1').update(buf).digest('hex').slice(0, 12);
+const sha1Of = buf => crypto.createHash('sha256').update(buf).digest('hex').slice(0, 32);
 /* 只在本机有意义的派生数据：换台机器拉回来要么没用、要么会把本机状态顶掉。
    · asr / asr-jobs：识别任务与结果属于这一台机器上的媒体文件；
    · search：联网搜索的短缓存，过期即丢；
    · render-jobs：老版本留下的本机导出账本（服务端已不再产生），别跟着云走到另一台机器。 */
 const CLOUD_SKIP_KEYS = new Set(['asr', 'asr-jobs', 'search', 'render-jobs']);
+/* 云同步键的唯一允许判据：内部键永远禁，服务端自有键禁，密钥键只在显式勾选时放行。
+   plan / resolve / pull / delete 全部走这一份，不许各写各的排除名单。 */
+const cloudKeyAllowed = (key, withKeys) => {
+  const k = String(key || '');
+  if (!DATA_KEY_RE.test(k)) return false;
+  if (k.startsWith(INTERNAL_PREFIX)) return false;
+  if (CLOUD_SKIP_KEYS.has(k)) return false;
+  if (k.startsWith('sk_key_')) return !!withKeys;
+  return true;
+};
 /* 拉两边现状，给出每个键的动作：
    action: same | push | pull | delete-remote | conflict | push-auto | pull-auto | error
    localBuf / remoteBuf 一并带上（判方向和执行都要用，避免重复下载） */
 async function cloudPlan(cfg, withKeys, base) {
   const remote = await cloudList(cfg);
   const locals = new Map(dataList().map(f => [f.key, f]));
-  const isKeyFile = k => k.startsWith('sk_key_');
   const items = [];
   for (const key of new Set([...remote.keys(), ...locals.keys()])) {
-    if (CLOUD_SKIP_KEYS.has(key)) continue;
-    if (!withKeys && isKeyFile(key)) continue;
+    if (!cloudKeyAllowed(key, withKeys)) continue;
     /* 本地这份读不下来（被占用 / 权限 / 半个文件）时要和「本地确实没有」区分开：
        都当成「没有」的话，下面会判成 delete-remote 把云端那份好数据删掉。 */
     let localBuf = null, localErr = '';
@@ -2319,7 +2439,8 @@ async function cloudPlan(cfg, withKeys, base) {
     }
     const remoteInfo = remote.get(key) || null;
     let remoteBuf = null, remoteErr = '';
-    if (remoteInfo) {
+    if (remoteInfo && Number(remoteInfo.size) > 64 * 1024 * 1024) remoteErr = '云端这份超过 64MB，已跳过';
+    else if (remoteInfo) {
       try {
         const got = await cloudRequest(cfg, 'GET', key + '.json', {});
         if (got.status === 200) remoteBuf = got.body;
@@ -2377,8 +2498,8 @@ async function cloudDeleteKey(cfg, key) {
   if (d.status >= 400 && d.status !== 404) throw new Error('删除云端 ' + key + ' 失败 HTTP ' + d.status);
   return true;
 }
-function cloudPullKey(key, remoteBuf) {
-  if (getBackup()) getBackup().createSnapshot('before-cloud-pull', { key });
+function cloudPullKey(key, remoteBuf, withKeys) {
+  if (!cloudKeyAllowed(key, withKeys)) throw new Error('这个键不参与云同步：' + key);
   dataWriteRaw(key, remoteBuf);
 }
 /* 清单接口：给设置页展示「云端有哪些、本地有哪些、各自多大/多新」 */
@@ -2462,6 +2583,8 @@ function handleCloud(req, res, urlObj) {
           const key = String(body.key || '');
           const side = String(body.side || '');
           if (!DATA_KEY_RE.test(key)) throw new Error('非法的数据键名：' + key);
+          const withKeys = String(req.headers['x-cloud-keys'] || '') === '1';
+          if (!cloudKeyAllowed(key, withKeys)) throw new Error('这个键不参与云同步：' + key);
           if (side !== 'local' && side !== 'remote') throw new Error('side 只能是 local 或 remote');
           const base = baseOrThrow();
           const backups = [];
@@ -2476,7 +2599,7 @@ function handleCloud(req, res, urlObj) {
             await cloudEnsureDir(cfg);
             const got = await cloudRequest(cfg, 'GET', key + '.json', {});
             if (got.status !== 200) throw new Error('云端读不到这份数据 HTTP ' + got.status);
-            cloudPullKey(key, got.body);
+            cloudPullKey(key, got.body, withKeys);
             base[key] = { h: sha1Of(got.body), ts: Date.now() };
             log('[cloud] 冲突解决：' + key + ' → 用云端覆盖本机（覆盖前已备份 .bak.json）');
           }
@@ -2553,7 +2676,6 @@ function handleCloud(req, res, urlObj) {
                  pull 模式不动云端；删除前先把云端内容存成 .bak.json，留一条找回的路。 */
               if (a === 'delete-remote') {
                 if (cmd === 'pull') { skipDel.push(key); continue; }
-                if (getBackup()) getBackup().createSnapshot('before-cloud-delete', { key });
                 await cloudDeleteKey(cfg, key);
                 delete base[key];
                 nDel++; details.push('✗ ' + key);
@@ -2568,7 +2690,12 @@ function handleCloud(req, res, urlObj) {
                 nUp++; details.push('↑ ' + key);
               } else if (wantPull) {
                 if (!it.remoteBuf) continue;
-                cloudPullKey(key, it.remoteBuf);
+                const nowRaw = readKey(key);
+                const nowBuf = nowRaw == null ? null : Buffer.from(nowRaw);
+                if ((nowBuf == null) !== (it.localBuf == null) || (nowBuf && it.localBuf && Buffer.compare(nowBuf, it.localBuf) !== 0)) {
+                  conflicts.push({ key, localTs: it.localTs, remoteTs: it.remoteTs }); continue;
+                }
+                cloudPullKey(key, it.remoteBuf, withKeys);
                 base[key] = { h: sha1Of(it.remoteBuf), ts: Date.now() };
                 nDown++; details.push('↓ ' + key);
               } else if (cmd === 'pull' && it.localBuf && it.remoteBuf) {
@@ -2586,6 +2713,7 @@ function handleCloud(req, res, urlObj) {
             try {
               const pdir = promptCloudDir(body.promptDir);
               prompts = Object.assign({ dir: pdir }, await cloudSyncPrompts(cfg, pdir, cmd));
+              if (prompts.down && opts.onPromptsPulled) { try { opts.onPromptsPulled(pdir); } catch {} }
             } catch (e) { prompts = { error: e.message, failed: [e.message] }; }
           }
           /* 状态接口据此让设置页显示「待选择」清单；一起落盘，重启代理也还在 */
@@ -2654,6 +2782,7 @@ function createDataHub(opts) {
     dataList: stateStore.dataList, dataWriteRaw: stateStore.dataWriteRaw,
     readKey: stateStore.readKey, writeKey: stateStore.writeKey,
     promptCloudDir: prompts.promptCloudDir, promptFileList: prompts.promptFileList,
+    onPromptsPulled: dir => prompts.restorePromptFiles([]),
     getBackup: () => backup,
     cloudStateKey: stateStore.CLOUD_STATE_KEY, cloudBaseKey: stateStore.CLOUD_BASE_KEY,
   }));
@@ -2664,15 +2793,15 @@ function createDataHub(opts) {
   stateStore.setSnapshotHook((reason, extra) => backup.createSnapshot(reason, extra));
   const skillsStore = createSkillsStore({
     root: opts.root, dataDir: stateStore.dataDirPath(), userDir: process.env.SKILLS_DIR || '', log,
-    readKey: stateStore.readKey, writeKey: stateStore.writeKey,
+    readKey: stateStore.readKey, writeKey: stateStore.writeKey, subscribe: stateStore.subscribe,
   });
   const asrStore = createAsrStore({
     dataDir: stateStore.dataDirPath(), log,
-    readKey: stateStore.readKey, writeKey: stateStore.writeKey,
+    readKey: stateStore.readKey, writeKey: stateStore.writeKey, subscribe: stateStore.subscribe,
   });
   const searchStore = createSearchStore({
     dataDir: stateStore.dataDirPath(), log,
-    readKey: stateStore.readKey, writeKey: stateStore.writeKey,
+    readKey: stateStore.readKey, writeKey: stateStore.writeKey, subscribe: stateStore.subscribe,
   });
   /* 开机快照由组合根在第一个请求收尾后调用：构造期间 localRoot 还没法反查状态仓，
      而且收集归档正文是同步读盘，不能压在首屏前面。 */

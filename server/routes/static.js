@@ -75,6 +75,13 @@ function handleStatic(req, res, ctx) {
   }
   const full = path.resolve(root, file.replace(/^\/+/, ''));
   if (!full.startsWith(path.resolve(root) + path.sep)) { res.writeHead(404, { 'Cache-Control': 'no-store' }); res.end('not found'); return true; }
+  try {
+    const realRoot = fs.realpathSync(root);
+    const realFull = fs.realpathSync(full);
+    if (realFull !== realRoot && !realFull.startsWith(realRoot + path.sep)) {
+      res.writeHead(404, { 'Cache-Control': 'no-store' }); res.end('not found'); return true;
+    }
+  } catch (e) { /* 文件不存在时交给 serveStatic 回 404 */ }
   serveStatic(req, res, full, path.extname(file), mime);
   return true;
 }

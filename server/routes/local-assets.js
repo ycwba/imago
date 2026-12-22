@@ -119,7 +119,7 @@ function createLocalAssets(ctx) {
               requirePortable: true,
             });
           } catch (e) { log('[local-assets/from-url] 盘上认回没成（照常下载）：' + e.message); }
-          if (got && got.row) {
+          if (got && got.row && !got.writeFailed) {
             const row = got.row;
             sendJson(res, 200, Object.assign({}, row, {
               status: 'succeeded', url: '/asset/' + row.id, reused: true, recognized: true,
@@ -464,7 +464,7 @@ function createLocalAssets(ctx) {
             upstream: up, assetId: ident.assetId, taskId: ident.taskId,
             detail: (meta.detail && typeof meta.detail === 'object') ? meta.detail : null });
         } catch (e) { log('[local-assets] 盘上认回没成（照常落一份新的）：' + e.message); }
-        if (got && got.row) return Object.assign({}, got.row, { recognized: true, reused: true });
+        if (got && got.row && !got.writeFailed) return Object.assign({}, got.row, { recognized: true, reused: true });
       }
       const id = mintAssetId();
       const place = newBodyPlace({ name: spec.name, id, format: fmt, mime });
@@ -569,24 +569,40 @@ function createLocalAssets(ctx) {
          收路径（localAssetPaths）与写回都在同一条 async 链里：把「认回那一步」的 await
          一起罩进这条链，删完路径再动账的顺序不变。 */
       (async () => {
-        const paths = [];
-        for (const r of group) for (const p of await localAssetPaths(r)) { if (!paths.includes(p)) paths.push(p); }
+        /* 采样签名相同的兄弟行先全量哈希复核：哈希不同的是另一件作品，不连带删。 */
+        const hitPaths = await localAssetPaths(hit);
+        const hitHash = hitPaths.length ? await sha256FileOf(hitPaths[0]) : '';
+        const rows = [hit];
+        const paths = [...hitPaths];
+        for (const r of group.slice(1)) {
+          const ps = await localAssetPaths(r);
+          let same = !hitHash || !ps.length;
+          if (!same) {
+            same = true;
+            for (const p of ps) { if ((await sha256FileOf(p)) !== hitHash) { same = false; break; } }
+          }
+          if (!same) { log('[local-assets] 兄弟行 ' + r.id + ' 全量哈希不同，不连带删除'); continue; }
+          rows.push(r);
+          for (const p of ps) if (!paths.includes(p)) paths.push(p);
+        }
         const undeled = [];
         for (const f of paths) {
           try { fs.unlinkSync(f); }
           catch (e) { undeled.push(f + '（' + (e.code || e.message) + '）'); }
         }
         if (undeled.length) {
+          const deletedCount = paths.length - undeled.length;
           log('[local-assets] 删除文件失败，索引没有动：' + undeled.join('、'));
           failMsg(res, 500, '文件删不掉：' + undeled.join('、')
-            + ' 它可能正被播放器 / 同步盘 / 杀毒软件占着。这一条原样留着（资产库里还在，还能打开）——'
+            + ' 它可能正被播放器 / 同步盘 / 杀毒软件占着。'
+            + (deletedCount ? '其中 ' + deletedCount + ' 份已经删掉了，剩下的还在；索引没有动。' : '这一条原样留着（资产库里还在，还能打开）——')
             + '关掉占着它的程序再删一次。');
           return;
         }
-        localIndexUpdate(list => group.forEach(r => localIndexDrop(list, r.id))).then(() => {
+        localIndexUpdate(list => rows.forEach(r => localIndexDrop(list, r.id))).then(() => {
           invalidateScan();
-          log(`[local-assets] 已删除 ${id}（一张卡：${group.length} 条账、${paths.length} 份字节）`);
-          sendJson(res, 200, { ok: true, id, files: paths.length, rows: group.length });
+          log(`[local-assets] 已删除 ${id}（一张卡：${rows.length} 条账、${paths.length} 份字节）`);
+          sendJson(res, 200, { ok: true, id, files: paths.length, rows: rows.length });
         }).catch(e => {
           /* 文件已经删掉了，但索引没写回去：这一条会「复活」成一条指向不存在文件的记录，
              下次打开会显示成「已丢失」。如实说，别回「已删除」——那会让用户以为干净了。 */

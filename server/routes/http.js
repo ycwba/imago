@@ -11,11 +11,12 @@
 const fs = require('fs');
 
 function sendJson(res, code, obj, headers) {
+  if (res.headersSent || res.destroyed) return;
+  const body = JSON.stringify(obj);
   const h = Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, headers || {});
-  /* 调用方显式给了缓存头（大小写都算）就照它的，否则默认 no-store。 */
   if (!Object.keys(h).some(k => k.toLowerCase() === 'cache-control')) h['Cache-Control'] = 'no-store';
   res.writeHead(code, h);
-  res.end(JSON.stringify(obj));
+  res.end(body);
 }
 
 function fail(res, code, msg, extra) {
@@ -53,6 +54,7 @@ async function sendFileStream(res, file, headers) {
   res.writeHead(200, Object.assign({}, headers, { 'Content-Length': String(st.size) }));
   await new Promise((resolve, reject) => {
     const src = fs.createReadStream(file);
+    res.once('close', () => { try { src.destroy(); } catch {} });
     src.on('error', e => { try { res.destroy(); } catch {} reject(e); });
     src.on('close', resolve);
     src.pipe(res);

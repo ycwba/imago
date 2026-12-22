@@ -5,6 +5,8 @@
 
 const { sendJson, fail } = require('./http.js');
 const fs = require('fs');
+const crypto = require('crypto');
+const { atomicWrite } = require('../data-hub.js');
 const path = require('path');
 /* 型号清单响应「数组落在哪个字段」只认顶层 modelList.fields 那一份声明：
    以前这里自己抄了一张（data / models / 数组），回 {result:[…]} / {items:[…]} 的平台
@@ -67,8 +69,12 @@ function capDiskPut(cacheKey, payload) {
   if (Date.now() - capDiskWriteAt < 2000) return;
   capDiskWriteAt = Date.now();
   try {
-    fs.mkdirSync(dataDirPath(), { recursive: true });
-    fs.writeFileSync(capDiskFile(), JSON.stringify(d));
+    const keys = Object.keys(d);
+    if (keys.length > 200) {
+      keys.sort((a, b) => (d[a].ts || 0) - (d[b].ts || 0));
+      for (const k of keys.slice(0, keys.length - 200)) delete d[k];
+    }
+    atomicWrite(capDiskFile(), JSON.stringify(d));
   } catch (e) { console.warn('[capabilities] 落盘缓存写不了：', e.message); }
 }
 /* 后台刷新一轮：命中落盘答完之后悄悄把上游问一遍，写进两层缓存，供下一次（或下一台页面）用。
@@ -105,17 +111,23 @@ async function capFetchPayload(prov, endpoint, apiKey) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         r = await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => { try { up.destroy(new Error('上游能力接口超时')); } catch (e) {} }, 20000);
+          timer.unref();
           const up = upRequest(prov.base + endpoint, {
             method: 'GET',
             headers: { authorization: 'Bearer ' + apiKey, accept: 'application/json', 'accept-encoding': 'identity' },
             keepAlive: true,              // 目标主机来自注册表声明（见 keepAliveAgent / agentFor）
           }, ur => {
-            const bufs = [];
-            ur.on('data', c => bufs.push(c));
-            ur.on('end', () => resolve({ status: ur.statusCode, body: Buffer.concat(bufs) }));
-            ur.on('error', reject);
+            const bufs = []; let total = 0;
+            ur.on('data', c => {
+              total += c.length;
+              if (total > 8 * 1024 * 1024) { clearTimeout(timer); try { up.destroy(new Error('上游能力接口响应过大')); } catch (e) {} return; }
+              bufs.push(c);
+            });
+            ur.on('end', () => { clearTimeout(timer); resolve({ status: ur.statusCode, body: Buffer.concat(bufs) }); });
+            ur.on('error', e => { clearTimeout(timer); reject(e); });
           });
-          up.on('error', reject);
+          up.on('error', e => { clearTimeout(timer); reject(e); });
           up.end();
         });
         netErr = null;
@@ -164,7 +176,7 @@ async function handleCapabilities(req, res, urlObj) {
   const send = payload => { sendJson(res, 200, payload); return true; };
   /* 缓存键带 provider id：同 base 同端点的两家（历史上 sparkcine 两家就同过）不该共用一份
      「声明为 A 家取回的清单」—— 客户端现在不读 provider 字段，一读就串。 */
-  const cacheKey = prov.id + '|' + prov.base + '|' + endpoint;
+  const cacheKey = prov.id + '|' + prov.base + '|' + endpoint + '|' + crypto.createHash('sha256').update(String(apiKey || '')).digest('hex').slice(0, 16);
   let capResolve = null;
   if (endpoint && !noCache) {
     const hit = capCache.get(cacheKey);
@@ -213,9 +225,8 @@ async function handleCapabilities(req, res, urlObj) {
          而 v11 起自定义供应商不设家数上限，条目只增不减。CAP_TTL 只有 60 秒，整表清掉没代价。 */
       if (capCache.size > 200) capCache.clear();
     }
-    const out = send(payload);
-    if (capResolve) { const r = capResolve; capResolve = null; capInflight.delete(cacheKey); r(payload); }
-    return out;
+    try { return send(payload); }
+    finally { if (capResolve) { const r = capResolve; capResolve = null; capInflight.delete(cacheKey); r(payload); } }
   };
   if (!endpoint) {
     return reply({ provider: prov.id, name: prov.name, displayName: prov.displayName || prov.name,

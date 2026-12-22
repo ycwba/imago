@@ -3,7 +3,6 @@
    这一份只有数据与形状，构造依赖、接线与 HTTP 分发都留在组合根 server/app.js。
    注册表条目的字段含义见下面「API 注册路由」那份文档注释。 */
 'use strict';
-const fs = require('fs');
 
 /* ============ API 注册路由 ============
    接入新图片/视频 API 的步骤：
@@ -1765,10 +1764,17 @@ function createRegistryConfig(deps) {
     if (!CUSTOM_ID_RE.test(String(e.id || ''))) return 'id 只能是字母数字与 -_（1~41 位）';
     if (already.some(x => x.id === e.id)) return 'id 重复';
     if (builtins.some(p => p.id === e.id)) return 'id 和内置平台撞名';
+    /* 密钥按 keyId 存：条目 id 撞上内置 keyId 就等于借那家的密钥发往自己的地址。
+       给已有账号补能力走的是显式 keyId + 同主机校验，不靠条目 id 撞名。 */
+    if (builtins.some(p => String(p.keyId || '') === String(e.id))) return 'id 和内置平台的账号撞名';
+    if (already.some(x => String(x.keyId || '') === String(e.id) && !e.keyId)) return 'id 和已有账号撞名';
     if (!/^https:\/\//i.test(String(e.base || ''))) return '地址必须以 https:// 开头';
     if (!safeOutboundUrl(String(e.base || ''))) return '地址不是公网 https（回环 / 内网 / 域名解析到内网都拒绝）';
+    try { const u = new URL(String(e.base)); if (u.username || u.password || u.search || u.hash) return '地址不能带账号、查询串或片段'; } catch { return '地址不合法'; }
+    if (String(e.name || '').length > 80) return '名称太长';
     const caps = customCapsOf(e);
     if (!caps.length) return '没有声明任何能力';
+    if (caps.length > 6) return '能力声明太多';
     if (e.keyId && !ownerOfKey(builtins, e.keyId)) return '要补能力的账号不存在（keyId：' + e.keyId + '）';
     const owner = e.keyId ? ownerOfKey(builtins, e.keyId) : null;
     if (owner && !sameHost(e.base, owner.base)) {
@@ -1795,12 +1801,14 @@ function createRegistryConfig(deps) {
           + (CUSTOM_KIND_ZH[tpl.kind] || tpl.kind) + ' 那一类';
       }
       const models = Array.isArray(cap.models) ? cap.models : [];
+      if (models.length > 200) return '「' + (CUSTOM_KIND_ZH[kind] || kind) + '」型号太多（超过 200 个）';
+      if (models.some(m => String((m && m.id) || '').length > 160)) return '型号 id 太长';
       if (!isServiceKind(kind) && !models.length) return '「' + (CUSTOM_KIND_ZH[kind] || kind) + '」一个型号都没加';
       if (models.some(m => !String((m && m.id) || (typeof m === 'string' ? m : '') || '').trim())) {
         return '「' + (CUSTOM_KIND_ZH[kind] || kind) + '」里有空型号';
       }
       const pid = customProvId(e.id, kind, i);
-      if (already.some(x => x.id === pid) || builtins.some(p => p.id === pid)) return 'id 重复（' + pid + '）';
+      if (already.some(x => x.id === pid) || builtins.some(p => p.id === pid || String(p.keyId || '') === pid)) return 'id 重复（' + pid + '）';
       firstTpl = firstTpl || tpl;
     }
     for (const c of caps.filter(x => isServiceKind(x.kind))) {
@@ -1832,7 +1840,7 @@ function createRegistryConfig(deps) {
   }
   function buildCustom(e, tpl, cap, index, owner) {
     const p = {};
-    Object.entries(tpl).forEach(([k, v]) => { if (!CUSTOM_STRIP.includes(k)) p[k] = v; });
+    Object.entries(tpl).forEach(([k, v]) => { if (!CUSTOM_STRIP.includes(k)) p[k] = (v && typeof v === 'object') ? JSON.parse(JSON.stringify(v)) : v; });
     const baseName = String(e.name || e.id).slice(0, 40);
     p.id = customProvId(e.id, cap.kind, index);
     /* 密钥按**这一张账号卡**存：一个供应商几类模型共用 sk_key_<keyId>。
@@ -1893,7 +1901,7 @@ function createRegistryConfig(deps) {
   function buildServiceCarrier(e, service, owner) {
     const tpl = REGISTRY.providers.find(p => p.id === service.shape) || {};
     const p = {};
-    Object.entries(tpl).forEach(([k, v]) => { if (!CUSTOM_STRIP.includes(k)) p[k] = v; });
+    Object.entries(tpl).forEach(([k, v]) => { if (!CUSTOM_STRIP.includes(k)) p[k] = (v && typeof v === 'object') ? JSON.parse(JSON.stringify(v)) : v; });
     const baseName = String(e.name || e.id).slice(0, 40);
     p.id = String(e.id) + '-service-' + service.kind;
     p.keyId = String(e.keyId || e.id);
@@ -2000,7 +2008,7 @@ function createRegistryConfig(deps) {
     if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
       Object.entries(raw).forEach(([kid, v]) => {
         const list = a => (Array.isArray(a) ? a.map(x => String(x).trim()).filter(Boolean) : []);
-        out[String(kid)] = { typed: list(v && v.typed), off: list(v && v.off) };
+        out[String(kid)] = { typed: list(v && v.typed), off: list(v && v.off), got: Array.isArray(v && v.got) ? v.got.slice(0, 500) : [] };
       });
     }
     _prefsCache = { raw: text, map: out };
@@ -2049,11 +2057,15 @@ function createRegistryConfig(deps) {
     }
     /* 旧兜底那一份可能混着同一账号另一类模型的 id：按这一条自己的过滤声明筛一遍。
        modelsFilter 是白名单（语音档只留 -tts），modelsExclude 是黑名单（文字档排掉 -tts）。 */
+    const reCache = new Map();
+    const reOf = src => { if (!reCache.has(src)) { try { reCache.set(src, new RegExp(src)); } catch { reCache.set(src, null); } } return reCache.get(src); };
     const prefAllowed = id => {
       const s = String(id || '');
       if (!s) return false;
-      try { if (p.modelsFilter && !new RegExp(p.modelsFilter).test(s)) return false; } catch (e) {}
-      try { if (p.modelsExclude && new RegExp(p.modelsExclude).test(s)) return false; } catch (e) {}
+      const rf = p.modelsFilter ? reOf(p.modelsFilter) : null;
+      const rx = p.modelsExclude ? reOf(p.modelsExclude) : null;
+      if (rf && !rf.test(s)) return false;
+      if (rx && rx.test(s)) return false;
       return true;
     };
     const typed = pref.typed.filter(prefAllowed);
@@ -2072,10 +2084,14 @@ function createRegistryConfig(deps) {
   /* 内置 + 自定义 + 型号偏好。/registry、relay 转发、/capabilities
      三处都读它 —— 合并只在这一个地方做，免得出现「设置页加好了、能力接口却说找不到平台」。
      偏好只读一次（一次 statSync + 可能的解析）再逐家套：一条请求里问二十次同一个文件没有意义。 */
+  let _allCache = { prefs: null, custom: null, out: null };
   function allProviders() {
     const prefs = modelPrefs();
-    return REGISTRY.providers.concat(customProviders())
-      .map(p => withModelPrefs(p, prefs));
+    const custom = customProviders();
+    if (_allCache.out && _allCache.prefs === prefs && _allCache.custom === custom) return _allCache.out;
+    const out = REGISTRY.providers.concat(custom).map(p => withModelPrefs(p, prefs));
+    _allCache = { prefs, custom, out };
+    return out;
   }
 
 

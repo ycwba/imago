@@ -5,6 +5,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const DOWNLOAD_MAX = 2 * 1024 * 1024 * 1024;   // 单片素材下载上限 2 GiB（防超大/恶意地址打爆进程）
 const ASSET_URL_TTL = 5 * 60 * 1000;
@@ -15,7 +16,7 @@ function createMediaSrc(deps) {
     PORT, SESSION_COOKIE, SESSION_TOKEN, safeDecode, log } = deps;
 
   const assetUrlCache = new Map();          // id|密钥尾号 → { ts, ttl, url, mime }
-  const keyTagOf = k => (k ? String(k).slice(-8) : 'anon');
+  const keyTagOf = k => (k ? crypto.createHash('sha256').update(String(k)).digest('hex').slice(0, 16) : 'anon');
   function pickPath(obj, dotted) {
     if (!obj || !dotted) return '';
     let cur = obj;
@@ -43,7 +44,7 @@ function createMediaSrc(deps) {
           b += c;
           if (b.length > 1048576) { ur.destroy(); reject(new Error('资产信息响应超过 1 MiB，已中止')); }
         });
-        ur.on('end', () => {
+        ur.on('end', async () => {
           let d = null;
           try { d = JSON.parse(b); } catch {}
           let urlOut = '';
@@ -59,6 +60,13 @@ function createMediaSrc(deps) {
             const e = new Error(msg);
             e.status = ur.statusCode >= 400 ? ur.statusCode : 502;
             reject(e);
+            return;
+          }
+          try { urlOut = await guardOutboundUrl(urlOut); }
+          catch (e) {
+            const err = new Error('资产下载地址不允许：' + e.message);
+            err.status = 502;
+            reject(err);
             return;
           }
           if (cacheSweep) cacheSweep(assetUrlCache, 500);
@@ -123,6 +131,10 @@ function createMediaSrc(deps) {
   async function downloadTo(url, dest, hops) {
     const depth = hops || 0;
     if (depth > 4) throw new Error('素材下载重定向次数过多（已中止）');
+    if (!internalFetchHeaders(url)) {
+      try { url = await guardOutboundUrl(url); }
+      catch (e) { throw new Error('素材地址不允许：' + e.message); }
+    }
     let r;
     try {
       r = await new Promise((resolve, reject) => {
@@ -163,16 +175,22 @@ function createMediaSrc(deps) {
         try { src.destroy(); } catch {}
         err ? reject(err) : resolve();
       };
+      let idle = setTimeout(() => finDl(new Error('素材下载超时（60 秒无数据）')), 60000);
+      idle.unref();
+      const armIdle = () => { clearTimeout(idle); idle = setTimeout(() => finDl(new Error('素材下载超时（60 秒无数据）')), 60000); idle.unref(); };
       src.on('data', c => {
+        armIdle();
         size += c.length;
         if (size > DOWNLOAD_MAX) finDl(new Error('素材超过 ' + Math.round(DOWNLOAD_MAX / 1073741824) + ' GiB，已中止下载'));
       });
+      src.on('end', () => clearTimeout(idle));
       src.on('error', e => finDl(new Error('素材下载中断：' + e.message)));
       out.on('error', e => finDl(new Error('素材写入失败：' + e.message)));
       out.on('finish', () => finDl(null));
       src.pipe(out);
     });
     if (!size) throw new Error('素材为空');
+    if (len && size !== len) throw new Error('素材下载不完整（' + size + '/' + len + ' 字节，请重试）');
     return size;
   }
 

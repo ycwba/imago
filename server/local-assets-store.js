@@ -262,20 +262,36 @@ function createLocalAssetsStore(deps) {
      这是「只查用户选的那一个目录」的唯一闸门：库根外面（旧位置、别人的盘、桌面、整个硬盘）的
      文件一律当作「不在这里」，绝不顺着账里的路径去读盘。换机器 / 换根之后要接着用，
      就把文件（或媒体包里的 media\\）挪进当前库根 —— 见 README「换机器」。 */
+  /* 账本里的相对路径可能来自另一台机器：两种分隔符都认，统一成本机分隔符再拼。
+     绝对路径不做这种替换（盘符与 UNC 的反斜杠是它自己的形状）。 */
+  const normRel = s => String(s || '').replace(/[\\/]+/g, path.sep);
   function absInRoot(p) {
-    const s = String(p || '');
-    if (!s) return '';
+    const raw = String(p || '');
+    if (!raw) return '';
     const root = path.resolve(DIR());
+    const s = path.isAbsolute(raw) ? raw : normRel(raw);
     let abs = '';
     try { abs = path.resolve(path.isAbsolute(s) ? s : path.join(root, s)); } catch { return ''; }
     const rel = path.relative(root, abs);
     /* `rel === ''` 是库根本身（不是一份文件）；`..` 与 `..\\x` 都在根外面。
+       跨盘 / UNC 时 relative 给的是绝对路径本身，那同样在根外面。
        只比 '..' + 分隔符：叫 `..notes` 的子目录是根里的正经目录，不能被误杀。 */
-    if (!rel || rel === '..' || rel.startsWith('..' + path.sep)) return '';
+    if (!rel || rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) return '';
     return abs;
   }
   /* 账里的 file：相对库根，也认绝对路径（历史条目，以及刚从旧目录搬进来还没落定的那一条）。
      两种情况最后都过同一道 absInRoot：指到根外面的按「空」处理，读路径于是当它不存在。 */
+  /* 存在的文件再过 realpath 包含校验：词法在根内、链接指向根外的不算在根内。 */
+  function realInRoot(abs) {
+    if (!abs) return '';
+    try {
+      const root = fs.realpathSync(path.resolve(DIR()));
+      const real = fs.realpathSync(abs);
+      const rel = path.relative(root, real);
+      if (!rel || rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) return '';
+      return real;
+    } catch { return ''; }
+  }
   function entryAbsOf(ent) {
     const f = String((ent && ent.file) || '');
     if (!f) return '';
@@ -412,7 +428,7 @@ function createLocalAssetsStore(deps) {
       for (const p of (Array.isArray(ent.altPaths) ? ent.altPaths : [])) {
         const s = String(p || '');
         if (!s) continue;
-        hit = sc.byAbs.get(absKey(path.isAbsolute(s) ? s : path.join(sc.root, s)));
+        const a = absInRoot(s); hit = a ? sc.byAbs.get(absKey(a)) : null;
         if (hit) break;
       }
     }
@@ -468,9 +484,9 @@ function createLocalAssetsStore(deps) {
      ③ 只写账、**不碰盘上的字节**（不重命名、不移动、不删 —— 那是用户的东西，要搬得用户点头）。
      返回补了几条、跳了几条；调用点是启动一次与列表前一次（都带 dirScan 的 30 秒缓存）。 */
   function mintAssetId() {
-    return 'la_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    return 'la_' + Date.now().toString(36) + require('crypto').randomBytes(6).toString('hex');
   }
-  async function localAdopt(force) {
+  async function localAdoptOnce(force) {
     const sc = await dirScan(force);
     const list = localIndexRead();
     const knownAbs = new Set(), knownFid = new Set(), knownSig = new Map();
@@ -572,6 +588,12 @@ function createLocalAssetsStore(deps) {
     return { added: added.length, skipped };
   }
 
+  let adoptInflight = null;
+  function localAdopt(force) {
+    if (adoptInflight) return adoptInflight;
+    adoptInflight = localAdoptOnce(force).finally(() => { adoptInflight = null; });
+    return adoptInflight;
+  }
   /* ---------- 「盘上已经躺着这一份」：只补账，一个字节都不写 ----------
      两条路共用这一枚 `adoptBodyByHint`：
        · 项目文件导入（`POST /local-assets/rebind`）：线索里有旧机器的 la_ 号 / 落点 / 文件名 / 字节数；
@@ -831,7 +853,16 @@ function createLocalAssetsStore(deps) {
     if (fs.existsSync(markPath)) return { skipped: true, moved: 0, failed: 0, cleared: 0, trash: '' };
     /* 账本来就是空的 = 没有要重建的东西（新机器 / 刚清过数据）：这时候把一份存在多年的库根
        搬进回收站只会让用户的作品凭空消失一趟。标记照写，这一趟到此为止。 */
-    if (!localIndexRead().length) {
+    const existingRows = localIndexRead();
+    if (existingRows.length && existingRows.some(x => x && (x.fid || x.sig))) {
+      /* 账已是新格式（带 fid/sig）：标记丢了不等于没重建过，整库搬走是误伤。补标记即可。 */
+      try {
+        fs.mkdirSync(INDEX_DIR(), { recursive: true });
+        fs.writeFileSync(markPath, JSON.stringify({ v: 2, at: new Date().toISOString(), trash: '', moved: 0, failed: 0, cleared: 0, inferred: true }));
+      } catch (e) { log('[local-assets] 重建标记没写成：' + e.message); }
+      return { skipped: true, moved: 0, failed: 0, cleared: 0, trash: '' };
+    }
+    if (!existingRows.length) {
       try {
         fs.mkdirSync(INDEX_DIR(), { recursive: true });
         fs.writeFileSync(markPath, JSON.stringify({ v: 2, at: new Date().toISOString(), trash: '', moved: 0, failed: 0, cleared: 0 }));
@@ -850,7 +881,8 @@ function createLocalAssetsStore(deps) {
         const abs = path.join(dir, name);
         const relPath = rel ? rel + path.sep + name : name;
         let st;
-        try { st = fs.statSync(abs); } catch { continue; }
+        try { st = fs.lstatSync(abs); } catch { continue; }
+        if (st.isSymbolicLink()) continue;
         if (st.isDirectory()) { moveTree(abs, relPath); continue; }
         if (!st.isFile()) continue;
         const fmt = (path.extname(name).slice(1) || '').toLowerCase();
@@ -1412,12 +1444,20 @@ function createLocalAssetsStore(deps) {
      响应停在「200 头已发、正文永远不来」，页面只能干等到超时。这里把连接掐掉，让客户端立刻拿到网络错误。 */
   function pipeFile(src, res) {
     src.on('error', () => { try { res.destroy(); } catch {} });
+    if (res.once) res.once('close', () => { try { src.destroy(); } catch {} });
     src.pipe(res);
   }
   /* 带 Range 的本地文件响应（落盘目录出口 /asset 唯一的出口）。
      headers 由调用方给（Content-Type / 缓存 / 附件名）。 */
   function sendFileWithRange(req, res, file, headers) {
-    const st = fs.statSync(file);
+    let st;
+    try { st = fs.statSync(file); } catch { res.writeHead(404, { 'Cache-Control': 'no-store' }); res.end(); return; }
+    const etag = '"' + st.size + '-' + Math.round(st.mtimeMs) + '"';
+    headers.ETag = etag;
+    if (req.headers['if-none-match'] === etag && !req.headers.range) {
+      res.writeHead(304, headers); res.end(); return;
+    }
+    if (res.once) res.once('close', () => {});
     const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
     if (m && (m[1] || m[2])) {
       let start, end;
@@ -1453,7 +1493,7 @@ function createLocalAssetsStore(deps) {
   function serveLocalFile(req, res, file, q, entry) {
     /* 最后一道闸：发字节只发库根里的那一份。上面每一处路径都已经过 absInRoot，
        这里再夹一次 —— 以后新加一条取字节的路，忘了夹也不会把库根外面的文件发出去。 */
-    const inside = absInRoot(file);
+    const inside = realInRoot(absInRoot(file));
     if (!inside) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end('本机资产库没有这一份（只读设置里选的那个目录）');
@@ -1469,10 +1509,13 @@ function createLocalAssetsStore(deps) {
         return a && absKey(a) === want;
       }) || {};
     }
+    const mime = /^[a-z]+\/[a-z0-9.+-]+$/i.test(String(entry.mime || '')) && !/text\/html/i.test(String(entry.mime))
+      ? entry.mime : 'application/octet-stream';
     const headers = {
-      'Content-Type': entry.mime || 'application/octet-stream',
+      'Content-Type': mime,
+      'X-Content-Type-Options': 'nosniff',
       'Accept-Ranges': 'bytes',
-      'Cache-Control': 'public, max-age=31536000, immutable',
+      'Cache-Control': 'private, max-age=31536000, immutable',
     };
     if (q && q.get('dl')) headers['Content-Disposition'] = "attachment; filename*=UTF-8''" + encodeURIComponent(q.get('name') || entry.name || base);
     sendFileWithRange(req, res, file, headers);
@@ -1492,13 +1535,30 @@ function createLocalAssetsStore(deps) {
   async function localAssetPaths(ent) {
     if (!ent) return [];
     const out = [];
-    const addPath = p => { if (p && !out.includes(p)) out.push(p); };
+    const addPath = p => { const r = realInRoot(p); if (r && !out.includes(r)) out.push(r); };
+    /* 删前验身份：fid 对不上且采样签名也对不上的文件不是账里那一份，不许顺手删掉。
+       账里没有 fid/sig 的老行只能按路径认（无从验），照旧。 */
+    const verified = async abs => {
+      if (!abs || !fs.existsSync(abs)) return false;
+      if (!ent.fid && !ent.sig) return true;
+      if (ent.fid && fileFidOf(abs) === String(ent.fid)) return true;
+      if (ent.sig) {
+        let size = -1;
+        try { size = fs.statSync(abs).size; } catch { return false; }
+        if (Number(ent.byte_length) && size !== Number(ent.byte_length)) return false;
+        return (await localSigOf(abs, size)) === String(ent.sig);
+      }
+      return false;
+    };
     const direct = entryAbsOf(ent);
-    if (direct && fs.existsSync(direct)) addPath(direct);
-    else addPath(await localFileFromEntry(ent));
+    if (direct && await verified(direct)) addPath(direct);
+    else {
+      const found = await localFileFromEntry(ent);
+      if (found && await verified(found)) addPath(found);
+    }
     for (const p of (Array.isArray(ent.altPaths) ? ent.altPaths : [])) {
       const abs = absInRoot(String(p || ''));
-      if (abs && fs.existsSync(abs)) addPath(abs);
+      if (abs && await verified(abs)) addPath(abs);
     }
     return out;
   }
@@ -1516,7 +1576,8 @@ function createLocalAssetsStore(deps) {
     return (Array.isArray(all) ? all : []).filter(x => {
       if (!x || !x.id || x.id === ent.id) return false;
       if (up && rowUpKeyOf(x) === up) return true;
-      return !!sig && String(x.sig || '') === sig;
+      return !!sig && Number(ent.byte_length) > 0 && Number(x.byte_length) === Number(ent.byte_length)
+        && String(x.sig || '') === sig;
     });
   }
 

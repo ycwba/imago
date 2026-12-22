@@ -133,7 +133,7 @@ class ProxyTunnelAgent extends HttpsAgent {
     const mod = cfg.proto === 'https' ? httpsRequest : http.request;
     const preq = mod({
       host: cfg.host, port: cfg.port, method: 'CONNECT',
-      path: host + ':' + port, agent: false, rejectUnauthorized: false,
+      path: host + ':' + port, agent: false, rejectUnauthorized: cfg.proto === 'https',
       headers: Object.assign({ host: host + ':' + port }, cfg.auth ? { 'proxy-authorization': cfg.auth } : {}),
     });
     preq.once('connect', (res, socket) => {
@@ -168,10 +168,11 @@ class ProxyTunnelAgent extends HttpsAgent {
 }
 let _tunnelAgent = null, _tunnelKey = '';
 function proxyAgentFor(cfg) {
-  if (_tunnelAgent && _tunnelKey === cfg.label) return _tunnelAgent;
+  const key = cfg.label + '|' + require('crypto').createHash('sha256').update(String(cfg.auth || '')).digest('hex').slice(0, 16);
+  if (_tunnelAgent && _tunnelKey === key) return _tunnelAgent;
   try { if (_tunnelAgent) _tunnelAgent.destroy(); } catch (e) {}
   _tunnelAgent = new ProxyTunnelAgent(cfg);
-  _tunnelKey = cfg.label;
+  _tunnelKey = key;
   return _tunnelAgent;
 }
 function agentFor(url, keepAlive) {
@@ -212,6 +213,11 @@ function upRequest(url, opts, cb) {
      注入等于把隧道请求拦死在自己手里。直连与 keep-alive 池照旧注入。 */
   if (!o.lookup && !(o.agent instanceof ProxyTunnelAgent)) o.lookup = guardedLookup;
   const r = httpsRequest(url, o, cb);
+  if (Number(o.deadlineMs) > 0) {
+    const dl = setTimeout(() => { try { r.destroy(new Error('上游请求超过总时限')); } catch (e) {} }, Number(o.deadlineMs));
+    dl.unref();
+    r.once('close', () => clearTimeout(dl));
+  }
   if (tmpAgent) r.once('close', () => { try { tmpAgent.destroy(); } catch (e) {} });
   r.setTimeout(idle, () => { r.destroy(new Error('上游响应超时（' + Math.round(idle / 1000) + 's）')); });
   return r;

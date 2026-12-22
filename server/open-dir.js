@@ -60,9 +60,9 @@ function pullFront(dir) {
 
 function openDir(dir) {
   const target = String(dir || '');
-  if (!target) return false;
+  if (!target || /[\u0000-\u001f]/.test(target)) return false;
   if (process.platform !== 'win32') {
-    startDetached(process.platform === 'darwin' ? 'open' : 'xdg-open', [target]);
+    startDetached(process.platform === 'darwin' ? 'open' : 'xdg-open', ['--', target]);
     return true;
   }
   startDetached('explorer.exe', [target]);

@@ -83,6 +83,7 @@ function createRelayGate(deps) {
         start.已了结 = true;
         if (qTimer) { clearTimeout(qTimer); qTimer = null; }
         g.走掉++; noteRelayEvent(g, '排队时客户端已走', '');
+        try { if (o.onAbandon) o.onAbandon(); } catch (e) { log('[relay] 放弃回调异常：' + (e && e.message || e)); }
         pump();
         return;
       }
@@ -93,7 +94,8 @@ function createRelayGate(deps) {
         log(`[relay] ${g.name} 一个名额占满 ${Math.round(RELAY_SLOT_MAX_MS / 1000)} 秒还没归还，强制收回（这一条响应可能半路断了）`);
         release();
       }, RELAY_SLOT_MAX_MS);
-      onSlot(release);
+      if (timer.unref) timer.unref();
+      try { onSlot(release); } catch (e) { release(); throw e; }
     };
     /* 排队到点还没轮到：把它从队里摘掉（不占名额、不发请求），并回发起者一句 429。
        摘不到就是已经出队了（正在起跑或已经占住名额），不用管。 */

@@ -1,6 +1,7 @@
 /* relay 前缀转发：/<relay>/<path> → 平台 base；密钥 / 基址 / 缓存 / 转发闸都在这一层。
    处理完返回 undefined（调用方按 !== false 判），没有命中返回 false。 */
 'use strict';
+const nodeCrypto = require('crypto');
 
 /* 两份短缓存的体量上限：只有这一层用它们，所以名字就住在这里（以前定义在 app.js、
    拆路由时既没跟着搬、也没注入 ctx，于是每次列表回源都在 `ur.on('end')` 里抛
@@ -30,6 +31,24 @@ function createRelayRoutes(ctx) {
      长度未知的 chunked 体没有闸可查，保持缓冲路径。POST 本来就绝不自动重试（计费不变量），
      流式不引入重放风险。 */
   const BODY_STREAM_MIN = 2 * 1024 * 1024;
+  const HOP_HEADERS = new Set(['connection','keep-alive','proxy-authenticate','proxy-authorization','te','trailer','transfer-encoding','upgrade','set-cookie','content-length']);
+  const safeHeaders = h => { const o = {}; for (const [k, v] of Object.entries(h || {})) if (!HOP_HEADERS.has(k.toLowerCase())) o[k] = v; return o; };
+  /* 溢出转流式时逐块写给多个响应：任一写满就暂停上游，等它排空再续；客户端断开只摘掉它自己。 */
+  const writeAll = (ur, targets, c) => {
+    let paused = false;
+    for (const t of targets) {
+      if (!t || t.destroyed || t.writableEnded) continue;
+      let ok = true;
+      try { ok = t.write(c); } catch { ok = true; }
+      if (ok === false && !paused) {
+        paused = true;
+        try { ur.pause(); } catch {}
+        const resumeRelayUpstream = () => { try { ur.resume(); } catch {} };
+        if (t.once) t.once('drain', resumeRelayUpstream); else resume();
+        if (t.once) t.once('close', resumeRelayUpstream);
+      }
+    }
+  };
 
   function handleRelay(req, res) {
     /* ---------- 通用转发：所有 provider 的 relay 前缀都走这里 ----------
@@ -72,10 +91,15 @@ function createRelayRoutes(ctx) {
          等于把你的 SPARKCINE / OpenRouter 密钥原样送到那个主机上（它只证明得了连接，证明不了那是你的网关）。
          自定义平台没有可回退的环境密钥（建条目时 keyEnv / defaultKey 都摘掉了），缺密钥就是空 → 上游 401。 */
       const keyFallback = !relayHit.custom && !baseOverridden;
-      const pathAndQuery = req.url.slice(relayHit.relay.length);
+      let pathAndQuery = req.url.slice(relayHit.relay.length);
+      { const qi = pathAndQuery.indexOf('?'); const p0 = qi < 0 ? pathAndQuery : pathAndQuery.slice(0, qi);
+        const q0 = qi < 0 ? '' : pathAndQuery.slice(qi);
+        const segs = [];
+        for (const seg of p0.split('/')) { if (seg === '..') segs.pop(); else if (seg !== '.') segs.push(seg); }
+        pathAndQuery = segs.join('/') + q0; if (!pathAndQuery.startsWith('/')) pathAndQuery = '/' + pathAndQuery; }
       /* 缓存键要带上实际基址与密钥尾号：同一个 relay 路径可能被打到不同的自定义地址
          （x-up-base）或不同的账号密钥，只按 req.url 作键会把 A 家的列表端给 B 家的请求。 */
-      const cacheKey = req.url + '|' + base + '|' + ((req.headers.authorization || '').slice(-6));
+      const cacheKey = req.url + '|' + base + '|' + nodeCrypto.createHash('sha256').update(String(req.headers.authorization || '')).digest('hex');
       const listPath = relayHit.endpoints && relayHit.endpoints.list ? String(relayHit.endpoints.list).replace(/^local:/, '') : null;
       const createPath = relayHit.endpoints && relayHit.endpoints.create ? String(relayHit.endpoints.create).replace(/^local:/, '') : null;
       const listTtl = (relayHit.list && relayHit.list.cacheTtl) || 0;
@@ -149,8 +173,8 @@ function createRelayRoutes(ctx) {
         const fwd = { ...req.headers };
         /* transfer-encoding 必须剥掉：下面强制带上 content-length（上游大多要求），
            两个头同时存在是非法请求，chunked 请求会直接被拒。 */
-        ['cookie', 'connection', 'origin', 'referer', 'accept-encoding', 'host', 'authorization', 'content-length', 'transfer-encoding', 'x-up-base', 'x-no-cache'].forEach(h => delete fwd[h]);
-        const apiKey = (req.headers.authorization || '').replace(/^Bearer\s*/, '')
+        ['cookie', 'connection', 'origin', 'referer', 'accept-encoding', 'host', 'authorization', 'content-length', 'transfer-encoding', 'x-up-base', 'x-no-cache', 'x-api-key', 'api-key', 'x-goog-api-key', 'proxy-authorization'].forEach(h => delete fwd[h]);
+        const apiKey = (req.headers.authorization || '').replace(/^Bearer\s+/i, '')
           || (keyFallback ? keyOf(relayHit.keyEnv) || DEFAULTS[relayHit.keyId || relayHit.id] || relayHit.defaultKey : '') || '';
         /* 转发失败那句话的主语必须是**真打出去的那一台**：relay 前缀一家一段（v19 起，
            等价声明才允许共用，判据在 providers/validate.js），relayHit 就是这一家；
@@ -162,7 +186,7 @@ function createRelayRoutes(ctx) {
           + '（打到 ' + upHost + '）';
         const relayOpts = {
           method: req.method,
-          headers: { ...fwd, authorization: 'Bearer ' + apiKey,
+          headers: { ...fwd, ...(apiKey ? { authorization: 'Bearer ' + apiKey } : {}),
             'content-length': body ? body.length : bodyLen, 'accept-encoding': 'identity' },
           timeoutMs: isCreatePost ? 120000 : 0,
           keepAlive: true,              // relay 的目标主机来自注册表声明（见 keepAliveAgent / agentFor）
@@ -170,18 +194,15 @@ function createRelayRoutes(ctx) {
         /* 回话那一大段（列表缓冲 / 详情缓冲 / 直接 pipe）收成这一个函数：它现在既可能被第一次尝试调到，
            也可能被退避重试那一次调到 —— 写两遍迟早和这一遍不一致（「重试那份不写缓存」就是其中一种）。 */
         const relayRespond = ur => {
+          if (res.once) res.once('close', () => { if (!res.writableEnded) { try { ur.destroy(); } catch {} } });
           if (isList && listTtl && ur.statusCode === 200) {
             const bufs = [];
             let total = 0, stream = null;
             /* 缓存上限不是「先全收下来再判断」：超了 8MiB 就当场改成边收边转发，
                既不再囤内存，也不会把这条正常请求变成错误。等着的那些一并转流式。 */
-            const streamHead = tag => ({ ...ur.headers, 'Cache-Control': 'no-store', 'X-List-Cache': tag });
+            const streamHead = tag => ({ ...safeHeaders(ur.headers), 'Cache-Control': 'no-store', 'X-List-Cache': tag });
             ur.on('data', c => {
-              if (stream) {
-                try { res.write(c); } catch {}
-                stream.ws.forEach(w => { try { w.write(c); } catch {} });
-                return;
-              }
+              if (stream) { writeAll(ur, [res].concat(stream.ws), c); return; }
               total += c.length;
               if (total > LIST_CACHE_ITEM) {
                 stream = { ws: waitersOf() };
@@ -210,11 +231,11 @@ function createRelayRoutes(ctx) {
               const buf = Buffer.concat(bufs);
               if (buf.length <= LIST_CACHE_ITEM) {
                 cacheSweep(listCache, LIST_CACHE_MAX, LIST_CACHE_BYTES);
-                listCache.set(cacheKey, { ts: Date.now(), ttl: listTtl, status: ur.statusCode, headers: { ...ur.headers }, body: buf });
+                listCache.set(cacheKey, { ts: Date.now(), ttl: listTtl, status: ur.statusCode, headers: safeHeaders(ur.headers), body: buf });
               }
-              res.writeHead(ur.statusCode, { ...ur.headers, 'Cache-Control': 'no-store', 'X-List-Cache': 'miss' });
+              res.writeHead(ur.statusCode, { ...safeHeaders(ur.headers), 'Cache-Control': 'no-store', 'X-List-Cache': 'miss' });
               res.end(buf);
-              flushInflight(w => { w.writeHead(ur.statusCode, { ...ur.headers, 'Cache-Control': 'no-store', 'X-List-Cache': 'shared' }); w.end(buf); });
+              flushInflight(w => { w.writeHead(ur.statusCode, { ...safeHeaders(ur.headers), 'Cache-Control': 'no-store', 'X-List-Cache': 'shared' }); w.end(buf); });
             });
             ur.on('error', e => {
               if (stream) {
@@ -229,13 +250,9 @@ function createRelayRoutes(ctx) {
           if (isTaskDetail) {
             const bufs = [];
             let total = 0, stream = null;
-            const streamHead = () => ({ ...ur.headers, 'Cache-Control': 'no-store' });
+            const streamHead = () => ({ ...safeHeaders(ur.headers), 'Cache-Control': 'no-store' });
             ur.on('data', c => {
-              if (stream) {
-                try { res.write(c); } catch {}
-                stream.ws.forEach(w => { try { w.write(c); } catch {} });
-                return;
-              }
+              if (stream) { writeAll(ur, [res].concat(stream.ws), c); return; }
               total += c.length;
               if (total > DETAIL_CACHE_ITEM) {
                 stream = { ws: waitersOf() };
@@ -270,12 +287,12 @@ function createRelayRoutes(ctx) {
                 const hasOut = !!(d && ((Array.isArray(d.outputs) && d.outputs.length) || d.output_url || (d.output && d.output.url) || d.url || d.download_url));
                 if (ur.statusCode === 200 && hasOut && /succeed|fail|cancel|done/i.test(st) && buf.length <= DETAIL_CACHE_ITEM) {
                   cacheSweep(detailCache, DETAIL_CACHE_MAX, DETAIL_CACHE_BYTES);
-                  detailCache.set(cacheKey, { ts: Date.now(), ttl: DETAIL_TTL, status: ur.statusCode, headers: { ...ur.headers }, body: buf });
+                  detailCache.set(cacheKey, { ts: Date.now(), ttl: DETAIL_TTL, status: ur.statusCode, headers: safeHeaders(ur.headers), body: buf });
                 }
               } catch {}
-              res.writeHead(ur.statusCode, { ...ur.headers, 'Cache-Control': 'no-store' });
+              res.writeHead(ur.statusCode, { ...safeHeaders(ur.headers), 'Cache-Control': 'no-store' });
               res.end(buf);
-              flushInflight(w => { w.writeHead(ur.statusCode, { ...ur.headers, 'Cache-Control': 'no-store' }); w.end(buf); });
+              flushInflight(w => { w.writeHead(ur.statusCode, { ...safeHeaders(ur.headers), 'Cache-Control': 'no-store' }); w.end(buf); });
             });
             ur.on('error', e => {
               if (stream) {
@@ -287,7 +304,7 @@ function createRelayRoutes(ctx) {
             });
             return;
           }
-          res.writeHead(ur.statusCode, { ...ur.headers, 'Cache-Control': 'no-store' });
+          res.writeHead(ur.statusCode, { ...safeHeaders(ur.headers), 'Cache-Control': 'no-store' });
           pipeUpstream(ur, res, relayTag);
           /* 上游没回 200（例如列表端点 5xx）：这一支不会进缓存，等着的那些别干等，
              给一个明确的失败让它们自己重试（挂死在这里是最坏的结果）。 */
@@ -327,7 +344,7 @@ function createRelayRoutes(ctx) {
                 setTimeout(() => {
                   /* 退避这段时间里页面可能已经走了（切页 / 刷新 / 关掉标签）：再发就是一条没人认领的
                      请求，还白占着这一家的名额。判据与队列分支同一份 `alive()`。 */
-                  if (!alive()) { release(); return; }
+                  if (!alive()) { release(); flushInflight(w => failUpstream(w, '发起者已断开', relayTag)); return; }
                   once(false);
                 }, wait);
                 return;
@@ -397,7 +414,7 @@ function createRelayRoutes(ctx) {
              再也没有人 fulfill 它 —— 上游一次 504 就把这一个详情页钉死到代理重启。 */
           dropInflight();
         };
-        if (!relayTake(gate, r => { releaseSlot = r; relayIssue(r); }, { alive, timedOut })) {
+        if (!relayTake(gate, r => { releaseSlot = r; relayIssue(r); }, { alive, timedOut, onAbandon: () => flushInflight(w => failUpstream(w, '发起者已断开', '上游')) })) {
           relayRefused(res, gate);
           flushInflight(w => relayRefused(w, gate));
           return;

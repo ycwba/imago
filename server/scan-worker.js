@@ -27,22 +27,34 @@ const fidOfStat = st => String(st.dev) + ':' + String(st.ino);
 
 function walkTree(root) {
   const files = [];
-  const scanTree = (dir, rel) => {
+  const visited = new Set();
+  const scanTree = (dir, rel, depth) => {
+    if (depth > 32) return;
+    let dst;
+    try { dst = fs.statSync(dir, { bigint: true }); } catch { return; }
+    const dkey = fidOfStat(dst);
+    if (visited.has(dkey)) return;
+    visited.add(dkey);
     let entries = [];
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-    for (const name of entries.map(e => e.name)) {
+    for (const ent of entries) {
+      const name = ent.name;
       if (rel === '' && SKIP_DIR_NAMES.has(name)) continue;
+      /* 链接一律不跟：库根内的链接可能指向根外，顺着它扫/读/删就越界了；成环也会挂死走树。
+         库根本身是链接不受影响（入口目录照常打开）。 */
+      if (ent.isSymbolicLink()) continue;
       const abs = path.join(dir, name);
       const relPath = rel ? rel + path.sep + name : name;
       let st;
-      try { st = fs.statSync(abs, { bigint: true }); } catch { continue; }
-      if (st.isDirectory()) { scanTree(abs, relPath); continue; }
+      try { st = fs.lstatSync(abs, { bigint: true }); } catch { continue; }
+      if (st.isSymbolicLink()) continue;
+      if (st.isDirectory()) { scanTree(abs, relPath, depth + 1); continue; }
       if (!st.isFile()) continue;
-      if (SKIP_FILE_RE.test(name)) continue;           // 在途 tmp：不是产物，认盘与对账都不看它
+      if (SKIP_FILE_RE.test(name)) continue;
       files.push({ rel: relPath, abs, size: Number(st.size), mtimeMs: Number(st.mtimeMs), fid: fidOfStat(st), sig: '' });
     }
   };
-  scanTree(root, '');
+  scanTree(root, '', 0);
   return files;
 }
 

@@ -51,7 +51,7 @@ function startWatch(roots) {
       try { p = path.resolve(String(a[0] || '')); } catch (e) { p = ''; }
       if (watched.some(w => p === w || p.startsWith(w + path.sep))) {
         counters[key]++;
-        if (key === 'p.writeFile' && path.basename(p) === '__index.json') counters[IDX_WRITE]++;
+        if (key === 'p.writeFile' && path.basename(p).startsWith('__index.json')) counters[IDX_WRITE]++;
       }
       return orig.apply(host, a);
     };

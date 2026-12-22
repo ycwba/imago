@@ -54,11 +54,21 @@ function isPrivateIpv6(h) {
   if (zero && g[5] === 0 && (g[6] | g[7])) return isPrivateHost([(g[6] >> 8) & 255, g[6] & 255, (g[7] >> 8) & 255, g[7] & 255].join('.'));
   if ((g[0] & 0xfe00) === 0xfc00) return true;
   if ((g[0] & 0xffc0) === 0xfe80) return true;
+  if ((g[0] & 0xffc0) === 0xfec0) return true;
+  if ((g[0] & 0xff00) === 0xff00) return true;
   if (g[0] === 0x2001 && g[1] === 0xdb8) return true;
+  if (g[0] === 0x2001 && g[1] === 0x0000) return true;
+  if (g[0] === 0x0100 && g[1] === 0 && g[2] === 0 && g[3] === 0) return true;
+  if (g[0] === 0x0064 && g[1] === 0xff9b) {
+    return isPrivateHost([(g[6] >> 8) & 255, g[6] & 255, (g[7] >> 8) & 255, g[7] & 255].join('.'));
+  }
+  if (g[0] === 0x2002) {
+    return isPrivateHost([(g[1] >> 8) & 255, g[1] & 255, (g[2] >> 8) & 255, g[2] & 255].join('.'));
+  }
   return false;
 }
 function isPrivateHost(host) {
-  const h = String(host || '').toLowerCase().replace(/^\[|\]$/g, '');
+  const h = String(host || '').toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
   if (!h) return true;
   if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal') || h.endsWith('.home.arpa')) return true;
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
@@ -98,6 +108,7 @@ function safeOutboundUrl(u) {
   let o = null;
   try { o = new URL(String(u)); } catch { return null; }
   if (o.protocol !== 'https:') return null;
+  if (o.username || o.password) return null;
   if (isPrivateHost(o.hostname)) return null;
   return o.toString();
 }

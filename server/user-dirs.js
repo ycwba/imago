@@ -26,7 +26,7 @@ function systemDownloadsDir() {
       const r = spawnSync('reg', ['query',
         'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders',
         '/v', '{374DE290-123F-4565-9164-39C4925E467B}'],
-        { encoding: 'utf8', windowsHide: true });
+        { encoding: 'utf8', windowsHide: true, timeout: 3000 });
       const m = r && r.stdout && r.stdout.match(/REG_SZ\s+(\S.*)/);
       if (m && m[1].trim()) dir = m[1].trim();
     }

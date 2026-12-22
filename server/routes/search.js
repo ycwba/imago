@@ -51,17 +51,49 @@ function decodeEntities(s) {
     .replace(/&([a-z]+);/gi, (m, n) => (named[n.toLowerCase()] != null ? named[n.toLowerCase()] : m));
 }
 function htmlToText(html) {
-  const titleM = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html);
-  const ogM = /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']*)["']/i.exec(html);
-  const title = decodeEntities(clean(titleM ? titleM[1] : (ogM ? ogM[1] : ''), 300));
-  let s = String(html || '')
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<(script|style|noscript|svg|iframe|form|template|canvas|video|audio)[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<(header|footer|nav|aside)[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<\/(p|div|section|article|li|h[1-6]|tr|blockquote|pre|table)>/gi, '\n')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ');
-  s = decodeEntities(s).replace(/[ \t\f\v]+/g, ' ').replace(/\n\s*\n+/g, '\n\n').trim();
+  const raw = String(html || '').slice(0, 2 * 1024 * 1024);
+  const lower = raw.toLowerCase();
+  const titleAt = lower.indexOf('<title');
+  let title = '';
+  if (titleAt >= 0) {
+    const gt = raw.indexOf('>', titleAt);
+    const end = lower.indexOf('</title>', titleAt);
+    if (gt >= 0 && end > gt) title = decodeEntities(clean(raw.slice(gt + 1, end), 300));
+  }
+  if (!title) {
+    const ogM = /<meta[^>]{0,2000}property=["']og:title["'][^>]{0,2000}content=["']([^"']{0,500})["']/i.exec(raw);
+    title = decodeEntities(clean(ogM ? ogM[1] : '', 300));
+  }
+  const DROP = new Set(['script', 'style', 'noscript', 'svg', 'iframe', 'form', 'template', 'canvas', 'video', 'audio', 'header', 'footer', 'nav', 'aside']);
+  const BLOCK = new Set(['p', 'div', 'section', 'article', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'tr', 'blockquote', 'pre', 'table', 'br']);
+  let out = '';
+  let i = 0;
+  while (i < raw.length) {
+    const lt = raw.indexOf('<', i);
+    if (lt < 0) { out += raw.slice(i); break; }
+    out += raw.slice(i, lt);
+    if (raw.startsWith('<!--', lt)) {
+      const end = raw.indexOf('-->', lt + 4);
+      i = end < 0 ? raw.length : end + 3;
+      out += ' ';
+      continue;
+    }
+    const gt = raw.indexOf('>', lt);
+    if (gt < 0) break;
+    const tag = raw.slice(lt + 1, gt).trim().toLowerCase();
+    const closing = tag.startsWith('/');
+    const name = (closing ? tag.slice(1) : tag).split(/[\s/>]/)[0];
+    if (!closing && DROP.has(name)) {
+      const end = lower.indexOf('</' + name, gt);
+      if (end < 0) { i = raw.length; }
+      else { const egt = raw.indexOf('>', end); i = egt < 0 ? raw.length : egt + 1; }
+      out += ' ';
+      continue;
+    }
+    out += BLOCK.has(name) ? '\n' : ' ';
+    i = gt + 1;
+  }
+  let s = decodeEntities(out).replace(/[ \t\f\v]+/g, ' ').replace(/\n\s*\n+/g, '\n\n').trim();
   s = s.replace(/\n{3,}/g, '\n\n');
   const truncated = s.length > READ_TEXT_MAX;
   return { title, text: truncated ? s.slice(0, READ_TEXT_MAX) : s, truncated };

@@ -92,6 +92,9 @@ function readPcmTo(req, dest) {
       }
       h.update(c);
     });
+    let idle = setTimeout(() => fail(new Error('上传超时（60 秒无数据）')), 60000);
+    idle.unref();
+    req.on('data', () => { clearTimeout(idle); idle = setTimeout(() => fail(new Error('上传超时（60 秒无数据）')), 60000); idle.unref(); });
     req.on('aborted', () => fail(new Error('上传中断')));
     req.on('error', fail);
     out.on('error', fail);
@@ -515,12 +518,20 @@ function createAsrRoutes(ctx) {
         const id = 'asr_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-asr-'));
         const file = path.join(dir, 'audio.wav');
+        /* 先占名额再收上传：并发大文件不能绕过 RUN_MAX 把磁盘写满。 */
+        if (!claim(id, { pcmFile: file, pcmDir: dir, media })) {
+          try { fs.rmSync(dir, { recursive: true, force: true }); } catch (err) {}
+          req.resume();
+          sendJson(res, 429, { error: '已经有 ' + RUN_MAX + ' 单在转写，等一单跑完再提交' });
+          return true;
+        }
         let got = null;
         try {
           got = await readPcmTo(req, file);
           checkWav(file);
           if (got.bytes < 1000) throw new Error('这一份里没有可识别的音轨（上传的音频是空的）');
         } catch (e) {
+          dropSlot(id);
           try { fs.rmSync(dir, { recursive: true, force: true }); } catch (err) {}
           /* 超限是「拒绝这次上传」：先把 413 写出去，响应写完再断连接（见 readPcmTo）。
              以前在读到超限的那一刻就 destroy，客户端拿到的只有连接被掐断。 */
@@ -535,12 +546,8 @@ function createAsrRoutes(ctx) {
           sourceHash: '', route: 'local', language, engine: '', media,
           createdAt: Date.now(), updatedAt: Date.now(),
         };
-        /* 先占名额再落账：占不到就把刚建的临时目录收掉，一个字节都不留在系统临时目录里。 */
-        if (!claim(id, { pcmFile: file, pcmDir: dir, media, pcmHash: got.hash })) {
-          try { fs.rmSync(dir, { recursive: true, force: true }); } catch (err) {}
-          sendJson(res, 429, { error: '已经有 ' + RUN_MAX + ' 单在转写，等一单跑完再提交' });
-          return true;
-        }
+        const pend = pending.get(id);
+        if (pend) pend.pcmHash = got.hash;
         try { ctx.store.putJob(job); } catch (e) {
           dropSlot(id);
           try { fs.rmSync(dir, { recursive: true, force: true }); } catch (err) {}

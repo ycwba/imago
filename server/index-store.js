@@ -39,6 +39,7 @@ function createIndexStore(opts) {
   /* 每次真写盘 +1：外面按账建的反查表（来源地址 / 平台产物号 → 条目）靠它判缓存过期。
      条数不变的那种改法（同 id 换字段）长度看不出来，只有这个计数认得出来。 */
   let rev = 0;
+  let seq = 0;
 
   const atomic = (file, text) => {
     const { fsyncWhy } = atomicWrite(file, text, { dir });
@@ -46,8 +47,12 @@ function createIndexStore(opts) {
   };
   const compact = () => {
     const list = cache || [];
-    atomic(snapshotPath, JSON.stringify(list));
-    try { fs.writeFileSync(journalPath, ''); } catch (e) { log('[local-assets] 清空 journal 失败：' + e.message); }
+    atomic(snapshotPath, JSON.stringify({ seq, items: list }));
+    if (journalSkipped) {
+      try { renameWithRetry(journalPath, journalPath + '.bad-' + Date.now()); journalSkipped = 0; }
+      catch (e) { log('[local-assets] 归档坏 journal 失败：' + e.message); }
+    }
+    try { atomicWrite(journalPath, '', { dir }); } catch (e) { log('[local-assets] 清空 journal 失败：' + e.message); }
     ops = 0;
     lastCompact = Date.now();
   };
@@ -67,10 +72,15 @@ function createIndexStore(opts) {
     if (cache) return cache;
     let list = [];
     let snapshotBad = false;
+    let snapSeq = 0;
     try {
       const v = JSON.parse(fs.readFileSync(snapshotPath, 'utf8'));
       if (Array.isArray(v)) list = v;
+      else if (v && Array.isArray(v.items)) { list = v.items; snapSeq = Number(v.seq) || 0; }
       else throw new Error('索引内容不是数组');
+      const seenIds = new Set();
+      list = list.filter(x => x && x.id && !seenIds.has(x.id) && seenIds.add(x.id));
+      seq = snapSeq;
     } catch (e) {
       if (!e || e.code !== 'ENOENT') { snapshotBad = true; bad(snapshotPath, (e && e.message) || String(e)); }
     }
@@ -80,6 +90,7 @@ function createIndexStore(opts) {
       try {
         const lines = fs.readFileSync(journalPath, 'utf8').split(/\r?\n/);
         const map = new Map(list.filter(x => x && x.id).map(x => [x.id, x]));
+        const pos = new Map(list.map((x, i) => [x.id, i]));
         let 坏行 = 0;
         for (let i = 0; i < lines.length; i++) {
           const line = lines[i];
@@ -97,11 +108,17 @@ function createIndexStore(opts) {
             continue;
           }
           if (!rec || !rec.op) { if (last) break; 坏行++; continue; }
-          if (rec.op === 'del') map.delete(rec.id);
-          else if (rec.op === 'put' && rec.item && rec.item.id) map.set(rec.item.id, rec.item);
+          if (Number(rec.seq) && Number(rec.seq) <= snapSeq) continue;
+          if (Number(rec.seq) > seq) seq = Number(rec.seq);
+          if (rec.op === 'del') { map.delete(rec.id); pos.delete(rec.id); }
+          else if (rec.op === 'put' && rec.item && rec.item.id) {
+            map.set(rec.item.id, rec.item);
+            if (Number.isFinite(Number(rec.idx))) pos.set(rec.item.id, Number(rec.idx));
+            else if (!pos.has(rec.item.id)) pos.set(rec.item.id, -1);
+          }
           ops++;
         }
-        list = [...map.values()];
+        list = [...map.values()].sort((a, b) => (pos.get(a.id) ?? 0) - (pos.get(b.id) ?? 0));
         if (坏行) log('[local-assets] journal 里有 ' + 坏行 + ' 条记录读不出来，已跳过（journal 原样留着，压缩要等下一次写入攒够才做）');
         journalSkipped = 坏行;
       } catch (e) {
@@ -115,7 +132,7 @@ function createIndexStore(opts) {
     touched = new Set();
     /* 有坏行时不压缩：那些行对应的记录已经读不出来，journal 得留在盘上供人工找回，
        压完就再也拼不回来了。 */
-    if (ops && !journalSkipped) {
+    if (ops) {
       try { compact(); } catch (e) { log('[local-assets] 启动压缩失败：' + e.message); }
     }
     return cache;
@@ -142,18 +159,21 @@ function createIndexStore(opts) {
      同步执行 —— 中途没有 await，Node 单线程保证两条并发请求不会各拿整表互相覆盖。 */
   const flush = (next, opts) => {
     const lines = [];
+    const nextSeq = seq + 1;
+    let nextPersisted = null;
+    const idxOf = new Map(next.map((x, i) => [x && x.id, i]));
     if (opts && opts.full) {
-      const nextMap = new Map();
+      nextPersisted = new Map();
       for (const x of next) {
         if (!x || !x.id) continue;
         const json = JSON.stringify(x);
-        nextMap.set(x.id, { ref: x, json });
+        nextPersisted.set(x.id, { ref: x, json });
         const prev = persisted.get(x.id);
-        if (!prev || prev.json !== json) lines.push('{"op":"put","item":' + json + '}');
+        if (!prev || prev.json !== json) lines.push(JSON.stringify({ op: 'put', seq: nextSeq, idx: idxOf.get(x.id), item: x }));
       }
-      for (const id of persisted.keys()) if (!nextMap.has(id)) lines.push(JSON.stringify({ op: 'del', id }));
-      persisted = nextMap;
+      for (const id of persisted.keys()) if (!nextPersisted.has(id)) lines.push(JSON.stringify({ op: 'del', seq: nextSeq, id }));
     } else if (touched.size) {
+      nextPersisted = new Map(persisted);
       const nextById = new Map();
       for (const x of next) if (x && x.id) nextById.set(x.id, x);
       for (const id of touched) {
@@ -161,31 +181,37 @@ function createIndexStore(opts) {
         const prev = persisted.get(id);
         if (row) {
           const json = JSON.stringify(row);
-          if (!prev || prev.json !== json) lines.push('{"op":"put","item":' + json + '}');
-          persisted.set(id, { ref: row, json });
+          if (!prev || prev.json !== json) lines.push(JSON.stringify({ op: 'put', seq: nextSeq, idx: idxOf.get(id), item: row }));
+          nextPersisted.set(id, { ref: row, json });
         } else {
-          if (prev) lines.push(JSON.stringify({ op: 'del', id }));
-          persisted.delete(id);
+          if (prev) lines.push(JSON.stringify({ op: 'del', seq: nextSeq, id }));
+          nextPersisted.delete(id);
         }
       }
     }
-    touched = new Set();
-    if (!lines.length) { cache = next; byId = null; return false; }
+    if (!lines.length) { touched = new Set(); cache = next; byId = null; return false; }
     try {
       fs.mkdirSync(dir, { recursive: true });
-      fs.appendFileSync(journalPath, lines.join('\n') + '\n');
-      cache = next;
-      byId = null;
-      rev++;
-      ops += lines.length;
-      const need = ops >= COMPACT_EVERY || Date.now() - lastCompact >= COMPACT_MS;
-      if (need && !journalSkipped) compact();       // 有坏行时不压：journal 得留在盘上供人工找回
+      const fd = fs.openSync(journalPath, 'a');
+      try { fs.writeSync(fd, lines.join('\n') + '\n'); fs.fsyncSync(fd); }
+      finally { fs.closeSync(fd); }
     } catch (e) {
-      cache = null; byId = null;
+      /* append 没成：persisted / touched / cache 一律不提交，下一次 flush 还能补写这批。 */
       const err = new Error('本机资产索引写盘失败：' + (e.message || e));
       err.indexWrite = true;
       log('[local-assets] 写入索引失败：' + e.message);
       throw err;
+    }
+    persisted = nextPersisted;
+    touched = new Set();
+    cache = next;
+    byId = null;
+    seq = nextSeq;
+    rev++;
+    ops += lines.length;
+    const need = ops >= COMPACT_EVERY || Date.now() - lastCompact >= COMPACT_MS;
+    if (need) {
+      try { compact(); } catch (e) { log('[local-assets] 压缩失败（journal 已落盘，不算写失败）：' + e.message); }
     }
     return true;
   };

@@ -173,7 +173,9 @@ function validateAssetStore(reg) {
    声明等价时（同 keyId / 同 base / 同端点）取到哪一家行为都一样，闸与 create 判定也不会串。 */
 function relayEquivalent(a, b) {
   return a.base === b.base && (a.keyEnv || '') === (b.keyEnv || '')
-    && JSON.stringify(a.endpoints || null) === JSON.stringify(b.endpoints || null);
+    && String(a.keyId || a.id) === String(b.keyId || b.id)
+    && JSON.stringify(a.endpoints || null) === JSON.stringify(b.endpoints || null)
+    && JSON.stringify(a.auth || null) === JSON.stringify(b.auth || null);
 }
 
 function validateProviders(providers) {
@@ -218,6 +220,20 @@ function validateProviders(providers) {
       }
     }
     if (p && p.endpoints && typeof p.endpoints !== 'object') errs.push('endpoints 必须是对象');
+    if (p && p.endpoints && typeof p.endpoints === 'object') {
+      Object.entries(p.endpoints).forEach(([k, v]) => {
+        if (typeof v !== 'string' || !v) errs.push('endpoints.' + k + ' 必须是非空字符串');
+      });
+    }
+    if (p && Array.isArray(p.models)) {
+      const seenM = new Set();
+      p.models.forEach(m => {
+        const mid = String((m && m.id) || '');
+        if (!mid) errs.push('有型号缺少 id');
+        else if (seenM.has(mid)) errs.push('型号 id 重复：' + mid);
+        seenM.add(mid);
+      });
+    }
     /* 声明了输入槽位（inputRoles）就必须有把它放进提交体的模板：
        槽位照声明画得出来、提交那一刻却因为「没有模板」被整个丢掉 ——
        用户放了首尾帧、钱照扣，出的是文生视频，界面上一个字都不提示。
@@ -271,6 +287,15 @@ function validateProviders(providers) {
       });
     }
   });
+  /* 前缀嵌套遮蔽：/a 与 /a/b 并存时按声明序命中，短前缀可能吞掉长前缀的请求。 */
+  const relayList = [...byRelay.keys()].sort();
+  for (let i = 0; i < relayList.length; i++) {
+    for (let j = i + 1; j < relayList.length; j++) {
+      if (relayList[j].startsWith(relayList[i] + '/')) {
+        errors.push('relay 前缀嵌套：' + relayList[i] + ' 会遮蔽 ' + relayList[j]);
+      }
+    }
+  }
   return {
     ok: errors.length === 0,
     invalid, errors,

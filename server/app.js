@@ -21,7 +21,7 @@ const { createHealth } = require('./health.js');
 const { acquire: acquireInstanceLock } = require('./lock.js');
 /* 数据落盘、备份、云同步、提示词归档与两条通道的设置都在 server/data-hub.js：
    盘上只有 state.json 与 backup.json 两份，/data/<key> 是前者的逻辑视图。 */
-const { createDataHub } = require('./data-hub.js');
+const { createDataHub, atomicWrite } = require('./data-hub.js');
 const { handleSkills } = require('./routes/skills.js');
 const { createAsrRoutes } = require('./routes/asr.js');
 const { createModelsRoutes } = require('./routes/models.js');
@@ -65,7 +65,7 @@ const BOOT_T_REQ = performance.now();   // require 链走完；「监听」一�
    任何拿到源码的人都能直接花你的额度）。没配密钥时启动会打印提示，去「设置」页填即可。 */
 const ENV_FILE = path.join(ROOT, '.env');
 let envLoaded = false;
-let envMtime = 0;
+let envMtime = '';
 let envKeys = [];            // 上次由 .env 写入的键，用于清理「从 .env 里删掉」的变量
 /* .env 每一行**原本写的值**（不管最后有没有真的生效）。
    优先级是「同名环境变量 > .env」，于是会出现这种完全看不出来的事：
@@ -79,9 +79,18 @@ function loadEnvFile(force) {
     /* 一次 statSync 顶掉以前的 existsSync + statSync：loadEnvFile 在每个请求开头都会调，
        两次 syscall 合成一次（实测 existsSync 47 µs + statSync 22 µs / 次）。文件不存在时
        statSync 直接抛 ENOENT，语义与以前「existsSync 为假」完全一致。 */
-    let st; try { st = fs.statSync(ENV_FILE); } catch { envLoaded = false; return false; }
-    if (!force && st.mtimeMs === envMtime) return envLoaded;
-    envMtime = st.mtimeMs;
+    let st;
+    try { st = fs.statSync(ENV_FILE); }
+    catch {
+      envKeys.forEach(k => {
+        if (process.env['__fromEnvFile_' + k]) { delete process.env[k]; delete process.env['__fromEnvFile_' + k]; }
+      });
+      envKeys = []; envFileVals = {}; envMtime = ''; envLoaded = false;
+      return false;
+    }
+    const stamp = st.mtimeMs + ':' + st.size + ':' + st.ino;
+    if (!force && stamp === envMtime) return envLoaded;
+    envMtime = stamp;
     const nowKeys = [];
     const fileVals = {};
     let n = 0;
@@ -159,9 +168,9 @@ function rotateLog() {
     if (st.size <= LOG_MAX) return;
     const tail = Buffer.alloc(256 * 1024);
     const fd = fs.openSync(LOG, 'r');
-    fs.readSync(fd, tail, 0, tail.length, st.size - tail.length);
-    fs.closeSync(fd);
-    fs.writeFileSync(LOG, tail);
+    try { fs.readSync(fd, tail, 0, tail.length, st.size - tail.length); }
+    finally { fs.closeSync(fd); }
+    atomicWrite(LOG, tail);
   } catch {}
 }
 try { rotateLog(); } catch {}
@@ -214,7 +223,24 @@ function readBody(req, res, limit) {
     /* 请求体读一半就断（客户端取消、连接被掐）以前只 resolve(null)，而所有调用方都写
        `if (body == null) return;` —— 于是响应停在「头都没发、也永远不会发」，
        页面等到超时后报的是「超时」而不是「这次提交没送到」。这里补一个如实的 400。 */
+    let idle = setTimeout(() => {
+      if (done) return;
+      done = true;
+      try { if (!res.headersSent) { res.writeHead(408, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: { message: '读取请求体超时（60 秒无数据）' } })); } } catch (e) {}
+      try { req.destroy(); } catch (e) {}
+      resolve(null);
+    }, 60000);
+    idle.unref();
+    req.on('data', () => { clearTimeout(idle); idle = setTimeout(() => req.emit('error', new Error('读取请求体超时')), 60000); idle.unref(); });
+    const onGone = () => {
+      if (done) return;
+      done = true; clearTimeout(idle);
+      resolve(null);
+    };
+    req.on('aborted', onGone);
+    req.on('close', () => { if (!req.complete) onGone(); });
     req.on('error', () => {
+      clearTimeout(idle);
       if (done) return;
       done = true;
       try {
@@ -444,10 +470,8 @@ const SESSION_TOKEN = (() => {
     if (/^[0-9a-f]{48}$/.test(v)) return v;
   } catch (e) { /* 第一次跑 / 还没有这个文件：往下生成 */ }
   const v = require('crypto').randomBytes(24).toString('hex');
-  try {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, v);
-  } catch (e) { /* 写不进去就退化成每次启动一份，不影响本机可用性 */ }
+  try { atomicWrite(file, v); }
+  catch (e) { /* 写不进去就退化成每次启动一份，不影响本机可用性 */ }
   return v;
 })();
 function cookieValue(req, name) {
@@ -618,7 +642,8 @@ const dataHub = createDataHub({
   localRoot, fileSafe, dirStamp, timeText,
   localAssetEntry: id => localAssetEntry(id),
   applyAssetsIndex: text => {
-    const rows = JSON.parse(text);
+    const parsed = JSON.parse(text);
+    const rows = Array.isArray(parsed) ? parsed : (parsed.items || []);
     localIndexUpdate(list => { list.length = 0; for (const r of rows) list.push(r); });
   },
 });
@@ -811,7 +836,7 @@ function sameOriginOnly(req) {
    `/client-error` 在里面是「写得进本机那本账」那一类：不要同源 + 会话 Cookie 的话，
    任意网页都能往「设置 → 代理健康」里塞自己编的报错，把那八条名额刷满、把真故障挤掉。
    `/repo-update-check` 会去远端 git fetch：不拦的话，任意网页都能替你发网络请求。 */
-const LOCAL_ONLY = /^\/(?:data|cloud|backup|capabilities|skills|asr|models|search|prompts|local-assets|assets-usage|pick-dir|env-status|sys-status|clear-cache|client-error|repo-update-check|fcpxml|cache|s3put|getv|getfile|fetch|custom)(?:[/?]|$)/;
+const LOCAL_ONLY = /^\/(?:data|cloud|backup|capabilities|skills|asr|models|search|prompts|local-assets|assets-usage|pick-dir|env-status|sys-status|clear-cache|client-error|repo-update-check|fcpxml|cache|s3put|getv|getfile|fetch|custom|registry)(?:[/?]|$)/;
 /* relay 转发前缀（/sparkcine、/vgenv、/textai…）与 /asset/ 同样只服务本工作台页面。
    以前它们不在同源检查里：代理在客户端没带 Authorization 时会**自动注入 .env 里的密钥**，
    于是任意恶意网页只要 fetch('http://localhost:5175/sparkcine/...') 就能用你的密钥建任务、扣费、读余额
@@ -892,7 +917,7 @@ let firstReqAt = 0;
 function noteFirstRequest(url) {
   if (firstReqAt) return;
   firstReqAt = performance.now();
-  log('[启动] 首个请求 ' + Math.round(firstReqAt - BOOT_T0) + ' ms：' + url);
+  log('[启动] 首个请求 ' + Math.round(firstReqAt - BOOT_T0) + ' ms：' + String(url || '').split('?')[0]);
 }
 function runBootHeavy() {
   if (bootHeavyFlushed || bootHeavyRunning) return;
@@ -924,7 +949,7 @@ function makeServer() {
     // 同步抛与异步拒绝都走同一个 500 分支，单个请求出错不拖垮整个代理进程。
     Promise.resolve().then(() => handleRequest(req, res)).catch(e => {
       noteFault('请求出错', e, req && req.url);
-      try { log('[error] 请求处理异常 ' + req.url + '：' + (e && e.message)); } catch {}
+      try { log('[error] 请求处理异常 ' + String(req.url || '').split('?')[0] + '：' + (e && e.message)); } catch {}
       try { if (!res.headersSent) { res.writeHead(500, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: { message: e.message } })); } } catch {}
     });
   });
@@ -1124,7 +1149,7 @@ async function handleRequest(req, res) {
   /* Host 闸放在**最前面，连静态页面也算**：Host 不认时把 SPA 发过去，
      等于把整台机器交到那个域名手里（页面里每一条相对路由都是本机能力）。 */
   if (!hostOk(req)) {
-    log('[拒绝] Host 不在白名单：' + (req.headers.host || '(缺失)') + ' —— ' + req.method + ' ' + req.url);
+    log('[拒绝] Host 不在白名单：' + (req.headers.host || '(缺失)') + ' —— ' + req.method + ' ' + dataPath);
     res.writeHead(403, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: { message: '这个地址不是本工作台认的主机名（Host: '
       + (req.headers.host || '缺失') + '）。本机请用 http://localhost:' + PORT
@@ -1155,7 +1180,7 @@ async function handleRequest(req, res) {
     res.end(JSON.stringify({ error: { message: '这条命令会改本机/云端状态，必须用 POST 调用：' + req.url.split('?')[0] } }));
     return;
   }
-  ensureSession(req, res);
+  if (dataPath !== '/whoami') ensureSession(req, res);
   if (cors(req, res)) return;
   /* 每请求一份的分发上下文。`urlObj` 惰性建：绝大多数请求（静态、relay）根本不读它，
      而畸形地址（`/%zz` 那一类）在惰性建之前仍要走完整条链才报错，与改表之前的行为一致。 */

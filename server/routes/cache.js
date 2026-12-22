@@ -12,6 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { sendJson, fail, sendFileStream } = require('./http');
+const { atomicWrite } = require('../data-hub.js');
 
 const TABLES = {
   thumbs: { max: 3000, bytes: 64 * 1024 * 1024, label: '缩略图' },
@@ -44,11 +45,13 @@ function createCacheRoutes(ctx) {
     let s = mem.get(t);
     if (s && s.dir === dir) return s;
     if (s && s.dirty) flushIndex(s).catch(() => {});      // 换 DATA_DIR：把上一张表的 pending 补掉再丢开它
-    s = { dir, list: [], byKey: new Map(), queue: Promise.resolve(), dirty: false, timer: 0 };
+    s = { dir, list: [], byKey: new Map(), queue: Promise.resolve(), mutate: Promise.resolve(), dirty: false, timer: 0 };
     try {
       const v = JSON.parse(fs.readFileSync(path.join(dir, '__index.json'), 'utf8'));
       if (Array.isArray(v)) {
-        s.list = v.filter(e => e && typeof e.key === 'string' && typeof e.id === 'string');
+        s.list = v.filter(e => e && typeof e.key === 'string' && /^[a-f0-9]{40}$/.test(String(e.id || ''))
+          && Number.isFinite(Number(e.bytes)) && Number(e.bytes) >= 0)
+          .map(e => ({ ...e, bytes: Number(e.bytes), at: Number(e.at) || 0 }));
         s.list.forEach(e => s.byKey.set(e.key, e));
       }
     } catch (e) { /* 没建过 / 读坏了：从空表开始，第一次写会把它盖出来 */ }
@@ -62,15 +65,24 @@ function createCacheRoutes(ctx) {
   /* 落盘串行化：两次 PUT 并发时后取的快照必须后写进文件，否则索引退回前一份，
      刚存进去的那一条就变成「文件在、索引不认」。链条本身不带失败往后传（一次写坏了
      不能把这张表后续的落盘全堵死），失败只让当前这一次 await 到。 */
+  const atomicWriteAsync = async (file, data) => {
+    const tmp = file + '.tmp-' + process.pid + '-' + Math.random().toString(36).slice(2, 8);
+    await fs.promises.mkdir(path.dirname(file), { recursive: true });
+    await fs.promises.writeFile(tmp, data);
+    await fs.promises.rename(tmp, file);
+  };
   function flushIndex(s) {
     if (s.timer) { clearTimeout(s.timer); s.timer = 0; }
-    s.dirty = false;
     const snap = JSON.stringify(s.list);
     const dir = s.dir;
-    const run = s.queue
-      .then(() => fs.promises.mkdir(dir, { recursive: true }))
-      .then(() => fs.promises.writeFile(path.join(dir, '__index.json'), snap));
-    s.queue = run.catch(() => {});
+    const run = s.queue.then(() => atomicWriteAsync(path.join(dir, '__index.json'), snap));
+    s.queue = run.then(() => { s.dirty = false; }, () => { s.dirty = true; });
+    return run;
+  }
+  /* 表内变更串行：PUT/DELETE/清表/drop 排一条队，keep 计算与 useList 不被并发覆盖。 */
+  function withTableLock(s, fn) {
+    const run = s.mutate.then(fn, fn);
+    s.mutate = run.then(() => {}, () => {});
     return run;
   }
   /* 索引落盘的两个口子：
@@ -94,10 +106,8 @@ function createCacheRoutes(ctx) {
       if (!s.dirty) continue;
       s.dirty = false;
       written++;
-      try {
-        fs.mkdirSync(s.dir, { recursive: true });
-        fs.writeFileSync(path.join(s.dir, '__index.json'), JSON.stringify(s.list));
-      } catch (e) { /* 退出路上写不进去就算了：那是缓存，下次开机能重建 */ }
+      try { atomicWrite(path.join(s.dir, '__index.json'), JSON.stringify(s.list)); }
+      catch (e) { /* 退出路上写不进去就算了：那是缓存，下次开机能重建 */ }
     }
     return written;
   }
@@ -163,7 +173,12 @@ function createCacheRoutes(ctx) {
          命中一条写一条，跳过没命中的；按现有单 key 的取法复用同一份内存索引。 */
       const keysParam = urlObj.searchParams.get('keys');
       if (keysParam) {
-        const wanted = keysParam.split(',').filter(Boolean).slice(0, 500);
+        if (t === 'slices') { fail(res, 405, 'slices 表不支持批量文本拉回（按 key 取）'); return true; }
+        /* 原始查询串里按逗号切再逐个解码：key 自身含逗号时 searchParams 先解码会切错。 */
+        const rawQ = String(urlObj.search || '').replace(/^\?/, '');
+        const rawKeys = (rawQ.split('&').find(x => x.startsWith('keys=')) || '').slice(5);
+        const wanted = rawKeys.split(',').filter(Boolean).slice(0, 500)
+          .map(k => { try { return decodeURIComponent(k); } catch { return k; } });
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
         const writePart = c => new Promise(resolve => {
           if (res.write(c) === false) { res.once('drain', resolve); res.once('close', resolve); } else resolve();
@@ -173,6 +188,7 @@ function createCacheRoutes(ctx) {
            命中一条写一条（写盘互斥由 writePart 的 await 保证），条目顺序无所谓。 */
         let first = true;
         let cursor = 0;
+        let writeChain = Promise.resolve();
         const keysReader = async () => {
           for (;;) {
             const i = cursor++;
@@ -183,8 +199,12 @@ function createCacheRoutes(ctx) {
             let buf;
             try { buf = await fs.promises.readFile(binOf(t, e.id)); } catch (err) { continue; }
             e.at = Date.now();
-            await writePart((first ? '' : ',') + JSON.stringify({ k: e.key, v: buf.toString('utf8'), ts: e.at }));
-            first = false;
+            const part = JSON.stringify({ k: e.key, v: buf.toString('utf8'), ts: e.at });
+            writeChain = writeChain.then(async () => {
+              await writePart((first ? '' : ',') + part);
+              first = false;
+            });
+            await writeChain;
           }
         };
         await Promise.all(Array.from({ length: Math.min(8, wanted.length) }, keysReader));
@@ -250,13 +270,14 @@ function createCacheRoutes(ctx) {
       if (!body.length) return fail(res, 400, '空字节');
       const s = tableState(t);
       const id = sha1(key);
-      /* 写字节也走异步：切片帧一条几 MB，writeFileSync 那几十毫秒同样挡着主线程 */
-      await fs.promises.mkdir(dirOf(t), { recursive: true });
-      await fs.promises.writeFile(binOf(t, id), body);
-      const keep = s.list.filter(x => x.key !== key && x.id !== id);
-      keep.push({ key, id, bytes: body.length, at: Date.now(), type: contentTypeOf(t, key) });
-      useList(s, await prune(t, keep));
-      markDirty(s);                      // 索引写后合并；字节已经落盘，读这一条走内存不用等它
+      await withTableLock(s, async () => {
+        await fs.promises.mkdir(dirOf(t), { recursive: true });
+        await atomicWriteAsync(binOf(t, id), body);
+        const keep = s.list.filter(x => x.key !== key && x.id !== id);
+        keep.push({ key, id, bytes: body.length, at: Date.now(), type: contentTypeOf(t, key) });
+        useList(s, await prune(t, keep));
+        markDirty(s);
+      });
       sendJson(res, 200, { ok: true });
       return true;
     }
@@ -268,9 +289,11 @@ function createCacheRoutes(ctx) {
            而删完之后盘上留下的东西与逐个删一模一样。 */
         const s = tableState(t);
         const removed = s.list.length;
-        try { await fs.promises.rm(s.dir, { recursive: true, force: true }); } catch (e) { /* 目录本来就没建过 */ }
-        useList(s, []);
-        await flushIndex(s);
+        await withTableLock(s, async () => {
+          try { await fs.promises.rm(s.dir, { recursive: true, force: true }); } catch (e) {}
+          useList(s, []);
+          await flushIndex(s);
+        });
         log && log('[cache] 清空 ' + t + '：' + removed + ' 条');
         sendJson(res, 200, { ok: true, removed });
         return true;
@@ -278,8 +301,12 @@ function createCacheRoutes(ctx) {
       const s = tableState(t);
       const e = s.byKey.get(key);
       if (!e) { sendJson(res, 200, { ok: true, removed: 0 }); return true; }
-      try { await fs.promises.unlink(binOf(t, e.id)); } catch (err) { /* 已经没了 */ }
-      await drop(s, e);
+      await withTableLock(s, async () => {
+        const cur = s.byKey.get(key);
+        if (!cur) return;
+        try { await fs.promises.unlink(binOf(t, cur.id)); } catch (err) {}
+        await drop(s, cur);
+      });
       sendJson(res, 200, { ok: true, removed: 1 });
       return true;
     }
