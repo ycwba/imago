@@ -16,6 +16,7 @@
 
       <!-- 类型筛选（带条数）：公共件 Wb.kindFilter —— 与工作台、资产库同一副分段控件。
            独立一行放在工具条上面：类型档在上、搜索行在下（工作台也是这个次序）。 -->
+      <div class="page-box">
       <div class="fav-kinds">
         <div class="ui-seg" ref="kindEl" role="group" aria-label="按类型筛选"></div>
       </div>
@@ -105,4 +106,5 @@
 
       <div id="gridEnd" ref="gridEnd" style="height:1px"></div>
       <div class="pager-row" id="pagerRow" ref="pagerRow" :style="{ display: pagerVisible ? '' : 'none' }"></div>
+    </div>
     </div>

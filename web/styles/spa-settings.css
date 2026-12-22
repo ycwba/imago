@@ -37,7 +37,7 @@
   display: grid;
   grid-template-columns: var(--setrail-w) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
-  gap: var(--sp-24);
+  gap: 0 var(--sp-14);
   align-items: stretch;
 }
 .settings-page > .phead { grid-column: 1 / -1; grid-row: 1; }
@@ -68,9 +68,9 @@
 /* 卡片**皮肤**用公共那一件（.card-surface：底色 / 描边 / 圆角 / 悬停），
    页面只留排版（内边距与间距）—— 以前这一页自己写了一份卡片皮肤（radius-8 + shadow-1、无悬停），
    全站两套卡片长得不一样（用户点名：整页重新设计）。 */
-.settings-page .card { position: relative; padding: var(--sp-16); margin-bottom: var(--sp-12);
-  border-radius: var(--radius-12); }
-.settings-page .card h2 { font-size: var(--fs-16); margin-bottom: var(--sp-4); }
+.settings-page .card { position: relative; padding: var(--sp-14); margin-bottom: var(--sp-12);
+  border-radius: var(--radius-12); background: var(--bg); box-shadow: none; }
+.settings-page .card h2 { font-size: var(--fs-14); font-weight: 650; margin-bottom: var(--sp-4); }
 /* 卡内的分组小标题（「导出目录」「本机资产库」）：以前只有 class 没有样式，
    渲染出来跟正文一样，读起来像漏了标题。这里给它一条底线，跟组标题同族、小一号。 */
 .settings-page .sect-t { display: block; font-size: var(--fs-13); font-weight: 600; color: var(--txt);
@@ -461,8 +461,8 @@
      现在一个宽度只从令牌来，轨填满自己那一列。 */
   width: 100%; min-width: 0; min-height: 0;
   display: flex; flex-direction: column; overflow: hidden;
-  padding: var(--sp-8) var(--sp-4) 0; border: var(--hair) solid var(--line);
-  border-radius: var(--radius-12); background: var(--side); box-shadow: var(--shadow-1);
+  margin: var(--sp-14) 0; padding: var(--sp-14) var(--sp-10);
+  border: var(--hair) solid var(--line2); border-radius: var(--radius-14); background: var(--bg);
 }
 .settings-page .set-rail-h { flex: 0 0 auto; padding: 0 var(--sp-12) var(--sp-8);
   font-size: var(--fs-12); font-weight: 600; color: var(--sub); letter-spacing: .08em; }
@@ -495,17 +495,16 @@
 .settings-page .set-rail-g .n { margin-left: auto; padding: 0 var(--sp-4); border-radius: var(--radius-999);
   background: var(--panel2); font-size: var(--fs-11); color: var(--sub); font-variant-numeric: tabular-nums; }
 .settings-page .set-rail-i { display: flex; align-items: center; gap: var(--sp-8);
-  min-height: 38px; padding: var(--sp-8) var(--sp-8); border-radius: var(--radius-7); cursor: pointer;
+  min-height: 36px; padding: calc(var(--sp-4) + var(--sp-2) + var(--hair)) var(--sp-10); border-radius: var(--radius-8); cursor: pointer;
   color: var(--txt); text-decoration: none; position: relative;
   transition: background var(--dur-120) var(--ease), border-color var(--dur-120) var(--ease), color var(--dur-120) var(--ease); }
 .settings-page .set-rail-ic { display: inline-flex; align-items: center; justify-content: center;
   flex: 0 0 auto; width: var(--sp-16); height: var(--sp-16); color: var(--sub); }
 .settings-page .set-rail-ic svg { width: var(--sz-ico); height: var(--sz-ico); }
 .settings-page .set-rail-i:hover { background: var(--panel2); }.settings-page .set-rail-i:hover .set-rail-ic { color: var(--txt); }
-.settings-page .set-rail-i.on { background: var(--acc-tint-10); color: var(--acc); font-weight: 600; }
+.settings-page .set-rail-i.on { background: var(--acc-soft); color: var(--acc); font-weight: 600; }
 .settings-page .set-rail-i.on .set-rail-ic { color: var(--acc); }
-.settings-page .set-rail-i.on::before { content: ''; position: absolute; left: 0; top: var(--sp-8); bottom: var(--sp-8);
-  width: var(--hair-2); border-radius: var(--radius-4); background: var(--acc); }
+.settings-page .set-rail-i.on::before { display: none; }
 .settings-page .set-rail-i.dim { opacity: .45; }
 .settings-page .set-rail-n { flex: 0 0 auto; font-size: var(--fs-13); white-space: nowrap; }
 
@@ -513,9 +512,11 @@
    15 张卡从上到下排成一条：滚到哪一栏就接着滚到下一栏，卡与卡之间没有黑屏、没有跳。
    组标题钉在顶上（这一条 8000px 的文档里，「我在哪」的锚），
    状态行钉在底下（自动保存的回执只在这一格说话 —— 这一页没有「保存」按钮）。 */
-.settings-page .set-doc { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.settings-page .set-doc { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column;
+  margin: var(--sp-14) 0; padding: var(--sp-14);
+  border: var(--hair) solid var(--line2); border-radius: var(--radius-14); background: var(--panel); }
 .settings-page .set-doc-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
-  padding-right: var(--sp-8); scroll-behavior: smooth;
+  padding-right: var(--sp-4); scroll-behavior: smooth;
   scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
 .settings-page .set-status { flex: 0 0 auto; display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8) var(--sp-12);
   margin-top: var(--sp-8); padding: var(--sp-8) var(--sp-12);
@@ -768,7 +769,6 @@
   .settings-page .set-rail-i { flex: 0 0 auto; align-items: center; padding: var(--sp-4) var(--sp-8);
     border: var(--hair) solid var(--line); border-radius: var(--radius-999); background: var(--panel2); }
   .settings-page .set-rail-i.on { border-color: var(--acc-line-32); background: var(--acc-tint-10); }
-  .settings-page .set-rail-i.on::before { display: none; }
   /* 窄屏那一档的轨底是 --panel、每行自己是 --panel2 的胶囊：
      悬停不能再铺 --panel（会跟轨底连成一片、等于消失），改成描边 + 字色亮起。
      只给**没选中**的行：同特异性下写在 .on 之后，不加这一枚就会把选中胶囊的淡底盖掉。 */
@@ -829,7 +829,6 @@ html.sb-sub-settings .settings-page .set-rail-foot { border-top: var(--hair) sol
   color: var(--sub); font-size: var(--fs-13-5); font-weight: 500; background: transparent; }
 .settings-page .set-rail-i:hover { background: var(--control-hover); color: var(--txt); }
 .settings-page .set-rail-i:hover .set-rail-ic { color: inherit; }
-.settings-page .set-rail-i.on { background: var(--acc-soft); color: var(--acc); font-weight: 600; }
 .settings-page .set-rail-i.on .set-rail-ic { color: inherit; }
 /* ---------- 6c. 设置页正文：去掉卡里的小框 ----------
    账号卡是唯一一层框；卡里的状态、能力、型号数、余额都改成纯文字 / 文字按钮，不再各带一圈描边和底色。 */
@@ -852,3 +851,15 @@ html.sb-sub-settings .settings-page .set-rail-foot { border-top: var(--hair) sol
 .settings-page .set-group { max-width: none; }
 /* 卡片底部的勾选项：框和字之间留空 */
 .settings-page label:has(> input[type=checkbox]) { display: inline-flex; align-items: center; gap: var(--sp-4); }
+
+/* 外观卡：配色圆点 26、选中双环（demo .dot）；主题分段带图标。 */
+.settings-page .ui-seg.pal-seg { gap: var(--sp-10); height: auto; padding: 0; border: 0; background: transparent; overflow: visible; }
+.settings-page .ui-seg.pal-seg > button.pal-btn { width: 26px; height: 26px; padding: 0; border-radius: var(--radius-999); }
+.settings-page .ui-seg.pal-seg .pal-dot { width: 26px; height: 26px; }
+.settings-page .ui-seg.pal-seg > button.pal-btn.on { background: transparent; box-shadow: 0 0 0 var(--hair-2) var(--bg), 0 0 0 calc(var(--hair-2) * 2) var(--acc); }
+.settings-page .ui-switch-row { border-bottom: var(--hair) solid var(--line); }
+.settings-page .ui-switch-row .kn { flex: 1 1 auto; }
+.settings-page .set-rail-top .ui-search { flex: 1 1 auto; }
+.settings-page .set-rail-top .ui-search input[type=search] { width: 100%; padding-left: var(--sp-32); }
+.settings-page .sk-search-wrap { flex: 0 1 320px; }
+.settings-page .sk-search-wrap input { width: 100%; }

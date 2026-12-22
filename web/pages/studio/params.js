@@ -123,6 +123,32 @@ export function createStudioParams(d) {
   }
   function paintAdv(plan) {
     Object.keys(plan.kinds).forEach(x => { const k = plan.kinds[x]; paintSel(k); show(k.id + 'Wrap', k.on); });
+    paintRatioPills('ar'); paintRatioPills('ratio');
+  }
+  /* 画面比例（demo pill-opt 行）：选项与值仍住在原 select 里，胶囊只是它的脸——
+     点胶囊回写 select 并派发 change，高级设置的读值/估价/预览全走原路。 */
+  function paintRatioPills(id) {
+    const sel = $(id), wrap = $(id + 'Wrap');
+    if (!sel || !wrap) return;
+    let row = wrap.querySelector('.pill-row');
+    if (!row) {
+      row = document.createElement('div');
+      row.className = 'pill-row';
+      wrap.appendChild(row);
+      row.addEventListener('click', e => {
+        const b = e.target.closest && e.target.closest('[data-v]');
+        if (!b) return;
+        sel.value = b.dataset.v;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        paintRatioPills(id);
+      });
+    }
+    row.innerHTML = [...sel.options].map(o =>
+      '<button type="button" class="pill-opt' + (o.value === sel.value ? ' on' : '')
+      + '" data-v="' + window.esc(o.value) + '">' + window.esc(o.textContent) + '</button>').join('');
+    sel.hidden = true;
+    const dd = wrap.querySelector('.dd');
+    if (dd) dd.hidden = true;
   }
   function renderVideoParams() {
     const { model } = currentModel();

@@ -7,12 +7,21 @@
           <span class="phead-sub" id="upd">{{ upd }}</span>
         </div>
         <div class="phead-acts">
+          <div class="ui-seg" role="group" aria-label="时间范围">
+            <button type="button" :class="{ on: fRange === '7' }" @click="onRangeChange('7')">7 天</button>
+            <button type="button" :class="{ on: fRange === '30' }" @click="onRangeChange('30')">30 天</button>
+            <button type="button" :class="{ on: fRange === '90' }" @click="onRangeChange('90')">90 天</button>
+          </div>
           <button class="ghost" id="reload" :disabled="reloading" @click="reloadAll"><span v-html="refreshIcon"></span> 刷新</button>
         </div>
       </header>
 
+      <div class="page-box">
       <div v-if="failed" class="empty">{{ failed }} <button class="ghost mini" @click="retryLoad">重试</button></div>
 
+      <div class="ub-kpis">
+        <div v-for="k in kpiRows" :key="k.k" class="ui-kpi"><div class="k">{{ k.k }}</div><div class="v">{{ k.v }}</div><div class="d">{{ k.d }}</div></div>
+      </div>
       <div class="ub-layout">
         <div class="ub-left">
           <div class="cards">
@@ -59,7 +68,7 @@
           </div>
 
           <div class="panel">
-            <h2>近 14 天消费</h2>
+            <h2>每日消费</h2>
             <div class="chart-units" ref="chartUnitsEl"></div>
             <div id="chart" v-html="chartHtml"></div>
           </div>
@@ -153,12 +162,6 @@
                 <option value="">全部平台</option>
                 <option v-for="p in platformOptions" :key="p" :value="p">{{ p }}</option>
               </select></div>
-              <div class="ddwrap"><select id="fRange" v-model="fRange" @change="onRangeChange">
-                <option value="1">今天</option>
-                <option value="7">近 7 天</option>
-                <option value="30">近 30 天</option>
-                <option value="0">全部时间</option>
-              </select></div>
               <input id="fQ" class="ui-inp" v-model="fQ" @input="onQInput" placeholder="搜索提示词 / 型号 / ID…">
             </div>
             <button class="ghost" @click="exportBills"><span class="ic" data-icon="download" data-size="13"></span> 导出 CSV</button>
@@ -167,7 +170,7 @@
               <div v-if="billDownHtml" v-html="billDownHtml"></div>
               <div v-else-if="billLoading" class="empty">加载中…</div>
               <div v-else-if="!billRows.length" class="empty">没有账单</div>
-              <table v-else>
+              <div v-else class="ui-tbl-wrap"><table>
                 <thead><tr><th>时间</th><th>平台</th><th class="w">明细</th><th class="num">花费 / 用量</th></tr></thead>
                 <tbody>
                   <tr v-for="(b, i) in billRows" :key="i" :title="billRowTitle(b)">
@@ -182,10 +185,11 @@
                     </td>
                   </tr>
                 </tbody>
-              </table>
+              </table></div>
             </div>
           </div>
         </aside>
       </div>
+    </div>
     </div>
   

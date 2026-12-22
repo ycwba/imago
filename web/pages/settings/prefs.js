@@ -4,6 +4,29 @@
 import { reactive } from '../../../vue.runtime.esm-browser.prod.js';
 import { REG } from './state.js';
 
+/* 步进器（.ui-stepper）± 点法只有一份：改 input 值后派发 change，
+   各宿主原有的 change 监听（写盘 / 网络参数）照常收到。 */
+if (!document.documentElement.dataset.stepperBound) {
+  document.documentElement.dataset.stepperBound = '1';
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('.ui-stepper [data-step]');
+    if (!b || b.disabled) return;
+    const inp = b.parentElement.querySelector('input');
+    if (!inp) return;
+    const step = Number(inp.step) || 1;
+    let v = (Number(inp.value) || 0) + Number(b.dataset.step) * step;
+    if (inp.min !== '') v = Math.max(Number(inp.min), v);
+    if (inp.max !== '') v = Math.min(Number(inp.max), v);
+    inp.value = String(Math.round(v * 1000) / 1000);
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+const stepperHTML = inner => '<span class="ui-stepper"><button type="button" data-step="-1" aria-label="减小">−</button>'
+  + inner + '<button type="button" data-step="1" aria-label="增大">+</button></span>';
+const switchHTML = (attr, key, on, label) => '<button type="button" class="ui-switch" role="switch" '
+  + attr + '="' + window.esc(key) + '" aria-checked="' + (on ? 'true' : 'false')
+  + '" aria-label="' + window.esc(label) + '"></button>';
+
 export function createSettingsPrefs(deps) {
   const {
     assistantBoxEl, charsBoxEl, netBoxEl, pageBoxEl, polishBoxEl,
@@ -55,15 +78,8 @@ export function createSettingsPrefs(deps) {
     const row = document.createElement('div');
     row.dataset.uik = r.key;
     if (r.kind === 'bool') {
-      row.className = 'krow tight';
-      const cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.dataset.ui = r.key;
-      const lab = document.createElement('label');
-      lab.className = 'crow';
-      lab.appendChild(cb);
-      lab.appendChild(document.createTextNode(' ' + r.name));
-      row.appendChild(lab);
+      row.className = 'ui-switch-row';
+      row.innerHTML = '<span>' + window.esc(r.name) + '</span>' + switchHTML('data-ui', r.key, false, r.name);
       box.appendChild(row);
       return;
     }
@@ -74,9 +90,15 @@ export function createSettingsPrefs(deps) {
     const seg = document.createElement('div');
     seg.className = 'ui-seg';
     seg.dataset.ui = r.key;
-    seg.innerHTML = r.opts.map(o => '<button type="button" data-v="' + window.esc(o[0]) + '" aria-pressed="false">'
-      + (r.swatches ? '<span class="pal-dot" data-pal="' + window.esc(o[0]) + '" aria-hidden="true"></span>' : '')
-      + window.esc(o[1]) + '</button>').join('');
+    const themeIc = { light: 'sun', dark: 'moon', system: 'auto' };
+    seg.innerHTML = r.opts.map(o => '<button type="button" data-v="' + window.esc(o[0]) + '" aria-pressed="false"'
+      + (r.swatches ? ' class="pal-btn" title="' + window.esc(o[1]) + '" aria-label="' + window.esc(o[1]) + '"' : '') + '>'
+      + (r.swatches ? '<span class="pal-dot" data-pal="' + window.esc(o[0]) + '" aria-hidden="true"></span>'
+        : (r.key === 'dir_theme' && themeIc[o[0]]
+          ? '<span class="ic" data-icon="' + themeIc[o[0]] + '" data-size="14"></span>' : ''))
+      + (r.swatches ? '' : window.esc(o[1])) + '</button>').join('');
+    if (r.swatches) seg.classList.add('pal-seg');
+    if (window.fillIcons) window.fillIcons(seg);
     row.appendChild(kn);
     row.appendChild(seg);
     box.appendChild(row);
@@ -93,7 +115,13 @@ export function createSettingsPrefs(deps) {
       let cur = window.LS.get(r.key) || '';
       if (r.kind === 'bool') {
         const cb = box.querySelector('[data-ui="' + r.key + '"]');
-        if (cb) cb.checked = cur === '1';
+        if (cb) {
+          cb.setAttribute('aria-checked', cur === '1' ? 'true' : 'false');
+          cb.onclick = () => {
+            cb.setAttribute('aria-checked', cb.getAttribute('aria-checked') === 'true' ? 'false' : 'true');
+            cb.dispatchEvent(new Event('change', { bubbles: true }));
+          };
+        }
         return;
       }
       const seg = box.querySelector('.ui-seg[data-ui="' + r.key + '"]');
@@ -362,7 +390,7 @@ export function createSettingsPrefs(deps) {
       const el = q('[data-ui="' + r.key + '"]');
       if (!el) continue;
       if (r.kind === 'bool') {
-        if (el.checked) W(r.key, '1'); else Wdel(r.key);
+        if (el.getAttribute('aria-checked') === 'true') W(r.key, '1'); else Wdel(r.key);
       } else {
         const b = el.querySelector('.on');
         if (b) W(r.key, b.dataset.v);
@@ -426,9 +454,9 @@ export function createSettingsPrefs(deps) {
       const val = Chars.setting(id);
       let ctl;
       if (it.kind === 'bool') {
-        ctl = '<label class="crow" style="flex:0 0 auto"><input type="checkbox" data-set="' + id + '"' + (val === '0' ? '' : ' checked') + '> 开启</label>';
+        ctl = switchHTML('data-set', id, val !== '0', it.label);
       } else if (it.kind === 'num') {
-        ctl = '<input type="number" min="0" step="' + window.esc(it.step || '0.5') + '" data-set="' + id + '" value="' + window.esc(val) + '" style="flex:0 0 110px">'
+        ctl = stepperHTML('<input type="number" min="0" step="' + window.esc(it.step || '0.5') + '" data-set="' + id + '" value="' + window.esc(val) + '">')
           + (it.unit ? '<span class="t-sub">' + window.esc(it.unit) + '</span>' : '');
       } else if (it.kind === 'model') {
         ctl = modelCtl(id, it, val);
@@ -438,8 +466,13 @@ export function createSettingsPrefs(deps) {
           + '</select>';
       }
       const row = document.createElement('div');
-      row.className = 'krow thin';
+      row.className = it.kind === 'bool' ? 'ui-switch-row' : 'krow thin';
       row.innerHTML = '<span class="kn">' + window.esc(it.label) + '</span>' + ctl;
+      const sw = row.querySelector('.ui-switch');
+      if (sw) sw.onclick = () => {
+        sw.setAttribute('aria-checked', sw.getAttribute('aria-checked') === 'true' ? 'false' : 'true');
+        sw.dispatchEvent(new Event('change', { bubbles: true }));
+      };
       box.appendChild(row);
     });
     if (window.Dropdowns) Dropdowns.build(box);
@@ -450,7 +483,7 @@ export function createSettingsPrefs(deps) {
     if (!box || !SET) return;
     box.querySelectorAll('[data-set]').forEach(el => {
       const it = SET[el.dataset.set]; if (!it) return;
-      if (it.kind === 'bool') W(it.key, el.checked ? '1' : '0');
+      if (it.kind === 'bool') W(it.key, el.getAttribute('aria-checked') === 'true' ? '1' : '0');
       else if (it.kind === 'num') {
         const n = Number(el.value);
         W(it.key, String(Number.isFinite(n) && n > 0 ? n : Number(it.def)));
@@ -535,19 +568,20 @@ export function createSettingsPrefs(deps) {
         const nk = r.num || r.name;
         const sp = (window.Net && window.Net.NUMS && window.Net.NUMS[r.name]) || NET_SP[r.name] || {};
         row.innerHTML = '<span class="kn">' + window.esc(r.label) + '</span>'
-          + '<input type="number" data-mkey="' + window.esc(nk) + '" min="' + (sp.min || 0)
-          + '" max="' + (sp.max || 999) + '" step="' + (sp.step || 1) + '" value="' + window.esc(String(net[r.name])) + '" style="width:84px">'
+          + stepperHTML('<input type="number" data-mkey="' + window.esc(nk) + '" min="' + (sp.min || 0)
+          + '" max="' + (sp.max || 999) + '" step="' + (sp.step || 1) + '" value="' + window.esc(String(net[r.name])) + '">')
           + (r.unit ? '<span class="hint sm">' + window.esc(r.unit) + '</span>' : '');
         row.querySelector('input').addEventListener('change', ev => onNetChange(r.name, ev));
       } else if (r.kind === 'check') {
-        row.innerHTML = '<label class="crow" style="flex:1 1 240px"><input type="checkbox" data-mkey="'
-          + window.esc(r.key) + '"' + (checkedOf(r) ? ' checked' : '') + '> ' + window.esc(r.label) + '</label>';
+        row.className = 'ui-switch-row';
+        row.innerHTML = '<span>' + window.esc(r.label) + '</span>'
+          + switchHTML('data-mkey', r.key, checkedOf(r), r.label);
         if (r.after === 'notice') {
           row.insertAdjacentHTML('beforeend',
             '<span class="acts"><button class="ghost mini" type="button" data-notice-btn>现在授权</button></span>'
             + '<span class="sub-line" data-notice-state></span>');
           row.querySelector('[data-notice-btn]').onclick = () => askNotice();
-          row.querySelector('input').addEventListener('change', () => paintNoticeState());
+          row.querySelector('.ui-switch').addEventListener('change', () => paintNoticeState());
         }
       } else {
         const cur = window.LS.get(r.key) || '';
@@ -558,6 +592,11 @@ export function createSettingsPrefs(deps) {
             + window.esc(o[1]) + '</option>').join('')
           + '</select>';
       }
+      const sw = row.querySelector('.ui-switch');
+      if (sw) sw.onclick = () => {
+        sw.setAttribute('aria-checked', sw.getAttribute('aria-checked') === 'true' ? 'false' : 'true');
+        sw.dispatchEvent(new Event('change', { bubbles: true }));
+      };
       box.appendChild(row);
     });
     if (window.Dropdowns) Object.keys(hosts).forEach(k => { const b = hosts[k]; if (b) Dropdowns.build(b); });
@@ -578,7 +617,7 @@ export function createSettingsPrefs(deps) {
       const r = SET_ROWS.find(x => x.key === k);
       if (!r) return;
       if (r.kind === 'check') {
-        const out = el.checked ? r.on : r.off;
+        const out = el.getAttribute('aria-checked') === 'true' ? r.on : r.off;
         if (out == null) Wdel(r.key); else W(r.key, String(out));
       } else {
         W(r.key, el.value || String(r.def || ''));

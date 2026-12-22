@@ -18,6 +18,7 @@
       </header>
 
       <!-- ══ 工具条 ══ 找东西 + 换档（视图切换）。筛选与视图属于「怎么看这一页」，不进页头。 -->
+      <div class="page-box">
       <div class="as-tools">
         <div class="as-head-tools" ref="headToolsEl"></div>
         <span class="sp" style="flex:1"></span>
@@ -84,4 +85,5 @@
         <button class="ghost" id="gotoBtn" :disabled="gotoBusy" @click="gotoPageInput">{{ gotoBtnText }}</button>
         <span id="cnt" class="info">{{ cntText }}</span>
       </div>
+    </div>
     </div>

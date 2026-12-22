@@ -89,6 +89,7 @@ export default {
     const billLoading = ref(true);
     const billDownHtml = ref('');
     const billCntText = ref('');
+    const kpiRows = ref([]);
     const billRows = ref([]);
     const curBillRows = ref([]);
 
@@ -461,6 +462,12 @@ export default {
         + (tkSum ? ' · 文字 AI ' + tkSum.toLocaleString() + ' tokens' : '')
         + (noPrice ? ` · ${noPrice} 条平台未返回价格` : '')
         + (billErr.value ? ' · 生成记录读取失败：' + billErr.value : '');
+      const rangeTxt = days ? '近 ' + days + ' 天' : '全部时间';
+      kpiRows.value = [
+        { k: '账单条数', v: String(rows.length), d: rangeTxt },
+        { k: '积分消费', v: String(ROUND(scSum)), d: rangeTxt + (noPrice ? ' · ' + noPrice + ' 条未返回价格' : '') },
+        { k: '金额消费', v: '¥' + yuanSum.toFixed(2), d: tkSum ? '文字 AI ' + tkSum.toLocaleString() + ' tokens' : rangeTxt },
+      ];
       billRows.value = shown;
       billLoading.value = false;
       billDownHtml.value = '';
@@ -537,10 +544,14 @@ export default {
             .filter(([, arr]) => arr[i] > 0)
             .map(([sub, arr]) => sub.replace(/^SparkCine\s*/, '').replace(/^VGENV\s*/, '') + ' ' + fmtV(arr[i]));
           const tip = `${b.label} · ${sv.name}：${fmtV(v)} ${sv.unit}` + (parts.length > 1 ? '（' + parts.join(' + ') + '）' : '');
-          return `<rect x="${x.toFixed(1)}" y="${H - 24 - h}" width="${Math.max(2, barW - 1).toFixed(1)}" height="${h}" rx="2" fill="${window.esc(colorOf(sv.name))}">
+          const fill = n === 1 ? (v >= max ? 'var(--pri)' : 'var(--line2)') : colorOf(sv.name);
+          return `<rect x="${x.toFixed(1)}" y="${H - 24 - h}" width="${Math.max(2, barW - 1).toFixed(1)}" height="${h}" rx="2" fill="${window.esc(fill)}">
         <title>${window.esc(tip)}</title></rect>`;
         }).join('');
-        return `<g>${inner}<text x="${x0 + (bw - 6) / 2}" y="${H - 6}" font-size="10" text-anchor="middle" fill="var(--sub)">${window.esc(b.label)}</text></g>`;
+        const step = Math.ceil(buckets.length / 14);
+        const lab = i % step === 0 || i === buckets.length - 1
+          ? `<text x="${x0 + (bw - 6) / 2}" y="${H - 6}" font-size="10" text-anchor="middle" fill="var(--faint)">${window.esc(b.label)}</text>` : '';
+        return `<g>${inner}${lab}</g>`;
       }).join('');
       const legend = series.map(sv => {
         const subs = [...sv.subs.keys()].map(x => x.replace(/^SparkCine\s*/, '').replace(/^VGENV\s*/, '')).filter(Boolean);
@@ -552,7 +563,7 @@ export default {
     }
 
     function renderChart() {
-      chartHtml.value = chartSvg(bills.value, 14);
+      chartHtml.value = chartSvg(bills.value, Number(fRange.value) || 30);
     }
 
     /* ---------- 语音用量：从资产库里的语音条目汇总（字数 / 接口 tokens / 时长） ---------- */
@@ -728,7 +739,7 @@ export default {
     /* 筛选件的值在事件里当场落进 ref 再重算：v-model 的指令监听与模板上的 @input / @change
        谁先挂上没有保证，只读 ref 会慢一拍（打一个字才筛上一个字）。 */
     function onPlatformChange(e) { fPlatform.value = e.target.value; renderBills(); }
-    function onRangeChange(e) { fRange.value = e.target.value; renderBills(); }
+    function onRangeChange(v) { fRange.value = String(v && v.target ? v.target.value : v); renderBills(); renderChart(); }
     function onQInput(e) { fQ.value = e.target.value; renderBills(); }
 
     const refreshIcon = window.icon ? window.icon('refresh', 13) : '';
@@ -768,7 +779,7 @@ export default {
       chartHtml,
       voiceStat, voiceEmpty, voiceModelRows, voiceRecentRows,
       aiLoaded, aiStat, aiPriceNote, aiModelRows, aiDailyRows,
-      billLoading, billDownHtml, billCntText, billRows,
+      billLoading, billDownHtml, billCntText, billRows, kpiRows,
       platformOptions, fPlatform, fRange, fQ,
       reloadAll, exportBills, onPlatformChange, onRangeChange, onQInput, billRowTitle,
       ledProvs, ledKid, ledFrom, ledTo, ledLoading, ledErr, ledView, ledTotalsText, ledAt,

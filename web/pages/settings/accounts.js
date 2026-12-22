@@ -448,8 +448,8 @@ export function createAccountCards(deps) {
     const kid = window.esc(m.keyId);
     const ph = m.custom ? '这一家的密钥'
       : (envOf()[m.keyId] || {}).hasEnv ? '服务端密钥，留空即可' : '填写密钥，或使用默认';
-    return '<div class="krow thin keyrow"><span class="kn">密钥</span>'
-      + '<input type="password" data-key="' + kid + '" value="' + window.esc(draftKey(m.keyId)) + '"'
+    return '<div class="krow thin keyrow ui-keyrow"><span class="kn">密钥</span>'
+      + '<input type="password" class="mono" data-key="' + kid + '" value="' + window.esc(draftKey(m.keyId)) + '"'
       + ' placeholder="' + window.esc(ph) + '">'
       + '<button class="ghost eye" type="button" data-eye="' + kid + '" title="显示 / 隐藏密钥">' + ic('eye', 13) + '</button>'
       + '<button class="ghost clr" type="button" data-clr="' + kid + '" title="清掉本机密钥">清除</button>'

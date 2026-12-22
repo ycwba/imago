@@ -33,8 +33,8 @@
 /* ---------- 展示样式：列表（默认，横条一行一条，与素材库/收藏同一档名） ---------- */
 .assets-page #grid.view-list { display: flex; flex-direction: column; gap: var(--sp-12); }
 /* ---------- 展示样式：紧凑（方块网格） ---------- */
-.assets-page #grid.view-compact { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--sz-card-sm)), 1fr));
-  grid-auto-rows: max-content; gap: var(--sp-8); align-items: stretch; }
+.assets-page #grid.view-compact { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  grid-auto-rows: max-content; gap: var(--sp-12); align-items: stretch; }
 /* 网格档里格子不展开：展开的内容落在行下面那条带子上（.band）。 */
 .assets-page .view-compact .task .cdet { display: none; }
 /* 音频资产：音符方块（点击在灯箱里播放） */

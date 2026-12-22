@@ -881,14 +881,17 @@ function renderScenes() {
         const st = shotStatusOf(sh);
         const runC = st.runC;
         const waitTxt = GenOf().genAllWaitOf(sh);
-        const statusTxt = waitTxt ? '<span class="runc">● ' + esc(waitTxt) + '</span>' : st.html;
+        const statusTxt = waitTxt || st.text;
+        const stCls = st.runC || waitTxt ? 'is-doing' : st.html.includes('okc') ? 'is-done'
+          : st.html.includes('errc') ? 'is-fail' : (sh.candidates || []).length ? 'is-wait' : 'is-queue';
         const prog = runC ? Math.max(0, Math.min(100, Number(runC.progress) || 0)) : 0;
         const pbarHTML = runC ? `<span class="pbar"><i style="width:${prog}%"></i></span>` : '';
-        const durTxt = shotDur(sh) ? ' · ' + fmtDur(shotDur(sh)) : '';   // 还没出片就不写「未生成」，避免「生成中 · 未生成」
+        const durTxt = shotDur(sh) ? fmtDur(shotDur(sh)) : (anyPromptOf(sh) || '').slice(0, 24);
         it.innerHTML = `<span class="num">${String(n).padStart(2, '0')}</span>
           <div class="sthumb-wrap">${thumb}${pbarHTML}</div>
           <div class="sinfo"><div class="sname">${esc(sh.name)}</div>
-          <div class="smeta">${statusTxt}${durTxt}</div></div>`
+          <div class="smeta">${esc(durTxt)}</div></div>
+          <span class="ui-st shot-st ${stCls}">${esc(statusTxt)}</span>`
           /* 抓手 / 复制 / 删除是生成态那三件（改的是分镜表，不是成片）。剪辑态这一列是**看**成片
              的镜头清单，点一行只做「切镜 / 跳针」，这三颗整个不画 ——
              以前它们悬停才浮出来，剪的时候一不留神就复制了一镜或删掉了一段。 */

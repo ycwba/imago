@@ -95,11 +95,19 @@
 .studio-page [data-r="inputArea"] > .slot-wide { margin-top: var(--sp-8); }
 
 /* ---------- 右栏：历史资产库 ---------- */
+.studio-page .pill-row { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+.studio-page #arWrap, .studio-page #ratioWrap { grid-column: 1 / -1; }
 .studio-page .hist-filters { display: flex; align-items: center; gap: var(--sp-8); margin-bottom: var(--sp-8); flex-wrap: wrap; }
 .studio-page .hist-filters .sp { flex: 1; }
 .studio-page .hist-filters > .ui-seg { flex: 0 0 auto; }
-.studio-page.wb .col-right #result { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--sz-card-sm)), 1fr));
-  grid-auto-rows: max-content; gap: var(--sp-8); align-content: start; }
+.studio-page.wb .col-right #result { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  grid-auto-rows: max-content; gap: var(--sp-12); align-content: start; }
+/* 结果大卡（demo .cand）：bg 底、padding 9、缩略图通栏圆角 9、状态丸与 meta 标签行。 */
+.studio-page.wb .col-right #result > .task { flex-direction: column; gap: var(--sp-8);
+  padding: calc(var(--sp-8) + var(--hair)); margin-bottom: 0; }
+.studio-page.wb .col-right #result > .task .timg { width: 100%; height: auto; aspect-ratio: 16 / 10;
+  border-radius: calc(var(--radius-8) + var(--hair)); align-self: stretch; }
+.studio-page.wb .col-right #result > .task .tprompt { font-size: var(--fs-13); font-weight: 550; }
 .studio-page.wb .col-right #result > .task > .tmain { flex: 1 0 auto; }
 .studio-page.wb .col-right #result .task .date { display: none; }
 .studio-page.wb .col-right #result .task .timg { cursor: default; }

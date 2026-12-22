@@ -37,8 +37,8 @@
    没有「限宽居中的不透明板压在渐变上 → 露接缝」那件事了，也就再也不需要给这页单开一条透明底。 */
 .wb > .phead { margin: 0 var(--shell-px); }
 .wb .layout {
-  --sp0: clamp(380px, 30%, 520px);
-  display: grid; grid-template-columns: var(--sp0) minmax(0, 1fr); gap: var(--sp-24);
+  --sp0: clamp(320px, 26%, 380px);
+  display: grid; grid-template-columns: var(--sp0) minmax(0, 1fr); gap: var(--sp-14);
   /* ⚠ width:100% 是这一条的关键（2026-10-27 补）：.wb 是 flex 列，这一块是它的子项
      又带 margin —— 按 flex 规则不拉伸，宽度会落到 **fit-content**（= 内容的 max-content），
      而那份 max-content 里含着 --sp0 → 拖一下分栏，这块宽度就变 →
@@ -50,23 +50,27 @@
   /* 顶距是 8 不是 16：.wb-body 自己再补 8px 上内边距给控件阴影留呼吸
      （滚动容器把第一排控件伸出去的光晕裁掉），两下相加仍是 16，
      左右两栏的第一排在所有窗宽下都站在原来的高度上。 */
-  width: 100%; margin: 0; padding: var(--sp-8) var(--shell-px);
+  /* 页面容器（demo .page）：line2 边、圆角 14、bg 底、body padding 14。 */
+  width: calc(100% - var(--shell-px) * 2); margin: var(--sp-14) var(--shell-px);
+  padding: var(--sp-14); border: var(--hair) solid var(--line2); border-radius: var(--radius-14);
+  background: var(--bg);
   flex: 1 1 auto; min-height: 0; overflow: hidden; align-items: stretch; position: relative;
 }
 /* 左栏分两段：正文自己滚（.wb-body）+ 生成区钉在栏底（.wb-dock）。
    以前整栏是一只滚动容器，按钮跟在内容最末 —— 内容长（提示词高、参考素材多）要一路滚到底
    才够得着按钮；内容短的时候按钮又浮在半空，下面留一大片空白。
    现在与导演台右栏（#edCol 的 ed-body + ed-footer）同一副：栏自己不滚，滚的只是正文。 */
-.wb .col-left { display: flex; flex-direction: column; overflow: hidden; min-height: 0; min-width: 0; }
+.wb .col-left { display: flex; flex-direction: column; overflow: hidden; min-height: 0; min-width: 0;
+  background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-12);
+  padding: 0 var(--sp-14); }
 .wb .col-left > .wb-body {
   flex: 1 1 auto; min-height: 0; min-width: 0; overflow-y: auto;
   /* 上内边距 ≥ 控件阴影的上缘伸出量（--shadow-ctl 柔光层 0 3px 10px ≈ 7px）：
      第一排（类型分段 + 型号下拉）贴着滚动口上缘时，那圈光晕会被整条裁掉。 */
-  padding-top: var(--sp-8); padding-right: var(--sp-4); padding-bottom: var(--sp-12); scrollbar-gutter: stable;
+  padding-top: var(--sp-14); padding-right: var(--sp-4); padding-bottom: var(--sp-12); scrollbar-gutter: stable;
 }
 .wb .col-right { display: flex; flex-direction: column; min-height: 0; min-width: 0;
-  /* 与 .wb-body 的上内边距同枚：两栏第一排对齐（这一栏不裁切，补它只为对齐）。 */
-  padding-top: var(--sp-8); }
+  padding-top: 0; }
 .wb .col-right .tasks-head { flex: 0 0 auto; }
 .wb .col-right #result {
   flex: 1 1 auto; overflow-y: auto; min-height: 0; min-width: 0;
@@ -85,7 +89,7 @@ html[data-theme="dark"] .wb .col-right #result::-webkit-scrollbar-thumb { backgr
    底色取 --panel，与导演台右栏的 .ed-footer 同一档；上缘一道分隔线，说明「这一条不跟着正文滚」。
    `margin-top:auto` 是给「正文没占满」那一档的：那时 .wb-body 不增长，按钮仍然贴着栏底，
    不会浮在半空。 */
-.wb .wb-dock { flex: 0 0 auto; margin-top: auto; padding-top: var(--sp-8);
+.wb .wb-dock { flex: 0 0 auto; margin-top: auto; padding: var(--sp-8) 0 var(--sp-14);
   border-top: var(--hair) solid var(--line); background: var(--panel); }
 
 /* 生成按钮 + 它下面那两行说明。
@@ -94,7 +98,7 @@ html[data-theme="dark"] .wb .col-right #result::-webkit-scrollbar-thumb { backgr
    （模板里不写 id —— 页面池里同时挂着好几页，id 会重），于是从迁到 SPA 起就一直没命中过，
    状态行按正文默认字号与颜色在画。按 `data-r` 选才对得上。 */
 .wb button.go {
-  margin-top: var(--sp-12); width: 100%; height: var(--sz-ctl);
+  margin-top: var(--sp-12); width: 100%; height: 40px; border-radius: var(--radius-10);
   padding: calc(var(--sp-8) - var(--hair)) var(--sp-14); font-size: var(--fs-13);
 }
 .wb .wb-dock [data-r="goWhy"] { display: none; margin-top: var(--sp-8); font-size: var(--fs-12); color: var(--warn); }

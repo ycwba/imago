@@ -9,13 +9,13 @@
 .chars-page .mat {
   position: relative; flex: 1 1 auto; min-height: 0;
   display: grid; grid-template-columns: var(--rail-w) minmax(0, 1fr);
-  gap: var(--sp-24); padding-bottom: var(--sp-24);
+  gap: var(--sp-14); margin: var(--sp-14) 0; padding: var(--sp-14);
+  border: var(--hair) solid var(--line2); border-radius: var(--radius-14); background: var(--bg);
 }
 .chars-page .mat.pane-on { grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--pane-w); }
 .chars-page .mat:not(.pane-on) .mat-pane { display: none; }
 .chars-page .mat-rail { display: flex; flex-direction: column; min-height: 0;
-  padding: var(--sp-8) var(--sp-4) var(--sp-8); border: var(--hair) solid var(--line);
-  border-radius: var(--radius-12); background: var(--side); box-shadow: var(--shadow-1); }
+  padding: var(--sp-8) var(--sp-4) var(--sp-8); }
 .chars-page .rail-top { display: flex; align-items: center; justify-content: space-between; padding: var(--sp-8) var(--sp-12); }
 .chars-page .rail-h1 { font-size: var(--fs-12); font-weight: 600; color: var(--sub); letter-spacing: .1em; }
 .chars-page .rail-sub {
@@ -43,7 +43,7 @@
   content: ''; position: absolute; left: 0; top: var(--sp-8); bottom: var(--sp-8);
   width: var(--sp-2); border-radius: var(--radius-999); background: var(--acc); }
 .chars-page .rail-row.on > svg { color: var(--acc); }
-.chars-page .rail-row .n { margin-left: auto; font-family: var(--font-mono); font-size: var(--fs-12); color: var(--sub); font-variant-numeric: tabular-nums; }
+.chars-page .rail-row .n { margin-left: auto; font-size: var(--fs-11); color: var(--faint); font-variant-numeric: tabular-nums; }
 .chars-page .rail-row.on .n { color: var(--acc); }
 .chars-page .rail-scroll .hint { padding: var(--sp-8) var(--sp-12); }
 .chars-page .rail-new-btn { display: inline-flex; align-items: center; gap: var(--sp-4);
@@ -108,7 +108,7 @@
   padding: var(--sp-2) var(--sp-8); border-radius: var(--radius-999); background: var(--acc-tint-10); color: var(--acc); font-weight: 600; }
 .chars-page .mgroup { border-left: var(--hair) solid var(--line); padding-left: var(--sp-8); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chars-page .mrow { display: flex; align-items: baseline; gap: var(--sp-8); min-width: 0; }
-.chars-page .mname { font-size: var(--fs-16); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chars-page .mname { font-size: var(--fs-13); font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chars-page .mrefs { margin-left: auto; flex-shrink: 0; font-size: var(--fs-11); color: var(--sub); }
 .chars-page .mbio { margin: 0; min-height: 3.2em; font-size: var(--fs-12); color: var(--sub); line-height: var(--lh-1-5); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .chars-page .mfoot { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8); margin-top: var(--sp-4); }
@@ -308,10 +308,10 @@ html.sb-sub-chars .chars-page .rail-sub { margin: var(--sp-8) 0 0; padding: var(
 /* 目录行：和主导航一样 32 高、圆角 6、当前项浅灰底，不要左色条（展开 / 收起两种状态都用这套） */
 .chars-page .rail-sec { margin-top: var(--sp-16); }
 .chars-page .rail-st { padding: var(--sp-4) var(--sp-8); font-weight: 500; }
-.chars-page .rail-row { min-height: 0; height: var(--sz-ctl); padding: 0 var(--sp-8); margin-bottom: var(--sp-2); gap: var(--sp-8);
-  border-radius: var(--radius-7); color: var(--sub); font-size: var(--fs-14); font-weight: 500; }
+.chars-page .rail-row { min-height: 0; height: 34px; padding: 0 var(--sp-8); margin-bottom: var(--sp-2); gap: var(--sp-8);
+  border-radius: var(--radius-7); color: var(--sub); font-size: var(--fs-13); font-weight: 500; }
 .chars-page .rail-row:hover { background: var(--control-hover); color: var(--txt); }
-.chars-page .rail-row.on { background: var(--sel-bg); color: var(--acc); font-weight: 600; box-shadow: inset 0 0 0 var(--hair) var(--acc-line-32); }
+.chars-page .rail-row.on { background: var(--acc-soft); color: var(--acc); font-weight: 600; }
 .chars-page .rail-row.on::before { display: none; }
 .chars-page .rail-row.on > svg, .chars-page .rail-row:hover > svg { color: inherit; }
 .chars-page .rail-row.on .n { color: var(--sub); }
@@ -319,7 +319,7 @@ html.sb-sub-chars .chars-page .rail-sub { margin: var(--sp-8) 0 0; padding: var(
 /* 卡片最小宽度：同一排的卡等宽拉伸到贴满整行（右缘不再留死空间）；
    右栏展开 / 收起只改变一行放几张，单张大小在 --card-w 起步上随窗口微涨 */
 .chars-page .mat-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--card-w)), 1fr));
-  column-gap: var(--card-gap); row-gap: var(--card-gap); }
+  column-gap: var(--sp-12); row-gap: var(--sp-12); }
 .chars-page .mat-grid > .empty { grid-column: 1 / -1; }
 /* 素材右栏底部：删除按钮与「改完就地存」并排，不叠在一起 */
 .chars-page .mat-pane .pane-foot { display: flex; align-items: center; gap: var(--sp-12); flex-wrap: wrap; }
@@ -330,3 +330,6 @@ html.sb-sub-chars .chars-page .rail-sub { margin: var(--sp-8) 0 0; padding: var(
 :is(.studio-page #result, .assets-page #grid.view-compact) > .task:is(:hover, :focus-within),
 .fav-page .grid.view-compact .card:hover,
 .chars-page .mat-grid .mcard:hover { border-color: var(--line-strong); box-shadow: none; }
+
+/* 分组行是树二级：左缩进 28（demo .lv2）。 */
+.chars-page .rail-sec:not(:first-child) .rail-row { padding-left: var(--sp-28); }

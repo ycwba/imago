@@ -1032,11 +1032,11 @@ window.AdvExtras = {
         const d = bools[k] || {};
         const prev = store['bool_' + k];
         const on = (opt.forceDef || prev === undefined) ? (d.def !== false) : (prev === '1');
-        return '<div><label>' + window.esc(window.AdvExtras.BOOL_ZH[k] || k)
-          + (d.bills === false ? '<span class="sel-hint">不影响计价</span>' : '')
-          + '</label><select data-bool="' + window.esc(k) + '">'
-          + '<option value="1"' + (on ? ' selected' : '') + '>开</option>'
-          + '<option value="0"' + (on ? '' : ' selected') + '>关</option></select></div>';
+        return '<div class="ui-switch-row"><span>' + window.esc(window.AdvExtras.BOOL_ZH[k] || k)
+          + (d.bills === false ? '<span class="sub">不影响计价</span>' : '')
+          + '</span><button type="button" class="ui-switch" role="switch" data-bool="' + window.esc(k)
+          + '" aria-checked="' + (on ? 'true' : 'false') + '" aria-label="'
+          + window.esc(window.AdvExtras.BOOL_ZH[k] || k) + '"></button></div>';
       }).join('');
       return { html: html, count: Object.keys(bools).length };
     },
@@ -1050,10 +1050,10 @@ window.AdvExtras = {
         const s = Y.topBoolStateOf(d, ctx);
         if (s.hidden) return;
         const on = st[f] === undefined ? s.def : !!st[f];
-        shown.push('<div><span class="ed-label">' + window.esc((d && d.label) || f) + '</span>'
-          + '<button type="button" class="tool' + (on ? ' on' : '') + '" data-tb="' + window.esc(f) + '"'
-          + ((d && d.hint) ? ' title="' + window.esc(d.hint) + '"' : '') + '>'
-          + '<span class="ic" data-icon="wand" data-size="13"></span>' + (on ? '已开启' : '未开启') + '</button></div>');
+        shown.push('<div class="ui-switch-row"><span>' + window.esc((d && d.label) || f) + '</span>'
+          + '<button type="button" class="ui-switch" role="switch" data-tb="' + window.esc(f) + '"'
+          + ' aria-checked="' + (on ? 'true' : 'false') + '" aria-label="' + window.esc((d && d.label) || f) + '"'
+          + ((d && d.hint) ? ' title="' + window.esc(d.hint) + '"' : '') + '></button></div>');
       });
       return { html: shown.join(''), count: decl.length, model: model, decl: decl };
     },
@@ -1177,8 +1177,9 @@ window.AdvExtras = {
     const out = {};
     if (!root || !root.querySelectorAll) return out;
     root.querySelectorAll('[data-bool]').forEach(sel => {
-      out[sel.dataset.bool] = sel.value === '1';
-      if (store) store['bool_' + sel.dataset.bool] = sel.value;
+      const v = sel.getAttribute('aria-checked') === 'true' ? '1' : '0';
+      out[sel.dataset.bool] = v === '1';
+      if (store) store['bool_' + sel.dataset.bool] = v;
     });
     return out;
   },
@@ -1198,6 +1199,17 @@ window.AdvExtras = {
      「音色怎么给（预设 / 描述 / 复刻）」仍是页面自己的事：那要看这一家声明的型号与模式，
      两个页面拿到的型号清单来源本就不同（工作台用注册表，导演台会现拉 /models）。
    ========================================================================== */
+/* 型号布尔开关（.ui-switch[data-bool]）点法只有一份：翻 aria-checked 后派发 change，
+   各宿主原有的 change 监听（读值 / 摘要 / 估价）照常收到。 */
+if (typeof document !== 'undefined' && !window.__boolSwitchBound) {
+  window.__boolSwitchBound = true;
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('.ui-switch[data-bool]');
+    if (!b || b.disabled) return;
+    b.setAttribute('aria-checked', b.getAttribute('aria-checked') === 'true' ? 'false' : 'true');
+    b.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
 window.TtsAdv = {
   /* 输出格式：型号自己声明的优先（同一家不同型号能收的格式不一样），没有再看平台级声明。 */
   formats(prov, model) {
@@ -1235,9 +1247,7 @@ window.TtsAdv = {
       b.onclick = () => {
         const f = b.getAttribute('data-tb');
         st[f] = !st[f];
-        b.classList.toggle('on', !!st[f]);
-        b.innerHTML = '<span class="ic" data-icon="wand" data-size="13"></span>' + (st[f] ? '已开启' : '未开启');
-        if (window.fillIcons) window.fillIcons(b);
+        b.setAttribute('aria-checked', st[f] ? 'true' : 'false');
         if (onChange) onChange(f, !!st[f]);
       };
     });

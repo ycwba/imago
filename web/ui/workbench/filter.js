@@ -72,9 +72,9 @@ export function createWbFilter(ctx) {
       bits.push(oo.headHTML || '');
       if (oo.chips !== null) bits.push('<span class="chips"></span>');
       bits.push(oo.betweenHTML || '');
-      bits.push('<input type="search"' + (oo.inputClass ? ' class="' + esc(String(oo.inputClass)) + '"' : '')
+      bits.push('<span class="ui-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="search" class="ui-inp' + (oo.inputClass ? ' ' + esc(String(oo.inputClass)) : '') + '"'
         + attrText({ id: oo.inputId, placeholder: oo.placeholder, value: oo.value, 'aria-label': oo.ariaLabel })
-        + attrText(oo.inputAttrs) + '>');
+        + attrText(oo.inputAttrs) + '></span>');
       bits.push(oo.extraHTML || '');
       if (oo.cnt !== false) {
         bits.push('<span class="cnt' + (oo.cntClass ? ' ' + esc(String(oo.cntClass)) : '') + '">'

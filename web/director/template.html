@@ -46,16 +46,22 @@
   .head-dd .dd { width: 100%; }
   .head-dd .dd-btn { height: 30px; padding: 0 var(--sp-8); font-size: var(--fs-12); border-radius: var(--radius-4); }
   /* 顶部横幅 #banner 的样式在 ui.css（全站那一份），这里不再抄。 */
-  .layout { --sp0: clamp(198px, 19%, 270px); --sp1: clamp(298px, 28%, 400px); display: flex; gap: var(--sp-16); padding: var(--sp-16) var(--shell-px); flex: 1 1 auto; min-height: 0; position: relative; }
-  .col { background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-4); overflow-y: auto; }
+  /* 页面容器（demo .page）：三栏装进 line2 边圆角 14 的 bg 盒、body padding 14；
+     时间线板出现时盒子向下延展（layout 去底边底角、tl-board 补下半截）。 */
+  .layout { --sp0: clamp(230px, 20%, 290px); --sp1: clamp(320px, 28%, 400px); display: flex; gap: var(--sp-14);
+    margin: var(--sp-14) var(--shell-px); padding: var(--sp-14); flex: 1 1 auto; min-height: 0; position: relative;
+    border: var(--hair) solid var(--line2); border-radius: var(--radius-14); background: var(--bg); }
+  .page-main:has(> #tlBoard:not([hidden])) .layout { margin-bottom: 0; border-bottom: 0;
+    border-radius: var(--radius-14) var(--radius-14) 0 0; padding-bottom: var(--sp-8); }
+  .col { background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-12); overflow-y: auto; }
   .col::-webkit-scrollbar { width: var(--sz-scroll); } .col::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: var(--radius-4); }
   /* 三栏占比可拖：拖过之后宽度写死成 --sp0 / --sp1（存在 localStorage 的 dir_split），
      没拖过就用下面这组 clamp 的弹性默认值。min-width 仍然兜着，别拖到内容摆不下。 */
   /* 左栏是**一整块**：表头 / 列表 / 加场景 / 生成全部四段固定在同一张卡里，
      纵向滚动只发生在中间那份列表上。以前 #scenesBox 少了 min-height:0，
      flex 子项的 min-height:auto 让列表按内容撑高，整栏于是既滚列表又滚整列（表头与按钮会被滚走）。 */
-  .col-left { flex: 0 1 var(--sp0); min-width: 198px; display: flex; flex-direction: column;
-    overflow: hidden; }
+  .col-left { flex: 0 1 var(--sp0); min-width: 230px; display: flex; flex-direction: column;
+    overflow: hidden; background: transparent; border: 0; border-radius: 0; }
   .col-left > .left-head, .col-left > .add-scene, .col-left > .gen-all { flex: 0 0 auto; }
   /* 左栏滚动条：跟 .col 一样细，别用系统粗条压住分镜行 */
   #scenesBox { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }
@@ -101,7 +107,7 @@
      栏宽用 clamp 跟着窗口平滑缩放（不再固定像素），中间播放区吃掉剩下的空间；
      窄到三栏摆不下时整体堆叠成单列、页面本身滚动；再窄/再矮就收紧留白。 */
   @media (max-width: 1200px) {
-    .layout { gap: var(--sp-12); padding: var(--sp-12) var(--shell-px); }
+    .layout { gap: var(--sp-12); }
   }
   @media (max-width: 1100px) {
     /* 窄窗口下顶部按钮换到第二行，别把「导演台」与它右边那一格短片名挤成竖排。
@@ -116,7 +122,7 @@
     /* 关键：把「一屏高 + 裁掉溢出」的骨架放开，否则堆叠出来的内容被裁掉、页面滚不动 */
     .page-main { height: auto; min-height: 100vh; overflow: visible; }
     /* 三栏摆不下：分镜 + 播放/时间线 并排一行（保留「边看边挑」），编辑区整行放到下面 */
-    .layout { flex-wrap: wrap; padding: var(--sp-8) var(--shell-px); gap: var(--sp-8); }
+    .layout { flex-wrap: wrap; margin: var(--sp-8) var(--shell-px); padding: var(--sp-8); gap: var(--sp-8); }
     .col { overflow: visible; flex: 0 0 auto; min-width: 0; }
     .col-left { flex: 0 0 clamp(168px, 22%, 226px); max-height: 44vh; overflow-y: auto; }
     .col-mid { flex: 1 1 360px; min-width: 300px; }
@@ -243,7 +249,7 @@
   .pm-btn.armed { min-width: 0; width: auto; padding: 0 var(--sp-8); white-space: nowrap; }
   .pm-row:has(.armed) .pm-ops, .pm-group:has(.armed) .pm-ops { visibility: visible; }
 
-  .left-head { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-12) var(--sp-16); border-bottom: var(--hair) solid var(--line); }
+  .left-head { display: flex; align-items: center; gap: var(--sp-8); padding: 0 var(--sp-2) var(--sp-10); }
   .left-head b { font-size: var(--fs-14); }
   .left-head { flex-wrap: wrap; }
   .left-head > b { flex: 0 0 auto; font-size: var(--fs-13); white-space: nowrap; }
@@ -255,7 +261,7 @@
   /* 「剧本」是次级入口：与「拆分镜」并排，但只占自己那份宽度（左栏最窄时两枚会换行，不挤没字） */
   .left-head .script-btn.sec { flex: 0 0 auto; color: var(--sub); background: transparent;
     border: var(--hair) solid var(--line); }.left-head .script-btn.sec:hover { color: var(--txt); border-color: var(--line-strong); background: var(--control-hover); }
-  .scene-block { padding: var(--sp-8) var(--sp-8) var(--sp-4); }
+  .scene-block { padding: 0 0 var(--sp-4); }
   /* 场景之间靠留白分区（照参考图，不画分隔线） */
   .scene-block + .scene-block { margin-top: var(--sp-8); padding-top: var(--sp-8); }
   .scene-head { display: flex; align-items: center; gap: var(--sp-4); margin-bottom: var(--sp-8); }
@@ -284,19 +290,21 @@
     display: none; align-items: center; justify-content: center; background: color-mix(in srgb, var(--media-bg) var(--a-60), transparent); color: var(--on-acc); cursor: pointer; }
   .scene-head .sc-thumb:hover .sp-x { display: inline-flex; }
   .scene-head .sc-thumb .sp-x .ic { line-height: 0; }
-  .shot-item { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-4) var(--sp-8) var(--sp-4) var(--sp-16); height: 54px; box-sizing: border-box;
-    border-radius: var(--radius-4); cursor: pointer; margin-bottom: var(--sp-4); position: relative; }
+  /* 分镜行卡（demo .shot）：panel 白卡圆角 10、序号 30 方块、状态丸右、选中 acc 边 + acc-soft。 */
+  .shot-item { display: flex; align-items: center; gap: calc(var(--sp-8) + var(--sp-2) + var(--hair));
+    padding: calc(var(--sp-8) + var(--hair)) calc(var(--sp-8) + var(--sp-2) + var(--hair));
+    box-sizing: border-box; background: var(--panel); border: var(--hair) solid var(--line);
+    border-radius: var(--radius-10); cursor: pointer; margin-bottom: calc(var(--sp-4) + var(--sp-2) + var(--hair)); position: relative; }
   .shot-item:hover { background: var(--panel2); }
-  /* 选中：淡紫底从左侧竖条之后才开始铺，圆角不裹住竖条 */
-  .shot-item.sel, .shot-item.sel:hover { background: linear-gradient(to right, transparent 0 12px, var(--sel-bg) 12px); }
-  /* 独立的选中竖条（自己的圆角，不与行背景连成一体） */
-  .shot-item.sel::before { content: ''; position: absolute; left: var(--sp-4); top: var(--sp-8); bottom: var(--sp-8); width: 4px;
-    border-radius: var(--radius-4); background: var(--acc); }
-  .shot-item .num { font-size: var(--fs-12); font-weight: 600; color: var(--txt); opacity: .62; width: 17px; flex: 0 0 17px; text-align: center;
-    font-variant-numeric: tabular-nums; }
+  .shot-item.sel, .shot-item.sel:hover { background: var(--acc-soft); border-color: var(--acc); }
+  .shot-item .num { display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 30px;
+    border-radius: var(--radius-8); background: var(--panel2);
+    font-size: var(--fs-12); font-weight: 650; color: var(--sub); font-variant-numeric: tabular-nums; }
+  .shot-item.sel .num { background: var(--pri); color: var(--on-acc); }
+  .shot-item .shot-st { flex: 0 0 auto; margin-left: auto; }
   /* 方形缩略图：46×46；内容按原比例完整放进框里（不裁切）；出画后才用黑底留白 */
-  .shot-item .sthumb-wrap { position: relative; flex: 0 0 46px; width: 46px; height: 46px; border-radius: var(--radius-4); overflow: hidden; }
-  .shot-item .sthumb { width: 46px; height: 46px; min-height: 46px; max-height: 46px; border-radius: var(--radius-4);
+  .shot-item .sthumb-wrap { position: relative; flex: 0 0 40px; width: 40px; height: 40px; border-radius: var(--radius-8); overflow: hidden; }
+  .shot-item .sthumb { width: 40px; height: 40px; min-height: 40px; max-height: 40px; border-radius: var(--radius-8);
     background: transparent; object-fit: contain; display: block; overflow: hidden; }
   /* 出画前 / 没有画面：一块纯灰底（不放图标）；出画后（.ready）才露黑底做留白 */
   .shot-item .tph { position: absolute; inset: 0; background: var(--thumbbg); }
@@ -308,8 +316,8 @@
   .shot-item .pbar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: color-mix(in srgb, var(--media-bg) var(--a-35), transparent); }
   .shot-item .pbar i { display: block; height: 100%; background: var(--acc); transition: width var(--dur-280); }
   .shot-item .sinfo { flex: 1; min-width: 0; }
-  .shot-item .sname { font-size: var(--fs-13); font-weight: 600; line-height: var(--lh-1-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .shot-item .smeta { font-size: var(--fs-11); line-height: var(--lh-1-3); color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .shot-item .sname { font-size: var(--fs-13); font-weight: 550; line-height: var(--lh-1-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .shot-item .smeta { font-size: var(--fs-11-5); line-height: var(--lh-1-3); color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .shot-item .smeta .okc { color: var(--ok); }
   .shot-item .smeta .runc { color: var(--warn); }
   .shot-item .smeta .errc { color: var(--err); }
@@ -348,8 +356,8 @@
     box-shadow: 0 0 0 var(--hair) var(--acc), 0 10px 26px color-mix(in srgb, var(--media-bg) var(--a-18), transparent); position: relative; z-index: 5; }
   .shot-item.drag-over { box-shadow: inset 0 2px 0 0 var(--acc); }
   .shot-item[draggable="true"] { cursor: grab; }
-  .add-scene { margin: var(--sp-8) var(--sp-12); width: calc(100% - 24px); padding: var(--sp-8); text-align: center; border: var(--hair) dashed var(--line);
-    border-radius: var(--radius-4); color: var(--sub); font-size: var(--fs-13); cursor: pointer; background: none; }.add-scene:hover { color: var(--txt); border-color: var(--line-strong); }
+  .add-scene { margin: var(--sp-8) 0 0; width: 100%; padding: var(--sp-8); text-align: center; border: var(--hair) dashed var(--line2);
+    border-radius: var(--radius-10); color: var(--sub); font-size: var(--fs-13); cursor: pointer; background: var(--panel); }.add-scene:hover { color: var(--txt); border-color: var(--line-strong); }
   /* 剪辑态左栏：**分镜列表留着**（剪的时候也要能换镜），但那份列表只列**已选用候选**的镜头；
      生成态那几颗（剧本 / 拆分镜 / 加一个场景 / 生成全部分镜）一律让位 ——
      剪辑态左栏答的是「这一镜剪到哪了」，不是「下一批生成什么」（用户点名）。
@@ -391,7 +399,7 @@
   .hist-row .ht { flex: none; font-size: var(--fs-11); color: var(--sub); font-variant-numeric: tabular-nums; }
   .hist-empty { font-size: var(--fs-12); color: var(--sub); padding: var(--sp-8) var(--sp-2); line-height: var(--lh-1-5); }
   #editLeft .hint { margin-top: 0; }
-  .gen-all { margin-top: auto; padding: var(--sp-12); border-top: var(--hair) solid var(--line); }
+  .gen-all { margin-top: auto; padding: var(--sp-12) 0 0; }
   /* 批量动作两颗通栏按钮（同宽同高）：生成主钮实底、润色副钮描边（花钱的动作与花 tokens 的动作分层）。 */
   .gen-all button { width: 100%; padding: var(--sp-12); font-size: var(--fs-14); }
   .gen-all button + button { margin-top: var(--sp-8); }
@@ -405,7 +413,7 @@
   .gen-all .gen-all-prog > i > b { display: block; height: 100%; width: 0; background: var(--acc);
     transition: width var(--dur-280); }
   /* 中栏 */
-  .mid-head { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-12) var(--sp-16); border-bottom: var(--hair) solid var(--line); flex-wrap: wrap; }
+  .mid-head { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-10) var(--sp-14); border-bottom: var(--hair) solid var(--line); flex-wrap: wrap; }
   .mid-head .no { font-size: var(--fs-16); font-weight: 600; color: var(--acc); flex: 0 0 auto; }
   .mid-head input.sname { background: transparent; border: var(--hair) solid transparent; border-radius: var(--radius-4); color: var(--txt); font-size: var(--fs-14); font-weight: 600; padding: var(--sp-4) var(--sp-8); flex: 0 1 150px; min-width: 90px; }
   .mid-head input.sname:hover, .mid-head input.sname:focus { border-color: var(--line); background: var(--input); outline: none; }
@@ -429,7 +437,7 @@
      （object-fit: contain），比例尺永远是 16:9。剪辑态 / 生成态吃同一条规则，切换时视频栏不动。 */
   .player-box { position: relative; width: calc(56vh * 16 / 9); max-width: 100%; margin: 0 auto; }
   /* 自制播放控件：只保留播放 / 暂停，时间跳转请在「剪辑」里插针 */
-  .player-box video { width: 100%; height: auto; aspect-ratio: 16 / 9; max-height: 56vh; border-radius: var(--radius-4);
+  .player-box video { width: 100%; height: auto; aspect-ratio: 16 / 9; max-height: 56vh; border-radius: var(--radius-12);
     background: var(--media-bg); display: block; object-fit: contain; cursor: pointer; }
   /* 剪辑态「无感播放」的两个甲板叠在一起（见 TlPlay）：
      前面那个（不带 .back）撑着整个盒子的高度并可见，后面那个叠在它上面、透明、不接点击，
@@ -732,13 +740,15 @@
   .strip-item .dep.ok { color: var(--mark-ready); }
 
   /* 右栏 */
-  .ed-head { display: flex; align-items: center; justify-content: space-between; padding: var(--sp-12) var(--sp-16); border-bottom: var(--hair) solid var(--line); }
+  .ed-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); padding: var(--sp-10) var(--sp-14); border-bottom: var(--hair) solid var(--line); }
   .ed-head b { font-size: var(--fs-14); } .ed-head .no { color: var(--sub); font-size: var(--fs-12); }
   /* 右栏是「表头 + 滚动正文 + 钉底的动作行」三段：#edCol 自己不滚（.col 那条 overflow 归零），
      滚的只是 .ed-body —— 于是「生成这一镜」永远悬在右栏底部，不用把提示词与素材区滚完才够得着。 */
   #edCol { display: flex; flex-direction: column; overflow: hidden; }
-  #edCol .ed-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-  .ed-body { padding: var(--sp-12) var(--sp-16) var(--sp-24); }
+  #edCol .ed-body { flex: 1 1 auto; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; }
+  .ed-body { padding: var(--sp-12) var(--sp-14) var(--sp-24); }
+  .ed-body :is(.adv-head, .ed-label, .btn-row) { min-width: 0; }
+  .ed-body .adv-head .sum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* 生成参数：整块套用图片工作台「高级设置」卡片（结构与样式见 ui.css 的 .adv / .row） */
   #advBox { margin: 0 0 var(--sp-16); }
   #advBox .dur-range { width: 100%; accent-color: var(--pri); cursor: pointer; }
@@ -784,9 +794,10 @@
   /* 素材槽位的样式（.assets-grid / .asset-slot / .rvthumb / 互斥禁用）已收进 ui.css，工作台同用 */
   /* 动作行钉在 #edCol 底部（在 .ed-body 之外、不再随正文滚动）：底色与栏一致、上缘一道分隔线，
      悬浮固定但不遮正文 —— 正文滚到头也接在这条线下面。 */
-  .ed-footer { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8);
-    flex: 0 0 auto; margin: 0 calc(-1 * var(--sp-16)) 0; padding: var(--sp-8) var(--sp-16) var(--sp-12);
-    border-top: var(--hair) solid var(--line); background: var(--panel); border-radius: 0 0 var(--radius-4) var(--radius-4); }
+  .ed-footer { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); flex-wrap: wrap;
+    flex: 0 0 auto; margin: 0 calc(-1 * var(--sp-14)) 0; padding: var(--sp-8) var(--sp-14) var(--sp-12);
+    border-top: var(--hair) solid var(--line); background: var(--panel); border-radius: 0 0 var(--radius-12) var(--radius-12); }
+  .ed-footer .est { min-width: 0; overflow-wrap: anywhere; }
   .ed-footer .can { font-size: var(--fs-12); color: var(--ok); }
   .ed-footer .can.no { color: var(--warn); }
   .ed-footer .pri { padding: var(--sp-8) var(--sp-24); font-size: var(--fs-14); }
@@ -865,11 +876,16 @@
      高度两种口径（与左右栏同一套）：没拖过按内容、封顶 --dock-h；拖过之后
      `data-split-fixed` 挂上，那个像素就是板高，轨道区自己竖着滚。
      ============================================================================ */
-  .tl-board { --tl-side-w: 116px; --tlh-tools: 40px; --tlh-ruler: 22px; --tlh-marker: 20px;
-    --tlh-image: 54px; --tlh-voice: 40px; --tlh-cap: 30px; --tlh-foot: 26px; --cell: 64px;
+  /* 时间线盒（demo .tl）：页面容器下半截里一只 panel 盒圆角 10、padding 10/12；
+     轨道标签列收窄右对齐（眼/锁两颗功能钮保留，56 放不下、取 76 登记差异）、
+     画面轨 34 / 配音字幕轨 24、片段圆角 5、播放头红三角。 */
+  .tl-board { --tl-side-w: 76px; --tlh-tools: 36px; --tlh-ruler: 20px; --tlh-marker: 18px;
+    --tlh-image: 34px; --tlh-voice: 24px; --tlh-cap: 24px; --tlh-foot: 24px; --cell: 64px;
     position: relative; display: flex; flex-direction: column; flex: 0 0 auto;
-    min-width: 0; max-height: var(--dock-h); margin: 0 var(--shell-px) var(--sp-12);
-    background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-12);
+    min-width: 0; max-height: var(--dock-h); margin: 0 var(--shell-px) var(--sp-14);
+    padding: 0 var(--sp-14) var(--sp-14);
+    background: var(--bg); border: var(--hair) solid var(--line2); border-top: 0;
+    border-radius: 0 0 var(--radius-14) var(--radius-14);
     /* 板子自己不再裁溢出：坞把手是**骑在上沿**的那一条（Wb.split 插进来的），
        裁掉上半截就只剩 5px 可抓 —— 用户点名的「底栏拖不动」有一半是它。
        内容该裁的那一层交给 `.tl-board-in`。 */
@@ -884,7 +900,8 @@
   .tl-board > .wb-split-y i { width: 54px; height: var(--hair-3); }
   /* 重画只换这一层：拖高把手（Wb.split 插在 .tl-board 上的第一个子节点）住在它外面。 */
   .tl-board-in { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0;
-    overflow: hidden; border-radius: inherit; }
+    overflow: hidden; background: var(--panel); border: var(--hair) solid var(--line);
+    border-radius: var(--radius-10); padding: var(--sp-10) var(--sp-12) var(--sp-12); }
 
   /* ---------------- 工具条 ---------------- */
   .tl-board .tl-tools { display: flex; align-items: center; gap: var(--sp-4); flex: 0 0 auto;
@@ -921,7 +938,7 @@
 
   /* ---------------- 刻度尺（自己一道，在滚动区外面） ---------------- */
   .tl-board .tl-ruler-row { display: flex; flex: 0 0 auto; height: var(--tlh-ruler);
-    border-bottom: var(--hair) solid var(--line); background: var(--panel2); }
+    background: var(--panel); }
   .tl-board .tl-corner { display: flex; align-items: center; flex: 0 0 var(--tl-side-w); min-width: 0;
     padding: 0 var(--sp-8); border-right: var(--hair) solid var(--line); overflow: hidden; }
   .tl-board .tl-corner-txt { font-size: var(--fs-11); color: var(--sub); white-space: nowrap; }
@@ -932,12 +949,12 @@
     width: var(--hair); height: 6px; background: color-mix(in srgb, var(--sub) var(--a-34), transparent); }
   .tl-board .tl-tick.major::after { height: 9px; background: color-mix(in srgb, var(--sub) var(--a-60), transparent); }
   .tl-board .tl-tick em { position: absolute; left: var(--sp-4); top: var(--sp-4); font-style: normal;
-    font-size: var(--fs-11); line-height: 1; color: var(--sub); white-space: nowrap;
+    font-size: var(--fs-11); line-height: 1; color: var(--faint); white-space: nowrap;
     font-variant-numeric: tabular-nums; }
   .tl-board .tl-ruler-head { position: absolute; left: 0; top: 0; bottom: 0; width: var(--hair-2); margin-left: calc(-1 * var(--sp-2));
-    background: var(--acc); pointer-events: none; will-change: transform; }
-  .tl-board .tl-ruler-head::after { content: ""; position: absolute; left: calc(-1 * var(--sp-4)); top: 0;
-    width: 10px; height: 8px; border-radius: 0 0 var(--radius-4) var(--radius-4); background: var(--acc); }
+    background: var(--err); pointer-events: none; will-change: transform; }
+  .tl-board .tl-ruler-head::after { content: ""; position: absolute; left: calc(-1 * (var(--sp-4) + var(--hair))); top: 0;
+    border: calc(var(--sp-4) + var(--sp-2)) solid transparent; border-top: calc(var(--sp-8) - var(--hair)) solid var(--err); border-bottom: 0; }
   .tl-board .tl-ruler-snap { position: absolute; top: 0; bottom: 0; width: var(--hair);
     background: var(--warn); pointer-events: none; }
   .tl-board .tl-ruler-snap[hidden] { display: none; }
@@ -945,11 +962,12 @@
   /* ---------------- 主体：左列 + 轨道区 ---------------- */
   .tl-board .tl-body { display: flex; flex: 1 1 auto; min-height: 0; }
   .tl-board .tl-labels { position: relative; flex: 0 0 var(--tl-side-w); min-width: 0; overflow: hidden;
-    border-right: var(--hair) solid var(--line); background: var(--panel); }
+    background: var(--panel); }
   .tl-board .tl-labels-inner { position: absolute; left: 0; top: 0; width: 100%; will-change: transform; }
-  .tl-board .tl-label { display: flex; align-items: center; gap: var(--sp-4); min-width: 0;
-    padding: 0 var(--sp-8); border-bottom: var(--hair) solid var(--line); background: var(--panel); }
-  .tl-board .tl-label.is-markers { height: var(--tlh-marker); background: var(--panel2); cursor: pointer; }
+  .tl-board .tl-label { display: flex; align-items: center; gap: var(--sp-2); min-width: 0;
+    margin-top: calc(var(--sp-4) + var(--sp-2));
+    padding: 0 calc(var(--sp-8) + var(--hair)) 0 0; background: var(--panel); }
+  .tl-board .tl-label.is-markers { height: var(--tlh-marker); background: var(--panel); cursor: pointer; }
   .tl-board .tl-label[data-row^="image-"] { height: var(--tlh-image); }
   .tl-board .tl-label[data-row^="voice-"] { height: var(--tlh-voice); }
   .tl-board .tl-label[data-row^="caption-"] { height: var(--tlh-cap); }
@@ -959,8 +977,8 @@
     background: none; color: var(--sub); cursor: pointer; }
   .tl-board .tl-flag:hover { background: var(--panel2); color: var(--txt); }
   .tl-board .tl-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
-    white-space: nowrap; font-size: var(--fs-12); color: var(--txt); }
-  .tl-board .tl-count { flex: 0 0 auto; font-size: var(--fs-11); color: var(--sub);
+    white-space: nowrap; font-size: var(--fs-11); color: var(--sub); text-align: right; }
+  .tl-board .tl-count { display: none; flex: 0 0 auto; font-size: var(--fs-11); color: var(--sub);
     font-variant-numeric: tabular-nums; }
   .tl-board .tl-label.is-off .tl-name { color: var(--sub); }
   .tl-board .tl-label.is-off .tl-flag[data-eye] { color: var(--sub); opacity: .7; }
@@ -968,7 +986,7 @@
   .tl-board .tl-label.is-locked .tl-name { color: var(--warn); }
 
   .tl-board .tl-scroll { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0;
-    overflow: auto; outline: none; background: var(--input); scrollbar-width: thin;
+    overflow: auto; outline: none; background: var(--panel); scrollbar-width: thin;
     scrollbar-color: var(--scroll) transparent; }
   .tl-board .tl-scroll:focus-visible { box-shadow: inset 0 0 0 var(--hair-2) color-mix(in srgb, var(--acc) var(--a-50), transparent); }
   .tl-board .tl-scroll::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -980,9 +998,10 @@
 
   /* ---------------- 播放头 / 吸附线 ---------------- */
   .tl-board .tl-playhead { position: absolute; left: 0; top: 0; bottom: 0; z-index: 8; width: var(--hair-2);
-    margin-left: calc(-1 * var(--sp-2)); background: var(--acc); pointer-events: none; will-change: transform; }
-  .tl-board .tl-playhead-knob { position: absolute; left: 50%; top: 0; width: 9px; height: 9px;
-    transform: translateX(-50%); border-radius: 0 0 var(--radius-4) var(--radius-4); background: var(--acc); }
+    margin-left: calc(-1 * var(--sp-2)); background: var(--err); pointer-events: none; will-change: transform; }
+  .tl-board .tl-playhead-knob { position: absolute; left: 50%; top: 0; width: 0; height: 0;
+    transform: translateX(-50%); border: calc(var(--sp-4) + var(--sp-2)) solid transparent;
+    border-top: calc(var(--sp-8) - var(--hair)) solid var(--err); border-bottom: 0; background: transparent; }
   .tl-board .tl-snap-line { position: absolute; top: 0; bottom: 0; z-index: 7; width: var(--hair);
     background: var(--warn); pointer-events: none; }
   .tl-board .tl-snap-line[hidden] { display: none; }
@@ -1016,10 +1035,12 @@
 
   /* ---------------- 轨道与行 ---------------- */
   .tl-board .tl-track { position: relative; }
-  .tl-board .tl-lane { position: relative; border-bottom: var(--hair) solid var(--line); }
-  .tl-board .tl-lane.is-image { height: var(--tlh-image); background: color-mix(in srgb, var(--panel) var(--a-34), transparent); }
-  .tl-board .tl-lane.is-voice { height: var(--tlh-voice); background: color-mix(in srgb, var(--panel) var(--a-20), transparent); }
-  .tl-board .tl-lane.is-caption { height: var(--tlh-cap); background: color-mix(in srgb, var(--panel) var(--a-20), transparent); }
+  .tl-board .tl-lane { position: relative; margin-top: calc(var(--sp-4) + var(--sp-2)); }
+  .tl-board .tl-lane.is-image { height: var(--tlh-image); }
+  .tl-board .tl-lane.is-voice { height: var(--tlh-voice); }
+  .tl-board .tl-lane.is-caption { height: var(--tlh-cap); }
+  .tl-board .tl-lane::before { content: ''; position: absolute; inset: 0; background: var(--bg);
+    border: var(--hair) solid var(--line); border-radius: var(--radius-7); }
   .tl-board .tl-lane-hint { position: absolute; left: var(--sp-8); top: 50%; transform: translateY(-50%);
     font-size: var(--fs-11); color: var(--sub); white-space: nowrap; pointer-events: none; }
   .tl-board .tl-overflow { padding: var(--sp-4) var(--sp-8); font-size: var(--fs-11); color: var(--warn); }
@@ -1036,8 +1057,8 @@
     box-shadow: inset 0 0 0 var(--hair) color-mix(in srgb, var(--acc) var(--a-50), transparent); }
 
   /* ---------------- 画面段（胶片带 + 名称 / 倍速 / 静音） ---------------- */
-  .tl-board .tl-clip { position: absolute; top: var(--sp-4); bottom: var(--sp-4);
-    border: var(--hair) solid var(--line); border-radius: var(--radius-7); overflow: hidden;
+  .tl-board .tl-clip { position: absolute; top: calc(var(--sp-2) + var(--hair)); bottom: calc(var(--sp-2) + var(--hair));
+    border: var(--hair) solid var(--line); border-radius: calc(var(--radius-4) + var(--hair)); overflow: hidden;
     background: var(--thumbbg); cursor: grab; user-select: none; transition: border-color var(--dur-120), box-shadow var(--dur-120); }.tl-board .tl-clip:hover { border-color: var(--line-strong); }
   .tl-board .tl-clip:active { cursor: grabbing; }
   .tl-board .tl-clip.is-selected { border-color: var(--acc);
@@ -1069,7 +1090,7 @@
     border-radius: var(--radius-4); padding: var(--sp-2); }
 
   /* ---------------- 配音 ---------------- */
-  .tl-board .tl-voice { position: absolute; top: var(--sp-4); bottom: var(--sp-4);
+  .tl-board .tl-voice { position: absolute; top: calc(var(--sp-2) + var(--hair)); bottom: calc(var(--sp-2) + var(--hair));
     border: var(--hair) solid color-mix(in srgb, var(--acc) var(--a-34), transparent);
     border-radius: var(--radius-7); overflow: hidden; cursor: grab; user-select: none;
     background: var(--acc-soft);
@@ -1132,12 +1153,11 @@
     border-radius: var(--radius-4); background: var(--panel); transform: rotate(45deg);
     box-shadow: var(--shadow-1); transition: border-color var(--dur-120), background var(--dur-120); }.tl-board .tl-junction:hover .tl-junction-dot { border-color: var(--line-strong);
     background: var(--control-hover); }
-  .tl-board .tl-junction.has-tr .tl-junction-dot { border-color: var(--acc); background: var(--acc); }
+  .tl-board .tl-junction.has-tr .tl-junction-dot { border-color: var(--warn); border-style: dashed; background: var(--warn-tint); }
 
   /* ---------------- 底部读数行 ---------------- */
   .tl-board .tl-foot { display: flex; align-items: center; gap: var(--sp-8); flex: 0 0 auto;
-    min-height: var(--tlh-foot); padding: 0 var(--sp-8); border-top: var(--hair) solid var(--line);
-    background: var(--panel2); }
+    min-height: var(--tlh-foot); padding: var(--sp-4) 0 0; background: var(--panel); }
   .tl-board .tl-read { font-size: var(--fs-11); color: var(--txt); font-variant-numeric: tabular-nums; }
   .tl-board #tlT0 { color: var(--acc); }
   .tl-board .tl-foot-sep { font-size: var(--fs-11); color: var(--sub); }

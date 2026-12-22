@@ -553,7 +553,7 @@ input[type="number"] { font-family: inherit; }
 
 /* ---------- 参数卡片（生图工作台「高级设置」同款结构） ---------- */
 .adv { background: var(--bg); border: var(--hair) solid var(--line); border-radius: var(--radius-12); }
-.adv-head { display: flex; align-items: center; justify-content: space-between; padding: var(--sp-14);
+.adv-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); min-width: 0; padding: var(--sp-14);
   cursor: pointer; user-select: none; border-radius: var(--radius-12) var(--radius-12) 0 0;
   transition: background var(--dur-180); }/* 折叠条是这一张卡上唯一点得中的东西，但它以前只有 cursor:pointer —— 鼠标移上去一个像素都不变，
    「高级设置」读起来就像一段标题而不是一个开关。hover 给一层强调淡底，摘要与 chevron 转成强调墨
@@ -566,7 +566,8 @@ input[type="number"] { font-family: inherit; }
    会在 13.5px 字号下白占上下各 11px；而默认 line-height(≈1.6) 又把 13.5px 的字撑成 22px 高的行盒。
    两者叠加，头那条从本该的 36px 变成 68px —— 三个工作台的「高级设置」全都带着这一截没人要的高度。 */
 .adv-head h2 { font-size: var(--fs-13); font-weight: 600; margin: 0; line-height: var(--lh-1-3); }
-.adv-head .sum { font-size: var(--fs-12); color: var(--sub); display: flex; align-items: center; gap: var(--sp-8); }
+.adv-head .sum { font-size: var(--fs-12); color: var(--sub); flex: 1 1 auto; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 .adv-head .chev { transition: transform var(--dur-180); color: var(--sub); display: inline-flex; line-height: 0; }
 .adv-head .chev svg { display: block; }
 .adv.closed .chev { transform: rotate(-90deg); }
@@ -753,6 +754,19 @@ button.armed { min-width: 4.6em; }
 .chip:hover:not(.on):not(:disabled) { color: var(--txt); background: var(--panel2); }
 .chip.on { background: var(--acc-soft); border-color: var(--acc); color: var(--acc); font-weight: 600; }
 .chip:disabled { opacity: var(--a-45); cursor: not-allowed; }
+/* 文件类型筛选（demo chipbtn 行）：宿主仍是 .ui-seg（公共件旗标），形态是胶囊行——
+   槽透明无边、每档一颗 chip、选中 acc-soft + acc 边、计数 faint 右随。 */
+.ui-seg[data-kind-filter] { gap: var(--sp-8); height: auto; padding: 0; border: 0;
+  background: transparent; overflow: visible; flex-wrap: wrap; }
+.ui-seg[data-kind-filter] > button { height: 32px; padding: calc(var(--sp-4) + var(--hair)) var(--sp-12);
+  border: var(--hair) solid var(--line2); border-radius: var(--radius-999);
+  background: var(--panel); color: var(--sub); font-size: var(--fs-12-5); }
+.ui-seg[data-kind-filter] > button:hover:not(.on):not(:disabled) { color: var(--txt); background: var(--panel2); }
+.ui-seg[data-kind-filter] > button.on { background: var(--acc-soft); border-color: var(--acc);
+  color: var(--acc); font-weight: 600; box-shadow: none; }
+.ui-seg[data-kind-filter] > button .seg-n { margin-left: var(--sp-2); padding: 0;
+  background: transparent; color: var(--faint); font-weight: 500; }
+.ui-seg[data-kind-filter] > button.on .seg-n { background: transparent; color: var(--acc); }
 /* 胶囊单选 pill-opt（demo）：panel2 胶囊高 34，选中 pri 实心白字。批次3 页面拼装接此件。 */
 .pill-opt { display: inline-flex; align-items: center; gap: calc(var(--sp-4) + var(--sp-2)); min-height: 34px;
   padding: calc(var(--sp-4) + var(--sp-2)) var(--sp-14); border: var(--hair) solid transparent; border-radius: var(--radius-999);
@@ -823,7 +837,7 @@ button.armed { min-width: 4.6em; }
   border-radius: var(--radius-6); white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity var(--dur-120); }
 .ui-bar:hover .tip { opacity: 1; }
 /* 表格容器 ui-tbl-wrap（demo .tbl-wrap）：边框圆角裁切。 */
-".ui-tbl-wrap { border: var(--hair) solid var(--line); border-radius: var(--radius-12); overflow: hidden; background: var(--bg); }
+.ui-tbl-wrap { border: var(--hair) solid var(--line); border-radius: var(--radius-12); overflow: hidden; background: var(--bg); }
 .ui-tbl-wrap table { width: 100%; border-collapse: collapse; font-size: var(--fs-13); font-variant-numeric: tabular-nums; }
 .ui-tbl-wrap th { text-align: left; font-size: var(--fs-11-5); color: var(--faint); font-weight: 600;
   background: var(--panel); padding: calc(var(--sp-8) + var(--hair)) calc(var(--sp-12) + var(--hair)); border-bottom: var(--hair) solid var(--line); }
@@ -838,9 +852,12 @@ button.armed { min-width: 4.6em; }
   font-family: inherit; min-width: 0; box-sizing: border-box;
   transition: border-color var(--dur-180); }
 /* 搜索壳 ui-search（demo .search）：图标左 10、输入左 padding 32、kbd 右。批次3 页面接此件。 */
-.ui-search { position: relative; }
+.ui-search { position: relative; display: inline-flex; min-width: 0; }
+.toolbar > .ui-search { flex: 0 1 320px; }
+.pgroup .ui-search { flex: 0 1 260px; }
 .ui-search > svg, .ui-search > .ic { position: absolute; left: var(--sp-10); top: 50%; transform: translateY(-50%); color: var(--faint); pointer-events: none; }
-.ui-search .ui-inp { width: 100%; padding-left: var(--sp-32); }
+.ui-search .ui-inp, .ui-search input[type="search"] { width: 100%; padding-left: var(--sp-32); }
+.ui-search > svg { width: var(--sp-16); height: var(--sp-16); }
 .ui-search kbd { position: absolute; right: calc(var(--sp-8) + var(--hair)); top: 50%; transform: translateY(-50%);
   font-size: var(--fs-11); color: var(--faint); border: var(--hair) solid var(--line2); border-bottom-width: var(--hair-2);
   border-radius: calc(var(--radius-6) - var(--hair)); padding: 0 calc(var(--sp-4) + var(--hair)); background: var(--panel2); font-family: inherit; }
@@ -865,6 +882,10 @@ button.armed { min-width: 4.6em; }
 .ui-stepper button:hover:not(:disabled) { background: var(--panel2); color: var(--txt); }
 .ui-stepper button:disabled { opacity: var(--a-45); cursor: not-allowed; }
 .ui-stepper output { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; font-size: var(--fs-13-5); }
+.ui-stepper input { width: 52px; border: 0; background: transparent; color: var(--txt);
+  text-align: center; font-size: var(--fs-13-5); font-variant-numeric: tabular-nums; outline: none;
+  -moz-appearance: textfield; appearance: textfield; }
+.ui-stepper input::-webkit-outer-spin-button, .ui-stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 /* ---------- .mlist 型号清单（全站一份，设置页两处共用）----------
    设置页有两处「一份平台接口给回来的型号清单」：供应商卡里那一张、添加自定义供应商时那一张。
    以前两边各写各的（`.mb-list` 与 `.cus-models`），结果是同一件事两种排版、两种勾选框、
@@ -949,7 +970,7 @@ button.armed { min-width: 4.6em; }
 /* 素材缩略图块：一个素材一块（视频工作台的参考图 / 首尾帧 / 参考视频 / 参考音频） */
 /* 素材区栏目标签行（导演台右栏 + 工作台左栏共用）：左标题、右说明 */
 .ed-label { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-2) var(--sp-8);
-  font-size: var(--fs-13); color: var(--sub); margin: var(--sp-12) 0 var(--sp-8); }
+  font-size: var(--fs-12); color: var(--sub); margin: var(--sp-12) 0 var(--sp-8); }
 /* 标题那一格不参与压缩：右边那句说明是现读能力声明拼出来的（「这一档收：尾帧图 ≤1 · 首帧图 ≤1 · …」
    可以很长），flex 默认允许收缩就会把「输入模式」压成一列一个字（截图里真出现过）。 */
 .ed-label > span:first-child { flex: none; white-space: nowrap; }
@@ -1779,6 +1800,11 @@ dialog.ui-dlg:has(.pl-scope) .pr-foot { justify-content: flex-end; }
   --phead-h: 0px;
   padding: 0 var(--shell-px) var(--sp-72); }
 .page-shell * { box-sizing: border-box; }
+/* 页面容器 .page-box（demo .page）：页头 .phead 之下整页内容装进一只盒——
+   line2 边、圆角 14、bg 底、body padding 14；盒内卡片 panel/bg 两档、间距 12/14。
+   整页不滚的密排页（导演台/工作台/素材库/设置）把同一副语言套在各自的布局块上。 */
+.page-box { border: var(--hair) solid var(--line2); border-radius: var(--radius-14);
+  background: var(--bg); padding: var(--sp-14); margin-top: var(--sp-14); }
 @media (max-width: 760px) { .page-shell { padding: 0 var(--shell-px) var(--sp-32); } }
 
 /* ============================================================
@@ -2312,7 +2338,7 @@ html dialog.ui-dlg { box-shadow: var(--shadow-4); }
 .m-tabs { display: none; }
 @media (max-width: 760px) {
   .m-tabs { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 70; height: calc(var(--sz-tabs) + env(safe-area-inset-bottom, 0px));
-    padding: 0 var(--sp-8) env(safe-area-inset-bottom, 0px); background: var(--bg); border-top: var(--hair) solid var(--line); }
+    padding: 0 var(--sp-8) env(safe-area-inset-bottom, 0px); background: var(--panel); border-top: var(--hair) solid var(--line); }
   .m-tabs button { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2);
     min-height: 0 !important; border: 0; background: transparent; color: var(--sub); font: inherit; font-size: var(--fs-11); cursor: pointer; }
   .m-tabs button.on { color: var(--acc); font-weight: 600; }

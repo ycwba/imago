@@ -16,8 +16,8 @@
       <aside class="set-rail">
         <div class="set-rail-h">目录</div>
         <div class="set-rail-top">
-          <input ref="setQEl" type="search" v-model="setQ" @input="syncNav" @keydown="onNavKey"
-            placeholder="找一项设置" autocomplete="off" spellcheck="false">
+          <span class="ui-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input ref="setQEl" type="search" v-model="setQ" @input="syncNav" @keydown="onNavKey"
+            placeholder="找一项设置" autocomplete="off" spellcheck="false"></span>
           <button class="ghost" :hidden="!navHasFilter" @click="clearNav">清除</button>
         </div>
         <div class="set-rail-note" :class="{ err: navSumErr }" v-if="navSumErr">{{ navSum }}</div>
@@ -276,7 +276,7 @@
                        槽里恒有一份（服务端硬约束：停最后一份被拒、卸载最后一份把内置顶回来）。 -->
                   <aside class="sk-rail">
                     <div class="sk-rail-top">
-                      <input type="search" class="search sk-search" :value="skillQ" @input="onSkillSearch" placeholder="搜场景 / Skill 名 / id">
+                      <span class="ui-search sk-search-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="search" class="search sk-search ui-inp" :value="skillQ" @input="onSkillSearch" placeholder="搜场景 / Skill 名 / id"></span>
                       <button class="ghost" id="skAllBtn" type="button" :disabled="skillBusy" @click="openSkillAll">全部 Skill {{ skillItems.length }}</button>
                     </div>
                     <div class="sk-groups">
@@ -383,7 +383,7 @@
                       <div class="sk-sec">
                         <div class="sk-filters">
                           <span class="chips" ref="skillChipsEl"></span>
-                          <input type="search" class="search sk-search" :value="skillAllQ" @input="onSkillAllSearch" placeholder="名称 / id / 描述 / 触发词">
+                          <span class="ui-search sk-search-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="search" class="search sk-search ui-inp" :value="skillAllQ" @input="onSkillAllSearch" placeholder="名称 / id / 描述 / 触发词"></span>
                           <span class="sk-cnt">{{ skillCntText }}</span>
                         </div>
                         <div class="sk-alllist">
