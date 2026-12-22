@@ -48,6 +48,8 @@ const COUNT_LIT = /已有\s*\d+\s*\/\s*\d+/;
 const SIZE_LIT = /(['"`])[^'"`]*≤[^'"`]*MB/;
 
 const SLOT_FILES = ['web/director/engine/panel.js', 'web/pages/studio.js'];
+/* 同义异名收敛：计数说「已选 N 项」、重试就说「重试」（注释里叙述过程不受此限）。 */
+const SYNONYMS = ['已选择', '再试一次'];
 const isCommentLine = line => {
   const t = line.trim();
   return t.startsWith('*') || t.startsWith('/*') || t.startsWith('//');
@@ -61,6 +63,14 @@ for (const f of files) {
   lines.forEach((line, i) => {
     for (const s of BANNED) {
       if (line.includes(s)) bad.push(rel(f) + ':' + (i + 1) + ' 已删说明句/标识符回归：「' + s + '」');
+    }
+  });
+  lines.forEach((line, i) => {
+    const t = line.trim();
+    if (t.startsWith('*') || t.startsWith('/*') || t.startsWith('//')) return;
+    const literals = (line.match(/'[^']*'|"[^"]*"|`[^`]*`/g) || []).join(' ');
+    for (const s of SYNONYMS) {
+      if (literals.includes(s)) bad.push(rel(f) + ':' + (i + 1) + ' 同义异名文案：「' + s + '」（计数用「已选 N 项」，重试用「重试」）');
     }
   });
   if (COUNT_LIT.test(src)) bad.push(rel(f) + ' 数量句两头写死（已有 N / max 应现读声明）');

@@ -729,7 +729,7 @@ window.CfgStrip = (function () {
     }
     /* 同一时刻只留一张（与 PromptForm 同一条）：连点两次会叠出两张模态，
        底下那张 getElementById 拿不到、也关不掉。 */
-    document.querySelectorAll('dialog#prDlg').forEach(d => { try { d.close(); } catch (e) { /* 已经关掉了，接着摘节点 */ } d.remove(); });
+    document.querySelectorAll('dialog#prDlg').forEach(d => window.DialogSettle.settle(d, d.__dialogCancel));
     const dlg = document.createElement('dialog');
     dlg.id = 'prDlg';
     dlg.className = 'ui-dlg' + (size === 'workflow' ? ' ui-dlg-workflow' : '');
@@ -743,7 +743,13 @@ window.CfgStrip = (function () {
     dlg.showModal();
     return dlg;
   }
-  function close(dlg, out, resolve) { try { dlg.close(); } catch {} dlg.remove(); resolve(out); }
+  function close(dlg, out, resolve) {
+    if (dlg.__dialogSettle && !dlg.__dialogClosing) {
+      dlg.__dialogClosing = true;
+      try { if (dlg.__dialogSettle(out)) return; } finally { dlg.__dialogClosing = false; }
+    }
+    try { dlg.close(); } catch {} dlg.remove(); resolve(out);
+  }
   function closeProcess(dlg) {
     if (!dlg) return;
     try { dlg.close(); } catch (e) { /* 已经关掉了，接着摘节点 */ }
@@ -994,7 +1000,7 @@ window.CfgStrip = (function () {
             const src = picSrcOf(p);
             if (!src) return '';
             return `<span class="pr-pic${(r.basePics || []).indexOf(i) >= 0 ? ' is-base' : ''}" data-lb="${i}" title="图${i + 1}${p.label ? ' · ' + window.esc(p.label) : ''}（点开大图）">
-              <img src="${src}" alt=""><button type="button" class="pr-picrm" data-picrm="${i}" data-u="${r.u}"
+              <img src="${window.esc(src)}" alt=""><button type="button" class="pr-picrm" data-picrm="${i}" data-u="${r.u}"
                 title="这一镜不挂这张图">${icon('close', 10)}</button></span>`;
           }).join('')}</span>` : '';
       /* 配置条挂在正文下面（在 `.bcol` 内）：只画控件，不写解释句。 */
@@ -1448,6 +1454,8 @@ window.CfgStrip = (function () {
       };
       cancelBtn.onclick = abort;
       dlg.addEventListener('cancel', e => { e.preventDefault(); abort(); });
+      /* 切页强关也走 abort：调用方等着的那趟请求要收到中止，不能只关画面。 */
+      window.DialogSettle.arm(dlg, null, () => abort());
       return dlg;
     },
     closeProcess(dlg) { closeProcess(dlg); },
@@ -1455,6 +1463,7 @@ window.CfgStrip = (function () {
     open(o) {
       return new Promise(resolve => {
         const dlg = mount(o.title || 'AI 润色结果', o.sub, null, o.size);
+        window.DialogSettle.arm(dlg, null, v => close(dlg, v, resolve));
         const body = dlg.querySelector('#prBody');
         const okBtn = dlg.querySelector('#prOk');
         okBtn.textContent = o.applyLabel || '采用这段提示词';
@@ -1490,6 +1499,7 @@ window.CfgStrip = (function () {
     openList(o) {
       return new Promise(resolve => {
         const dlg = mount(o.title || 'AI 规划结果', o.sub, o.shell, o.size);
+        window.DialogSettle.arm(dlg, null, v => close(dlg, v, resolve));
         const body = dlg.querySelector('#prBody');
         const okBtn = dlg.querySelector('#prOk');
         okBtn.textContent = o.applyLabel || '采用并开始生成';
@@ -1587,6 +1597,10 @@ window.CfgStrip = (function () {
     return { dlg, body: dlg.querySelector('#cfBody'), foot: dlg.querySelector('#cfFoot') };
   }
   const shut = (dlg, resolve, v) => {
+    if (dlg.__dialogSettle && !dlg.__dialogClosing) {
+      dlg.__dialogClosing = true;
+      try { if (dlg.__dialogSettle(v)) return; } finally { dlg.__dialogClosing = false; }
+    }
     const opener = dlg.__opener;
     try { dlg.close(); } catch {} dlg.remove();
     if (opener && opener.isConnected && typeof opener.focus === 'function') { try { if (window.focusQuiet) window.focusQuiet(opener); else opener.focus(); } catch {} }
@@ -1639,6 +1653,7 @@ window.CfgStrip = (function () {
     ask(o) {
       return new Promise(resolve => {
         const { dlg, body, foot } = shell(o.title || '确认操作', o.sub);
+        window.DialogSettle.arm(dlg, false, v => shut(dlg, resolve, v));
         body.innerHTML = '<div class="cf-msg"></div>';
         body.querySelector('.cf-msg').textContent = o.body || '';
         const no = document.createElement('button');
@@ -1658,6 +1673,7 @@ window.CfgStrip = (function () {
     choose(o) {
       return new Promise(resolve => {
         const { dlg, body, foot } = shell(o.title || '请选择', o.sub);
+        window.DialogSettle.arm(dlg, null, v => shut(dlg, resolve, v));
         /* `bodyNode`：**带交互的正文**（选择器、预览、试听…）。走 o.body 的那条只放纯文本
            （textContent）—— 那是这一层的立场：用户可见的文案不塞未转义的 HTML。
            要真需要一块能点的内容，就由页面造好一个节点递进来（节点是它自己造的，不是字符串）。
@@ -1770,7 +1786,7 @@ window.CfgStrip = (function () {
       o = o || {};
       /* 开口前先清掉上一次的残留：直接调 dlg.close() 不会 remove 节点，
          留着就会撞 id（下一次 getElementById 拿到的是上一个的空壳，看着像「弹窗没换内容」）。 */
-      document.querySelectorAll('dialog.ui-dlg').forEach(d => { try { d.close(); } catch (e) {} d.remove(); });
+      document.querySelectorAll('dialog.ui-dlg').forEach(d => window.DialogSettle.settle(d, d.__dialogCancel));
       return new Promise(resolve => {
         const dlg = document.createElement('dialog');
         dlg.id = o.id || 'uiDlg';
@@ -1788,10 +1804,16 @@ window.CfgStrip = (function () {
         /* 关掉之后把焦点还给叫它出来的那颗按钮（与 Confirm.shut 同一条规矩）：
            不然按 Esc 收起弹窗后焦点落在 body 上，键盘用户得从页面头重新 Tab 一遍。 */
         const close = v => {
+          if (dlg.__dialogSettle && !dlg.__dialogClosing) {
+            dlg.__dialogClosing = true;
+            try { if (dlg.__dialogSettle(v)) return; } finally { dlg.__dialogClosing = false; }
+          }
           try { dlg.close(); } catch {} dlg.remove();
           if (opener && opener.isConnected && typeof opener.focus === 'function') { try { if (window.focusQuiet) window.focusQuiet(opener); else opener.focus(); } catch {} }
           resolve(v);
         };
+        window.DialogSettle.arm(dlg, null, v => close(v));
+        /* o.html 是调用方拼好的可信标记（与 body 回调同级）：外来文本必须先 esc / sanitizeHTML 再进来。 */
         if (typeof o.body === 'function') o.body(body, close); else if (o.html) body.innerHTML = o.html;
         const acts = o.actions || [{ label: '取消', value: null }];
         if (o.dangerFirst) acts.forEach(a => { if (a.danger) foot.appendChild(aBtn(a, close)); });
@@ -1846,7 +1868,7 @@ window.CfgStrip = (function () {
       return new Promise(resolve => {
         /* 同一时刻只留一张：不清理的话连点两次「拆分镜」会叠出两张 #pfDlg，
            界面里能同时看到两层，getElementById 只拿得到第一张。 */
-        document.querySelectorAll('dialog#pfDlg').forEach(d => { try { d.close(); } catch (e) {} d.remove(); });
+        document.querySelectorAll('dialog#pfDlg').forEach(d => window.DialogSettle.settle(d, d.__dialogCancel));
         const dlg = document.createElement('dialog');
         dlg.id = 'pfDlg';
         dlg.className = 'ui-dlg' + (o.size === 'workflow' ? ' ui-dlg-workflow' : '');
@@ -2120,10 +2142,15 @@ window.CfgStrip = (function () {
           try { o.onChange(String(Object.keys(parts)[0] || ''), api); } catch (e) {}
         }
         const done = out => {
+          if (dlg.__dialogSettle && !dlg.__dialogClosing) {
+            dlg.__dialogClosing = true;
+            try { if (dlg.__dialogSettle(out)) return; } finally { dlg.__dialogClosing = false; }
+          }
           try { dlg.close(); } catch {} dlg.remove();
           if (pfOpener && pfOpener.isConnected && typeof pfOpener.focus === 'function') { try { if (window.focusQuiet) window.focusQuiet(pfOpener); else pfOpener.focus(); } catch {} }
           resolve(out);
         };
+        window.DialogSettle.arm(dlg, null, v => done(v));
         dlg.querySelector('#pfCancel').onclick = () => done(null);
         dlg.addEventListener('cancel', e => { e.preventDefault(); done(null); });
         /* 必填行留空不许「静默关闭」：关窗本身就是回执，用户以为存了，实际拿到的是一个空标题。

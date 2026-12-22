@@ -107,7 +107,7 @@
     /* 悬停 / 键盘聚焦就把这一页的加载链提前发出去（app.js 的 __spaPrefetch）：
        从「想点」到「点下去」通常有一两百毫秒，够入口模块与样式跑到一半；
        空闲预取没走到这一页时，这一下就是它最先被想起来的机会。 */
-    const pre = () => { try { if (window.__spaPrefetch) window.__spaPrefetch(a.dataset.page); } catch (e) {} };
+    const pre = () => { try { if (window.__spaPrefetch) window.__spaPrefetch(a.dataset.page, { execute: true }); } catch (e) {} };
     a.addEventListener('mouseenter', pre);
     a.addEventListener('focus', pre);
     a.onclick = e => {
@@ -167,7 +167,7 @@
   sbTip.on(setLink, setPg.label);
   if (setLink) {
     setLink.dataset.page = 'settings.html';
-    const preSet = () => { try { if (window.__spaPrefetch) window.__spaPrefetch('settings.html'); } catch (e) {} };
+    const preSet = () => { try { if (window.__spaPrefetch) window.__spaPrefetch('settings.html', { execute: true }); } catch (e) {} };
     setLink.addEventListener('mouseenter', preSet);
     setLink.addEventListener('focus', preSet);
   }
@@ -751,7 +751,7 @@
     const tip = bad
       ? (s2.dead
         ? '有 ' + s2.dead + ' 份存不进本机，已不再重试：' + (String(s2.deadWhy || '') || '原因未知')
-          + '（选中它们按「存回本机」可再试一次）'
+          + '（选中它们按「存回本机」可重试）'
         : '最后一次没存成：' + window.esc(s2.lastErr))
       : (busy || s2.on ? '' : '新产物只留平台地址。');
     return '<div class="sb-mirror"'

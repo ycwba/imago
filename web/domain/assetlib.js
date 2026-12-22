@@ -739,10 +739,21 @@
     },
     listCache(key, cap) {
       const AL = this, LIMIT = cap || 200;
+      /* 两边都可能有：按 ts 取新的一份（配额回退写进 sessionStorage 后，
+         local 里那份旧的不能再遮住新缓存）。 */
+      const newest = () => {
+        const parseCache = raw => { try { return JSON.parse(raw || 'null'); } catch { return null; } };
+        let a = null, b = null;
+        try { a = parseCache(localStorage.getItem(key)); } catch (e) { /* 存储不可用就当没有这一份 */ }
+        try { b = parseCache(sessionStorage.getItem(key)); } catch (e) { /* 同上 */ }
+        if (!a) return b;
+        if (!b) return a;
+        return (Number(b.ts) || 0) > (Number(a.ts) || 0) ? b : a;
+      };
       return {
         read() {
           try {
-            const c = JSON.parse(localStorage.getItem(key) || sessionStorage.getItem(key) || 'null');
+            const c = newest();
             const arr = (c && Array.isArray(c.entries)) ? c.entries : [];
             /* 与真列表走同一条「进界面前的处理」（见 settleEntries）：
                不然缓存那一眼会多出几张马上要消失的卡。 */
@@ -752,17 +763,21 @@
         write(list) {
           const keep = (Array.isArray(list) ? list : []).filter(e => AL.cacheable(e));
           const payload = JSON.stringify({ ts: Date.now(), entries: keep.slice(0, LIMIT) });
-          try { localStorage.setItem(key, payload); }
-          catch { try { sessionStorage.setItem(key, payload); } catch (e) {} }
+          try {
+            localStorage.setItem(key, payload);
+            try { sessionStorage.removeItem(key); } catch (e) { /* 旧份留着也会按 ts 取新 */ }
+          } catch {
+            /* 配额回退到 sessionStorage 时删掉 local 里的旧份，免得读的时候又读到旧的。 */
+            try { localStorage.removeItem(key); } catch (e) { /* 删不掉也按 ts 取新 */ }
+            try { sessionStorage.setItem(key, payload); } catch (e) { /* 两边都写不进：缓存只是加速 */ }
+          }
           return keep.length;
         },
         /* 这份缓存写了多久：页面据此决定「先画缓存」值不值 —— 冷缓存先画一遍，
            新列表到达时整列要被换掉（上面新出的条目会把整屏顶下去）。读写失败按「很旧」算。 */
         ageMs() {
-          try {
-            const c = JSON.parse(localStorage.getItem(key) || sessionStorage.getItem(key) || 'null');
-            return c && c.ts ? Math.max(0, Date.now() - c.ts) : Infinity;
-          } catch { return Infinity; }
+          const c = newest();
+          return c && c.ts ? Math.max(0, Date.now() - c.ts) : Infinity;
         },
       };
     },

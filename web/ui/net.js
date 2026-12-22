@@ -44,10 +44,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   }
   function setNum(name, v) {
     const val = clampNum(name, v);
-    /* 配额满了也要回夹后的值：界面显示的是「运行层真正在用的数」，不能显示一个没存住的数 */
-    try { localStorage.setItem(NUMS[name].key, String(val)); } catch {}
+    /* 写不进去就如实说：value 回运行层真正在用的旧值，ok=false，intended 是想存的夹后值。
+       以前配额满也回夹后值，界面显示一个没存住的数，刷新就变回去。 */
+    let ok = true;
+    try { localStorage.setItem(NUMS[name].key, String(val)); } catch { ok = false; }
     reloadConfig();
-    return val;
+    return { value: ok ? val : num(name), ok, intended: val };
   }
   const cfg = { timeout: NUMS.timeout.def * 1000, retry: NUMS.retry.def };
   function reloadConfig() {
@@ -83,11 +85,42 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 2500);
     aliveProbe = fetch('/registry', { method: 'GET', cache: 'no-store', signal: ctl.signal })
-      .then(r => { aliveOk = !!r && r.ok; return aliveOk; })
+      .then(r => { aliveOk = !!r && r.ok; try { if (r && r.body) r.body.cancel(); } catch (e) { /* 探测响应体收不掉不影响判定 */ } return aliveOk; })
       .catch(() => { aliveOk = false; return false; })
       .then(v => { clearTimeout(timer); return v; })
       .then(v => { aliveAt = Date.now(); aliveProbe = null; return v; });
     return aliveProbe;
+  }
+
+  function retryAfterMs(r) {
+    try {
+      const v = r.headers && r.headers.get && r.headers.get('retry-after');
+      if (!v) return null;
+      const sec = Number(v);
+      const ms = Number.isFinite(sec) ? sec * 1000 : (Date.parse(v) - Date.now());
+      return Number.isFinite(ms) ? Math.min(10000, Math.max(0, ms)) : null;
+    } catch (e) { return null; }
+  }
+  /* 给响应体的读法套一层：读完清超时计时；超时/取消的 AbortError 翻成人话。
+     套不上（响应对象不可写）也不怕：timer 还在，到点照样 abort 正文。 */
+  function wrapBody(r, clearTimer, isTimedOut, isCancelled, timeout) {
+    if (!r) return r;
+    for (const m of ['text', 'json', 'blob', 'arrayBuffer', 'formData']) {
+      if (typeof r[m] !== 'function') continue;
+      const orig = r[m].bind(r);
+      try {
+        r[m] = async () => {
+          try { const v = await orig(); clearTimer(); return v; }
+          catch (e) {
+            clearTimer();
+            if (isCancelled()) { const x = new Error('请求已取消'); x.name = 'AbortError'; throw x; }
+            if (isTimedOut()) throw readable(e, timeout);
+            throw e;
+          }
+        };
+      } catch (e) { /* 套不上就靠 timer 本身 */ }
+    }
+    return r;
   }
 
   window.Net = {
@@ -95,55 +128,66 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
        键名只在这张表里出现一次，页面与设置页都不许再写 `'sk_net_timeout'` 这种字面量）：
          num(name)         存过的值（夹过），没存过退回默认 —— 运行层用这个
          storedNum(name)   没存过 = null —— 轮询器用它区分「用户设过」与「页面传的 interval」
-         setNum(name, v)   夹 + 落盘 + reloadConfig，返回真正存进去的那个数（夹这件事不单独对外，
-                           单独暴露一份 clamp 只会让人拿来「先夹再自己存」，那就绕过了落盘这一半）
+         setNum(name, v)   夹 + 落盘 + reloadConfig，返回 { value, ok, intended }：
+                           value 是运行层真正在用的数，写失败 ok=false 且 value 是旧值
        界面上的 min / max 也从这张表现读（见 settings.html 那一栏），不要再抄进标记。 */
     NUMS, num, storedNum, setNum,
     /* 返回原始 Response（已判超时与重试；状态码交给调用方处理） */
     async fetch(url, opts = {}) {
       const method = String(opts.method || 'GET').toUpperCase();
       const timeout = opts.timeout === undefined ? cfg.timeout : opts.timeout;
-      /* 重试策略：网络抖动 / 5xx / 429 才重试，且**默认只重试幂等方法**（GET/HEAD/PUT/DELETE/OPTIONS）。
-         POST 只有在带幂等键时才允许重试 —— 服务端按键去重，重试不会建出第二条任务；
-         没带键的 POST 一律不重试：请求已发出但响应超时的情况下，重试会重复建任务、重复扣费。
+      /* 重试策略：网络抖动 / 5xx / 429 才重试，且**默认只重试安全方法**（GET/HEAD/OPTIONS）。
+         PUT/DELETE/POST 只有在带幂等键时才允许重试 —— 服务端按键去重，重试不会建出第二条任务；
+         没带键的写请求一律不重试：请求已发出但响应超时的情况下，重试会重复建任务、重复扣费。
          （哪些平台支持幂等键由 registry 的 create.idempotencyKey 声明，见 proxy.js / api.js） */
       const hdr = opts.headers;
       const hasIdem = !!(hdr && (typeof hdr.get === 'function'
         ? hdr.get('Idempotency-Key')
         : (hdr['Idempotency-Key'] || hdr['idempotency-key'])));
-      const idempotent = ['GET', 'HEAD', 'PUT', 'DELETE', 'OPTIONS'].includes(method);
+      const idempotent = ['GET', 'HEAD', 'OPTIONS'].includes(method);
       const retryCfg = opts.retry === undefined ? cfg.retry : opts.retry;
       const retry = (idempotent || hasIdem) ? retryCfg : 0;
       let lastErr = null;
       for (let attempt = 0; attempt <= retry; attempt++) {
         const ctl = new AbortController();
-        const timer = timeout ? setTimeout(() => ctl.abort(), timeout) : null;
+        let timedOut = false;
+        const timer = timeout ? setTimeout(() => { timedOut = true; ctl.abort(); }, timeout) : null;
         const ext = opts.signal;
         /* 区分「自己超时」与「调用方主动取消」：两者都是 AbortError，
            不记下来会把用户点的取消报成「请求超时」。 */
         let cancelled = false;
         const onExt = () => { cancelled = true; ctl.abort(); };
         if (ext) { if (ext.aborted) { cancelled = true; ctl.abort(); } else ext.addEventListener('abort', onExt, { once: true }); }
+        let handedOut = false;
         try {
           const r = await fetch(url, { ...opts, signal: ctl.signal });
           // 5xx / 429 才重试：4xx 是请求本身的问题
           if (!r.ok && (r.status >= 500 || r.status === 429) && attempt < retry) {
             lastErr = new Error('HTTP ' + r.status);
-            await sleep(RETRY_DELAY * (attempt + 1));
+            const wait = retryAfterMs(r);
+            try { if (r.body) await r.body.cancel(); } catch (e) { /* 旧响应体收不掉就等浏览器回收 */ }
+            if (timer) clearTimeout(timer);
+            await sleep(wait == null ? RETRY_DELAY * (attempt + 1) : wait);
             continue;
           }
-          return r;
+          /* 超时罩到正文读完，不只罩响应头：timer 不在这里清，
+             正文读完（text/json/blob/…）才清；慢正文到点照样 abort。
+             ext→ctl 的中止监听同样不能摘，理由相同。 */
+          handedOut = true;
+          return wrapBody(r, () => { if (timer) clearTimeout(timer); },
+            () => timedOut, () => cancelled, timeout);
         } catch (e) {
           /* 保留 AbortError 名字：调用方「已停止」分支靠它认出按了停止（不是网络错误）。 */
           if (cancelled) { lastErr = new Error('请求已取消'); lastErr.name = 'AbortError'; }
           else lastErr = readable(e, timeout);
-          if (attempt < retry && !cancelled) continue;   // 停止后不再重试
+          if (attempt < retry && !cancelled) {
+            if (timer) clearTimeout(timer);
+            await sleep(RETRY_DELAY * (attempt + 1));   // 网络错误也退避，不连珠炮重试
+            continue;
+          }
           break;      // 重试也用完了：跳出循环，交给循环外的统一收尾（在那里判断「代理是否还活着」并富化文案）
         } finally {
-          if (timer) clearTimeout(timer);
-          /* ext→ctl 的中止监听**不能摘**：fetch() 在响应头到手时就 resolve，流式正文（readSseStream）
-             是返回之后才读的 —— 摘了它，正文读到一半按「停止」传不进 ctl，全站停止按钮失效。
-             ext 是每轮现建的短命 AbortController，多挂一个 once 监听不会泄漏。 */
+          if (!handedOut && timer) clearTimeout(timer);
         }
       }
       /* 走到这里说明重试也用完了。若是网络层失败，先探一下代理：
@@ -203,7 +247,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(u), 4000);
     },
-    errorText(e, fallback) { return (e && e.message) ? e.message : String(e || (fallback || '未知错误')); },
+    errorText(e, fallback) {
+      const m = e && e.message;
+      if (typeof m === 'string' && m) return m;
+      if (typeof e === 'string' && e) return e;
+      return fallback || '未知错误';
+    },
   };
   /* 错误文案的唯一读法。全站原来有 145 处各写一遍 `(e && e.message) || e`：
      同一个错误在资产库是一条句子、在工作台是另一条，用户没法照着排查。
@@ -212,8 +261,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
      挂成 window.errText 是因为调用点既有经典脚本也有 ESM 页面，两边都要能拿到同一份。 */
   window.errText = (e, fallback) => window.Net.errorText(e, fallback);
   function upstreamMsg(d) {
-    if (!d) return '';
-    return (d.error && (d.error.message || d.error.code)) || d.message || d.error || '';
+    if (!d || typeof d !== 'object') return '';
+    const msgText = v => (typeof v === 'string' && v) ? v : (typeof v === 'number' ? String(v) : '');
+    return msgText(d.error && d.error.message) || msgText(d.error && d.error.code)
+      || msgText(d.message) || msgText(d.error) || '';
   }
   /* 下载名没带扩展名时按 blob 的 MIME 补一个：素材库与灯箱递出来的是「小雅 · 预览图」这种
      人话名字，浏览器存下来就成了一个**没有类型**的文件（双击打不开、也看不出是 png 还是 webp）。

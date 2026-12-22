@@ -63,11 +63,12 @@ window.Chars = (function () {
   let _libCache = null, _libAt = 0;
   const TTL_LIB = 2000;
   function listLib() {
-    if (_libCache && Date.now() - _libAt < TTL_LIB) return _libCache;
+    if (_libCache && Date.now() - _libAt < TTL_LIB) return _libCache.slice();
     const a = read(K_CHARS, []);
     _libCache = Array.isArray(a) ? a : [];
     _libAt = Date.now();
-    return _libCache;
+    /* 交出数组副本：调用方 push/splice 不许污染缓存本体（元素本身仍共享，改元素要走 save）。 */
+    return _libCache.slice();
   }
   window.addEventListener('storage', e => { if (!e.key || e.key === K_CHARS) { _libCache = null; _libAt = 0; } });
   /* ---------- 素材库的设置项：默认值与取值只在这里点一次名 ----------
@@ -421,11 +422,11 @@ window.Chars = (function () {
     ['Chars.toEpisodeChar(src)', '库里那一条 → 剧侧角色对象（唯一的字段映射，外部不要自己拼）'],
 
     /* ---- 写（会落盘；save/remove 会自己拒「读坏了」）---- */
-    ['save(char, {exact})', '存一条。默认按「同类型 + 同名」合并（库里手改的字段优先），exact:true 则原样覆盖'],
-    ['remove(id)', '删一条。库读坏了时返回 false 并把原因留在 writeError() 里，**调用方必须接**'],
+    ['save(char, {exact})', '存一条，返回 { ok, why, item }。默认按「同类型 + 同名」合并（库里手改的字段优先），exact:true 则原样覆盖'],
+    ['remove(id)', '删一条，返回 { ok, why }。没删成 ok=false 且 why 说清原因，**调用方必须接**'],
     ['newForm({group, onlyFields})', '新建素材的表单。默认填完就建档；onlyFields:true 只做校验与归一、把字段交回（配commitForm 用）'],
     ['commitForm(fields)', '拿一份字段 + 挑好的图与音色**建档**（只有Fields 那条路用；这是那一路唯一写库的一下）'],
-    ['writeError()', '取走最近一次写入失败的原因（取完即清）'],
+    ['writeError()', '取走最近一次写入失败的原因（取完即清；新代码优先用 save/remove 的返回值）'],
   ];
   const Lib = {
     /* 接口清单（自描述）：`Chars.Lib.API` 或 `Chars.Lib.api()`。
@@ -445,7 +446,7 @@ window.Chars = (function () {
        那一族（「把这一条拉进某一集」），拍短剧页删除后连同唯一调用方一起去掉了。 */
     save(char, o) {
       const broken = libBroken();
-      if (broken) { libWriteErr = broken + LIB_STOP; return char; }
+      if (broken) { libWriteErr = broken + LIB_STOP; return { ok: false, why: libWriteErr, item: char }; }
       const xs = Lib.list();
       /* 同名 = 同一个人（与 pullInto 的合并规则同一套）：以前只按 id 认，
          「阿May 存了、改名再存、另一集又存一个阿May」会在库里越攒越多，
@@ -529,8 +530,9 @@ window.Chars = (function () {
       });
       const i = merge ? (byId >= 0 ? byId : byName) : 0;
       if (merge) xs[i] = c; else xs.unshift(c);
-      writeLib(xs);
-      return c;
+      const wr = writeLib(xs);
+      if (!wr || wr.ok === false) return { ok: false, why: libWriteErr || '本机存储写不进去', item: c };
+      return { ok: true, why: '', item: c };
     },
     get(id) { return Lib.list().find(c => c && c.id === id) || null; },
     /* 分组名单（素材库页渲染「整组」那一排、导演台拆分镜列「素材范围」都读它）：按名字排，未分组不进来。
@@ -639,10 +641,11 @@ window.Chars = (function () {
       if (lb) {
         libWriteErr = '这一条没删掉：' + lb
           + '。磁盘上原来的数据一个字没动；到「设置」导出一次整包备份确认数据还在，再来删。';
-        return false;
+        return { ok: false, why: libWriteErr };
       }
-      writeLib(Lib.list().filter(c => c && c.id !== id));
-      return true;
+      const wr = writeLib(Lib.list().filter(c => c && c.id !== id));
+      if (!wr || wr.ok === false) return { ok: false, why: libWriteErr || '这一条没删掉：本机存储写不进去' };
+      return { ok: true, why: '' };
     },
     /* 「新建一条素材」那一张表单：字段、措辞、重名拦截、按类型建对象、存进库 —— 只有这一份。
        两个入口（素材库页的「新建」与当年的拍短剧挑选弹窗）各写一份时漂成了两副样子，
@@ -744,11 +747,9 @@ window.Chars = (function () {
          页面不必知道这一条存的是哪个键。 */
       if (v.pic) setPic(item, v.pic);
       const saved = Lib.save(item, { exact: true });
-      /* 存不进去（配额撞满 / 库里那份读不出来）就别让页面接着说「建好了」：原因由数据层留着，
-         取出来交回调用方去说（两个入口的提示组件不一样，话只能说一句）。 */
-      const e = Lib.writeError();
-      if (e) return { error: e };
-      return { item: saved, kind: v.kind, tip: kindF(v.kind).tip };
+      /* 存不进去（配额撞满 / 库里那份读不出来）就别让页面接着说「建好了」。 */
+      if (!saved.ok) return { error: saved.why };
+      return { item: saved.item, kind: v.kind, tip: kindF(v.kind).tip };
     },
     /* 「先出后选」的第二半：拿一份字段 + 用户挑好的图与音色**建档**。
        建档这一下是唯一写库的地方（与 commitForm 是同一段），所以「哪些字段进了库」
@@ -781,9 +782,8 @@ window.Chars = (function () {
       if (Array.isArray(f.voiceCands) && f.voiceCands.length) item.voiceCands = f.voiceCands.slice();
       /* 候选里**不许**再自动把 faces[0] 顶成主图：以前有这一句，于是页面说了「只用文字创建（不带主图）」，库里那条还是带着一张 —— 而且带的是用户没点过的那一张。主图只有一个来路：`f.pic`。 */
       const saved2 = Lib.save(item, { exact: true });
-      const e2 = Lib.writeError();
-      if (e2) return { error: e2 };
-      return { item: saved2, kind, tip: kindF(kind).tip, dropped: o2.faceDrop || 0 };
+      if (!saved2.ok) return { error: saved2.why };
+      return { item: saved2.item, kind, tip: kindF(kind).tip, dropped: o2.faceDrop || 0 };
     },
   };
   const round2 = n => Math.round(n * 100) / 100;
@@ -1345,11 +1345,18 @@ window.Chars = (function () {
     if (!s) return '';
     if (refAudioForm(s) === 'url') return Api.mediaSrc(s);
     const hit = refAudioUrls.get(s);
-    if (hit) return hit;
+    if (hit) { refAudioUrls.delete(s); refAudioUrls.set(s, hit); return hit; }
     const b = await Wb.Blobs.get(s);
     if (!b) return '';
     const u = URL.createObjectURL(b);
     refAudioUrls.set(s, u);
+    /* 上限 24 份：试听过的参考音频一份几百 KB，Map 只增不减会把字节一直钉在内存里。
+       正在播的那一份若被收掉，播放器会停——按最久没用的先收，刚取的这份排在最后。 */
+    while (refAudioUrls.size > 24) {
+      const k0 = refAudioUrls.keys().next().value;
+      if (k0 === s) break;
+      dropRefUrl(k0);
+    }
     return u;
   }
   const refAudioCache = new Map();
@@ -1377,9 +1384,8 @@ window.Chars = (function () {
       return { ok: false, why: '「' + hit.name + '」已经有一段音色描述了，没有覆盖（要改就到素材库页改那一位）' };
     }
     const next = Object.assign({}, hit, { voiceNote: t, voiceMode: hit.voiceMode || 'design' });
-    Lib.save(next, { exact: true });
-    const e = Lib.writeError && Lib.writeError();
-    if (e) return { ok: false, why: '没写回去：' + e };
+    const sv = Lib.save(next, { exact: true });
+    if (!sv.ok) return { ok: false, why: '没写回去：' + sv.why };
     return { ok: true, name: hit.name };
   }
   async function saveRefAudio(char, blob, name) {
@@ -1623,7 +1629,7 @@ window.Chars = (function () {
       : await TextAI.chat(REG, sys, voicePrompt(), chatOpts);
     const j = TextAI.parseJson(txt);
     const rows = (j && (j.roles || j.characters)) || [];
-    if (!Array.isArray(rows) || !rows.length) throw new Error('文字 AI 没给出可用的音色方案（换个说法再试一次）');
+    if (!Array.isArray(rows) || !rows.length) throw new Error('文字 AI 没给出可用的音色方案（换个说法重试）');
     const changed = [], skipped = [];
     for (const c of pick) {
       const r = rows.find(x => x && String(x.name || '').trim() === c.name) || {};
@@ -2376,9 +2382,8 @@ window.Chars = (function () {
      不传就退回「注册表里第一个语音型号」，于是试听的是 A、拍出来是 B。
      返回值而不是抛错：{ why } 缺条件、{ cancelled } 用户自己关掉、{ label } 真放出来了。 */
   let previewAud = null;
-  /* 当前试听那个 blob 地址。`b64ToAudioBlobUrl` 是全项目**唯一**一处 createObjectURL，
-     而以前零处 revoke —— 每点一次试听就漏一个 URL（旧 previewAud 置空后可被 GC，
-     但 blob URL 本身要显式 revoke 才回收，是「依赖 GC 的软泄漏」）。换一条时把上一条收掉。
+  /* 当前试听那个 blob 地址。每点一次试听就多一个 blob URL，显式 revoke 才回收，
+     换一条时把上一条收掉。
      注意顺序：先 revoke **旧**的，再 new Audio(新 url) —— 反了会让刚拿到的地址变死链。 */
   let previewAudUrl = '';
   function dropPreviewUrl() {

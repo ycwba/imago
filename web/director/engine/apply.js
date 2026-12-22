@@ -383,9 +383,8 @@ async function maybeFillNewAssetPics(saved) {
       if (result.prompt && !desc.includes(result.prompt)) {
         item.look = [desc, result.prompt].filter(Boolean).join('\n\n');
       }
-      D.Lib.save(item, { exact: true });
-      const err = D.Lib.writeError();
-      if (err) throw new Error(err);
+      const sv = D.Lib.save(item, { exact: true });
+      if (!sv.ok) throw new Error(sv.why);
       done++;
     } catch (e) { failed.push((item && item.name) || '?'); }
   }
@@ -420,11 +419,10 @@ function landNewAssets(list, groupName) {
     }
     try {
       const saved = D.Lib.save(item, { exact: true });
-      const e = D.Lib.writeError && D.Lib.writeError();
-      if (e) { out.failed.push({ name, why: e }); return; }
-      out.saved.push(saved || item);
+      if (!saved.ok) { out.failed.push({ name, why: saved.why }); return; }
+      out.saved.push(saved.item || item);
       out.groups.add(g || '未分组');
-      if ((a.picSrc || 'draw') === 'draw' && !(a.pic && a.picSrc === 'search')) out.toDraw.push(saved || item);
+      if ((a.picSrc || 'draw') === 'draw' && !(a.pic && a.picSrc === 'search')) out.toDraw.push(saved.item || item);
     } catch (e) {
       out.failed.push({ name, why: errText(e) });
     }

@@ -284,7 +284,7 @@
       box.innerHTML = '<span class="' + (oo.cls || 'ai-chip') + '"'
         + (oo.tip ? ' title="' + window.esc(oo.tip) + '"' : '') + '>'
         + window.icon('sparkles', oo.iconSize || 12) + ' ' + window.esc(t)
-        + '<button type="button" id="' + window.esc(cid) + '" title="' + window.esc(oo.clearTitle || AiChip.CLEAR_TITLE) + '>'
+        + '<button type="button" id="' + window.esc(cid) + '" title="' + window.esc(oo.clearTitle || AiChip.CLEAR_TITLE) + '">'
         + window.icon('close', 10) + '</button></span>';
       const c = document.getElementById(cid);
       if (c) c.onclick = oo.onClear;
@@ -465,6 +465,49 @@ window.esc = function esc(s) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 };
 
+/* 链接地址的唯一放行判据：只放 http/https、站内单斜杠、锚点与相对路径。
+   esc 只挡引号、挡不住 javascript: 这类危险协议；协议相对地址（//host）看着像站内路径，
+   实际跳去外站，也一律不放。控制字符先剔掉再判，免得用制表符把协议名拆开绕过。 */
+window.safeHref = function safeHref(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (!s) return '';
+  const compact = s.replace(/[\u0000-\u0020\u007f]/g, '');
+  if (/^[\\/]{2}/.test(compact)) return '';
+  if (/^https?:\/\//i.test(compact)) return s;
+  if (/^[/#?]/.test(compact) || /^\.{1,2}\//.test(compact)) return s;
+  if (!/^[A-Za-z][A-Za-z0-9+.-]*:/.test(compact)) return s;
+  return '';
+};
+
+/* 弹窗 Promise 的统一兑现口：每个弹窗把「怎么关、关了交什么」登记在自己身上，
+   切页强关、开口清旧弹窗、Esc 与按钮都走同一份 settle，Promise 不会悬空。
+   cancel 值由弹窗自己声明（确认类 false、表单类 null、选择器空数组）。 */
+window.DialogSettle = {
+  arm(dlg, cancelValue, settle) {
+    let done = false;
+    dlg.__dialogDone = false;
+    dlg.__dialogCancel = cancelValue;
+    dlg.__dialogSettle = v => {
+      if (done) return false;
+      done = true;
+      dlg.__dialogDone = true;
+      settle(v === undefined ? cancelValue : v);
+      return true;
+    };
+    return dlg.__dialogSettle;
+  },
+  settle(dlg, v) {
+    if (dlg && typeof dlg.__dialogSettle === 'function') return dlg.__dialogSettle(v);
+    if (dlg) { try { dlg.close(); } catch (e) { /* 已关的弹窗 close 会抛，摘节点照做 */ } dlg.remove(); }
+    return false;
+  },
+  /* 只兑现登记过的弹窗；没登记的（页面自己的 dialog）交回调用方按原样关，不摘节点。 */
+  cancel(dlg) {
+    if (!dlg || typeof dlg.__dialogSettle !== 'function') return false;
+    return dlg.__dialogSettle(dlg.__dialogCancel);
+  },
+};
+
 /* ============================================================================
    sanitizeHTML —— 「拼好的 HTML 片段」进 innerHTML 前的统一清洗
    状态行/信息行到处是这种写法：setStatus('<span class="err">失败：' + e.message + '</span>')，
@@ -485,19 +528,17 @@ window.esc = function esc(s) {
        对齐、宽度、背景色那些属性带来的风险不值得。 */
     H1: [], H2: [], H3: [], H4: [], H5: [], H6: [], BLOCKQUOTE: [], HR: [],
     TABLE: [], THEAD: [], TBODY: [], TR: [], TH: [], TD: [],
-    A: ['href', 'title', 'class'],
+    A: ['href', 'title', 'class', 'target', 'rel'],
   };
-  const safeHref = v => {
-    const s = String(v || '').trim();
-    if (!s) return '';
-    if (s.startsWith('/') || s.startsWith('#')) return s;                  // 站内相对路径
-    if (/^https?:\/\//i.test(s)) return s;
-    return '';                                                            // javascript:/data:/… 丢掉
-  };
+  const safeHref = v => window.safeHref(v);
   const attrsOf = (el, names) => names.map(n => {
     let v = el.getAttribute(n);
     if (!v) return '';
     if (n === 'href') v = safeHref(v);
+    /* class 只留普通类名 token：任意 class 能借全站样式伪装成系统提示。 */
+    else if (n === 'class') v = v.split(/\s+/).filter(t => /^[A-Za-z_][A-Za-z0-9_-]*$/.test(t)).join(' ');
+    else if (n === 'target') v = v === '_blank' ? v : '';
+    else if (n === 'rel') v = v.split(/\s+/).filter(t => t === 'noopener' || t === 'noreferrer').join(' ');
     if (!v) return '';
     return ' ' + n + '="' + window.esc(v) + '"';
   }).join('');
@@ -690,9 +731,10 @@ window.esc = function esc(s) {
      段落 / 列表 / 表格 / 引用全在空行处结束，只有围栏块允许内部有空行。 */
   const streaming = new WeakMap();
   const STREAM_ANCHOR = 'md-stream';
-  function stableCut(text) {
-    let cut = 0, fence = false;
-    for (let i = 0; i < text.length; i++) {
+  /* start 之前是已定型段（必在围栏外），只扫尾巴：全文重扫是 O(n²)。 */
+  function stableCut(text, start) {
+    let cut = start || 0, fence = false;
+    for (let i = start || 0; i < text.length; i++) {
       const c = text.charCodeAt(i);
       if (c === 96 && text.charCodeAt(i + 1) === 96 && text.charCodeAt(i + 2) === 96) { fence = !fence; i += 2; continue; }
       if (fence || c !== 10) continue;
@@ -736,7 +778,7 @@ window.esc = function esc(s) {
       s.anchor = anchor;
       s.rendered = 0;
     }
-    const cut = stableCut(t);
+    const cut = stableCut(t, s.rendered);
     if (cut > s.rendered) {
       /* 锚点之前的节点是定型的，追加进去就不再碰；不包容器 —— `.md > *:first-child`
          与 `:last-child` 的全靠直接子节点，包一层这两条就失效。 */
@@ -1450,8 +1492,8 @@ window.copyText = async function copyText(txt) {
        —— 没有「单个切一下」的入口，勾选一律走这份名单，避免两条写入路径打架。 */
     setList(list) {
       const off = [...new Set((list || []).map(String).filter(Boolean))];
-      Store.write(KEY, { off }, { label: LABEL });
-      return off;
+      const r = Store.write(KEY, { off }, { label: LABEL });
+      return { off, ok: !r || r.ok !== false };
     },
     /* 名单里会攒下**已经不存在**的 kid：平台下架、registry 改名、keyId 改了，
        或者当初手动改过 localStorage。清掉它们，名单才不会越滚越长、也免得以后

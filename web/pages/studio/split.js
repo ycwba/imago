@@ -69,7 +69,7 @@ export function createImageSplit(d) {
     const txt = await window.AiStream.text(reg(), window.TextAI.prompt('img_split'), user,
       { images, host: $('polishInline'), title: 'AI 正在拆分片段…' });
     const segs = parseSegs(txt);
-    if (!segs.length) throw new Error('文字 AI 没有给出可用的拆分方案，换一条描述或再试一次');
+    if (!segs.length) throw new Error('文字 AI 没有给出可用的拆分方案，换一条描述或重试');
     /* 图像栏一张参考图都没有时，「带参考图」这个决定没有可发的东西 —— 全部按不带处理，
        回执与任务卡上的读数才不会说一件没发生的事。 */
     const hasRefs = (inputs().image || []).length > 0;

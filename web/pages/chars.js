@@ -17,8 +17,9 @@ import { ref, computed, nextTick, onMounted, onBeforeUnmount } from '../../vue.r
 import { render } from '../render/chars.js';
 import { createPane, dotsHTML, statHTML } from './chars/pane.js';
 
-const PAGE_MODE = window.pageModeOf('chars');
-const PAGE_SIZE = window.pageSizeOf('chars');
+/* 分页设置现读：模块求值期捕获的话，设置页改完切回来还是旧值。 */
+const charsPageMode = () => window.pageModeOf('chars');
+const charsPageSize = () => window.pageSizeOf('chars');
 /* 三种类型各一档（与库里那三种平级，道具是 2026-10 加的）—— 目录轨「类型」那一节。 */
 
 const KIND_ROWS = [['all', '全部', 'layers'], ['actor', '角色', 'users'], ['scene', '场景', 'image'], ['prop', '道具', 'box']];
@@ -214,13 +215,12 @@ export default {
     /* ---------- 写库的唯一出口 ---------- */
     function libSave(c) {
       const saved = D.Lib.save(c, { exact: true });
-      const e = D.Lib.writeError();
-      if (e) {
+      if (!saved.ok) {
         const now = Date.now();
-        if (now - libWarnedAt > 8000) { libWarnedAt = now; Toast.err(e, 9000); }
+        if (now - libWarnedAt > 8000) { libWarnedAt = now; Toast.err(saved.why, 9000); }
         return null;
       }
-      return saved;
+      return saved.item;
     }
     function setBusy(m) { busyMsg = m; paintBusy(); }
 
@@ -817,12 +817,12 @@ export default {
         body: '会从素材库里删掉这几条，本机存的参考音频一起删。',
         okLabel: '删掉', danger: true,
       })) return;
-      let ok = 0;
+      let ok = 0, e = '';
       for (const c of items) {
-        try { if (c.refAudio) await D.Pipe.clearRefAudio(c); } catch (e) { /* 参考音频清不掉不拦这一条素材的其余删除动作 */ }
-        if (D.Lib.remove(c.id)) ok++;
+        try { if (c.refAudio) await D.Pipe.clearRefAudio(c); } catch (err) { /* 参考音频清不掉不拦这一条素材的其余删除动作 */ }
+        const r = D.Lib.remove(c.id);
+        if (r.ok) ok++; else e = r.why;
       }
-      const e = D.Lib.writeError();
       sel.value = new Set();
       multi.value = false;
       batchCount.value = 0;
@@ -941,9 +941,8 @@ export default {
         if (window.Confirm.arm(el, '确认删掉', { note: '本机存的参考音频一起删' })) return;
         if (c.refAudio) await D.Pipe.clearRefAudio(c);
         const gone = D.Lib.remove(c.id);
-        const e = D.Lib.writeError();
-        if (e) Toast.err(e, 9000);
-        if (gone) {
+        if (!gone.ok) Toast.err(gone.why, 9000);
+        if (gone.ok) {
           ERR.forEach((v, k) => { if (k.endsWith('#' + c.id)) ERR.delete(k); });
           if (selId.value === c.id) { selId.value = ''; pane.close(); }
           render();
@@ -1331,7 +1330,8 @@ export default {
           const f = hit && (hit.faces || []).find(x => x && x.src === rec._old);
           if (!f) return;
           f.src = next;
-          D.Lib.save(hit, { exact: true });
+          const sv = D.Lib.save(hit, { exact: true });
+          if (!sv.ok) { console.warn('[素材库] 回源地址没存进去：', sv.why); return; }
           if (D.picOf(hit) === rec._old) D.setPic(hit, next);
           paintCard(hit);
         } });
@@ -1382,7 +1382,7 @@ export default {
     function initModules() {
       if (pagerRowEl.value) pagerRowEl.value.innerHTML = window.Wb.pager.rowHTML('chars');
       pager = window.Wb.pager.create({
-        mode: PAGE_MODE, pageSize: PAGE_SIZE, localMore: true,
+        mode: charsPageMode(), pageSize: charsPageSize(), localMore: true,
         items: () => viewItems,
         render: () => { render(); },
         pgPrevId: 'charsPgPrev', pgInfoId: 'charsPgInfo', pgNextId: 'charsPgNext',

@@ -689,12 +689,14 @@ const SettingsView = {
       })();
       return saveRun;
     }
+    /* 三态：'ok' 全存进去了 / 'skipped' 有几项没写进去 / 'failed' 整趟没存成。
+       导出这类「拿盘上值打包」的动作必须分清 skipped，不能把旧值当新值带走。 */
     async function flushPending() {
-      if (saveTimer || saveFailed) {
+      if (saveTimer || saveFailed || saveSkipped) {
         if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
         await runSave();
       } else if (saveRun) await saveRun;
-      return !saveFailed;
+      return saveFailed ? 'failed' : saveSkipped ? 'skipped' : 'ok';
     }
     function dropPending() {
       if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
@@ -1017,7 +1019,7 @@ const SettingsView = {
       modelDraft.set(kid, m);
       renderModelRows(slot);
       paintFetchNote(slot);
-      panelMsg('已选择型号：' + m + '（全站润色都用它）', 'msg');
+      panelMsg('已选型号：' + m + '（全站润色都用它）', 'msg');
       markChanged();
     }
     /* 文字档改单选之后，「藏起来」在这一档不再有界面 —— 旧版本留下的 off 记录要摘掉。
@@ -1254,19 +1256,20 @@ const SettingsView = {
       const slot = slotKey(kid, 'text');
       renderModelRows(slot);
       setCount(slot);
-      panelMsg('已选择型号：' + (s.value || '（空）') + '（全站润色都用它）', 'msg');
+      panelMsg('已选型号：' + (s.value || '（空）') + '（全站润色都用它）', 'msg');
     }
     function initTextForm() {
       textForm = {
         prov: curTextProv, list: textProvList, provBySlot, textProvOf, fetchedOf, paint: paintTextCards,
-        clearDrafts() { modelDraft.clear(); },
+        dropDraft(kid) { modelDraft.delete(kid); },
         flushDrafts(W, Wdel, skipped, domKeys) {
-          for (const [kid, m] of modelDraft) {
+          /* 草稿只清真落盘的：写失败/被跳过的留着，下次保存重试。 */
+          for (const [kid, m] of [...modelDraft]) {
             if (domKeys && domKeys.has(kid)) continue;
-            if (!m) continue;
+            if (!m) { modelDraft.delete(kid); continue; }
             const p = textProvOf(kid);
             if (p && TextAI.ownsModel && !TextAI.ownsModel(p, m, fetchedOf(p))) { skipped.push('型号「' + m + '」（不属于' + (p.name || '这一家') + '）'); continue; }
-            W('sk_model_' + kid, m);
+            if (W('sk_model_' + kid, m)) modelDraft.delete(kid);
           }
         },
       };
@@ -1298,13 +1301,13 @@ const SettingsView = {
       if (window.Dropdowns) Dropdowns.build(box);
     }
     /* 返回「这一趟有没有真的改掉某一项」—— 分页档位是刷新页面才生效的那一类。 */
-    function savePageSettings() {
+    function savePageSettings(W0) {
       const box = pageBoxEl.value;
       if (!box) return false;
       const rows = window.PAGE_TARGETS.rows, SZ = window.PAGE_TARGETS.size;
       const defSize = k => (rows.find(r => r.key === k) || {}).defSize || SZ.min;
       let changed = false;
-      const W = (k, v) => { if (window.LS.get(k) !== v) changed = true; window.LS.set(k, v); };
+      const W = (k, v) => { if (window.LS.get(k) !== v && W0(k, v)) changed = true; };
       box.querySelectorAll('[data-mode]').forEach(s => W('page_mode_' + s.dataset.mode, s.value));
       box.querySelectorAll('[data-size]').forEach(i =>
         W('page_size_' + i.dataset.size, String(Math.max(SZ.min, Math.min(SZ.max, Number(i.value) || defSize(i.dataset.size))))));
@@ -1616,7 +1619,7 @@ const SettingsView = {
       el.textContent = text;
       el.style.color = isErr ? 'var(--err)' : '';
     }
-    function saveUiPrefs() {
+    function saveUiPrefs(W, Wdel) {
       /* 开关读的是 AssetLocal 那一份谓词（缺省「没存过 = 开」）：这里手抄一次 `LS.get(...) !== 'off'`
          就是第二套默认值，两边漂开的表现是「界面说开着，队列一条不排」。 */
       const __wasSaveOn = AssetLocal.saveOn();
@@ -1624,10 +1627,10 @@ const SettingsView = {
         const el = q('[data-ui="' + r.key + '"]');
         if (!el) continue;
         if (r.kind === 'bool') {
-          if (el.checked) window.LS.set(r.key, '1'); else window.LS.del(r.key);
+          if (el.checked) W(r.key, '1'); else Wdel(r.key);
         } else {
           const b = el.querySelector('.on');
-          if (b) window.LS.set(r.key, b.dataset.v);
+          if (b) W(r.key, b.dataset.v);
         }
       }
       const top = window.top || window;
@@ -1706,20 +1709,20 @@ const SettingsView = {
       });
       if (window.Dropdowns) Dropdowns.build(box);
     }
-    function saveCharsSet() {
+    function saveCharsSet(W, Wdel) {
       const box = charsBoxEl.value;
       const SET = window.Chars && window.Chars.SET;
       if (!box || !SET) return;
       box.querySelectorAll('[data-set]').forEach(el => {
         const it = SET[el.dataset.set]; if (!it) return;
-        if (it.kind === 'bool') window.LS.set(it.key, el.checked ? '1' : '0');
+        if (it.kind === 'bool') W(it.key, el.checked ? '1' : '0');
         else if (it.kind === 'num') {
           const n = Number(el.value);
-          window.LS.set(it.key, String(Number.isFinite(n) && n > 0 ? n : Number(it.def)));
+          W(it.key, String(Number.isFinite(n) && n > 0 ? n : Number(it.def)));
         } else if (it.kind === 'model') {
           /* 空 = 「自动」：把键**删掉**，不要留一个空串（留空串与没存过是两种意思）。 */
-          if (el.value) window.LS.set(it.key, el.value); else window.LS.del(it.key);
-        } else if (el.value) window.LS.set(it.key, el.value);
+          if (el.value) W(it.key, el.value); else Wdel(it.key);
+        } else if (el.value) W(it.key, el.value);
       });
     }
 
@@ -1764,8 +1767,10 @@ const SettingsView = {
     function onNetChange(name, ev) {
       if (!window.Net) return;
       const v = ev && ev.target ? ev.target.value : net[name];
-      /* 回填 setNum 返回的那一个：用户填 999、真正在用的是 300，输入框就该显示 300。 */
-      net[name] = Net.setNum(name, v);
+      /* 回填真正在用的那一个：填 999 显示 300；写不进去显示旧值并当场说清。 */
+      const r = Net.setNum(name, v);
+      net[name] = r.value;
+      if (!r.ok) Toast.err('这个数没存进本机：本机存储满，先清缓存。');
       if (ev && ev.target) ev.target.value = net[name];
       markChanged();
     }
@@ -1829,7 +1834,10 @@ const SettingsView = {
         const k = el.dataset.mkey;
         if (el.type === 'number') {
           const r = SET_ROWS.find(x => x.kind === 'num' && (x.num || x.name) === k);
-          if (window.Net && r) Net.setNum(r.name, el.value);
+          if (window.Net && r) {
+            const out = Net.setNum(r.name, el.value);
+            if (!out.ok) W(k, String(out.intended));   // 再写一次让失败进 failedKeys 统一报
+          }
           return;
         }
         const r = SET_ROWS.find(x => x.key === k);
@@ -1854,8 +1862,10 @@ const SettingsView = {
       const Wdel = k => { if (window.LS.del(k)) return true; if (failedKeys.indexOf(k) < 0) failedKeys.push(k); return false; };
       /* 开写之前先探一下配额：已经满时下面几十项会逐项失败，报一长串键名不如当场说清。
          `LS.set` 把「写不进去」变成 false，探针按返回值判，不再靠异常。 */
-      let quotaDead = !window.LS.set('_probe_write', '1');
-      if (!quotaDead) window.LS.del('_probe_write');
+      window.LS.del('_probe_write');   // 清掉旧版探针可能留下的残键
+      const probeKey = '_probe_write_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      let quotaDead = !window.LS.set(probeKey, '1');
+      window.LS.del(probeKey);
       if (quotaDead) {
         saveFailed = '本机存储满，先清缓存。';
         paintSaveState();
@@ -1867,44 +1877,49 @@ const SettingsView = {
          粘贴带 `Bearer ` 前缀的密钥（厂商控制台大多这么给）验证 ✓ 通过、
          之后所有润色 / 识图 / 助手请求 401，用户以为是自己配错了。 */
       const domKeys = new Set(qa('[data-key]').map(i => i.dataset.key));
-      for (const [kid, v] of keyDraft) if (!domKeys.has(kid) && cleanKey(v)) W('sk_key_' + kid, cleanKey(v));
-      for (const kid of keyCleared) if (!domKeys.has(kid)) Wdel('sk_key_' + kid);
+      /* 草稿只清真落盘的：写失败还清掉，不在 DOM 上的密钥就此丢失且无从重试。 */
+      for (const [kid, v] of [...keyDraft]) {
+        if (domKeys.has(kid)) continue;
+        if (!cleanKey(v) || W('sk_key_' + kid, cleanKey(v))) keyDraft.delete(kid);
+      }
+      for (const kid of [...keyCleared]) {
+        if (!domKeys.has(kid) && Wdel('sk_key_' + kid)) keyCleared.delete(kid);
+      }
       if (textForm && textForm.flushDrafts) textForm.flushDrafts(W, Wdel, skipped, domKeys);
       qa('[data-key]').forEach(inp => {
-        if (cleanKey(inp.value)) W('sk_key_' + inp.dataset.key, cleanKey(inp.value));
-        else Wdel('sk_key_' + inp.dataset.key);
+        const ok = cleanKey(inp.value)
+          ? W('sk_key_' + inp.dataset.key, cleanKey(inp.value))
+          : Wdel('sk_key_' + inp.dataset.key);
+        if (ok) { keyDraft.delete(inp.dataset.key); keyCleared.delete(inp.dataset.key); }
       });
-      keyDraft.clear();
-      keyCleared.clear();
-      if (textForm && textForm.clearDrafts) textForm.clearDrafts();
       /* 「暂时不用」在这里落盘（表单里其它地方一律不写盘）。先补「点过但此刻没画出来」的那几家：
          筛选芯片把卡片收起来时 DOM 里没有它们的勾选框，不清草稿下一次重画又会按盘上的旧值弹回。 */
       const domOff = new Set(qa('[data-off]').map(cb => cb.dataset.off));
-      for (const [kid, v] of acctOffSet) {
+      for (const [kid, v] of [...acctOffSet]) {
         if (domOff.has(kid)) continue;
-        if (v) W('sk_off_' + kid, '1'); else Wdel('sk_off_' + kid);
+        if (v ? W('sk_off_' + kid, '1') : Wdel('sk_off_' + kid)) acctOffSet.delete(kid);
       }
       qa('[data-off]').forEach(cb => {
-        if (cb.checked) W('sk_off_' + cb.dataset.off, '1');
-        else Wdel('sk_off_' + cb.dataset.off);
+        const ok = cb.checked ? W('sk_off_' + cb.dataset.off, '1') : Wdel('sk_off_' + cb.dataset.off);
+        if (ok) acctOffSet.delete(cb.dataset.off);
       });
-      acctOffSet.clear();
       /* 侧栏余额勾选：在现有名单上按这一行勾选增删，再顺手剪掉已经不存在的 kid。 */
       if (window.SbBal) {
         const off = new Set(SbBal.off());
         qa('[data-bal]').forEach(cb => { if (cb.checked) off.delete(cb.dataset.bal); else off.add(cb.dataset.bal); });
         const live = new Set((REG.providers || []).map(p => p.keyId || p.id));
-        SbBal.setList([...off].filter(k => live.has(k)));
+        const balOut = SbBal.setList([...off].filter(k => live.has(k)));
+        if (balOut && balOut.ok === false && failedKeys.indexOf('sb_bal_off') < 0) failedKeys.push('sb_bal_off');
       }
       /* 「作用文字 AI」= 点某一张卡上「文字对话」那一格的状态牌（单选档换主位）。
          换一家会整块重画，DOM 里已经没有刚点中那一块，所以这一项由草稿带着落盘。 */
       const tp = textForm ? textForm.prov() : null;
       if (tp) {
         const pick = textPick();
-        if (pick) W(TextAI.provKey(), pick);
-        else if (!window.LS.get(TextAI.provKey())) W(TextAI.provKey(), tp.id);
-        setTextPick('');
-        TextAI.setFormOverride(tp, null);
+        let pickOk = true;
+        if (pick) pickOk = W(TextAI.provKey(), pick);
+        else if (!window.LS.get(TextAI.provKey())) pickOk = W(TextAI.provKey(), tp.id);
+        if (pickOk) { setTextPick(''); TextAI.setFormOverride(tp, null); }
       }
       /* 型号：每张卡上自己那个下拉，存进这一家的 sk_model_<keyId>（不按「当前那一家」筛）。 */
       qa('[data-tmodel]').forEach(sel => {
@@ -1913,16 +1928,16 @@ const SettingsView = {
         const p = textForm ? textForm.textProvOf(kid) : null;
         if (p && TextAI.ownsModel && !TextAI.ownsModel(p, m, textForm.fetchedOf(p))) {
           skipped.push('型号「' + m + '」（不属于' + (p.name || '这一家') + '）');
-        } else {
-          W('sk_model_' + kid, m);
+        } else if (W('sk_model_' + kid, m) && textForm && textForm.dropDraft) {
+          textForm.dropDraft(kid);
         }
       });
       /* 清单声明的那几行（润色反问 + AI 助手四颗开关 + 产物档位 + 左栏两块 + 网络三档数值）：
          值按 SET_ROWS 声明的三态现写，新增一行不用再回到这里补一句 W()。 */
       saveManifestRows(W, Wdel);
-      const pgChanged = savePageSettings();
-      saveUiPrefs();
-      saveCharsSet();
+      const pgChanged = savePageSettings(W);
+      saveUiPrefs(W, Wdel);
+      saveCharsSet(W, Wdel);
       /* 语音识别 / 联网搜索：这两组不落 localStorage，改完也要跟着这一趟自动保存走
          （值真变过才发请求，没改不空跑）。存不进去就并进 skipped —— 页脚那句回执必须说实话。
          签名推进在 saveAsr / saveSearch 内部（手动那颗按钮走的是同一条），这里只留「变没变」这一道闸，
@@ -1975,7 +1990,11 @@ const SettingsView = {
       ? '。撤销：到「数据与备份」恢复快照 ' + snap
       : '。⚠ 覆盖前没能留下快照，这一次撤不回来';
     async function exportSetup() {
-      if (!(await flushPending())) { Toast.err('设置没能完整存进本机：' + saveFailed); return; }
+      const flushed = await flushPending();
+      if (flushed !== 'ok') {
+        Toast.err('设置没能完整存进本机：' + (saveFailed || saveSkipped) + '。先处理好再导出，免得导出的是旧值。');
+        return;
+      }
       const withKeys = await Confirm.choose({
         title: '导出设置', body: '平台密钥要不要一起导出？',
         options: [
@@ -2346,7 +2365,8 @@ const SettingsView = {
       try { c.abort(); } catch (e) {}
     }
     async function cloudCall(cmd) {
-      if (cloudBusy[cmd]) return;
+      /* 云端操作互斥：push 与 pull 同时跑会互相覆盖对方刚同步的结果。 */
+      if (Object.values(cloudBusy).some(Boolean)) return;
       cloudBusy[cmd] = true; cloudMsg.value = '';
       const ctl = new AbortController(); cloudCtl[cmd] = ctl;
       let timedOut = false;
@@ -2415,16 +2435,19 @@ const SettingsView = {
     const escH = s => window.esc(s);
     const panelBox = title => '<div class="cloud-box">'
       + '<div class="cb-title">' + title + '</div>';
+    let cloudPanelSeq = 0;
     async function refreshCloudPanel() {
       if (!cloudState) return;
+      const seq = ++cloudPanelSeq;
       let d = null;
       try { d = await Net.json('/cloud/status', { timeout: 10000 }); }
-      catch (e) { cloudState.value = '读不到同步状态（代理没在运行？）'; return; }
+      catch (e) { if (seq === cloudPanelSeq) cloudState.value = '读不到同步状态（代理没在运行？）'; return; }
+      if (seq !== cloudPanelSeq) return;
       /* 默认地址只从代理这一份拿，页面不写第二遍；代理是老版本时保留旧提示文案。 */
       cloudDefaultUrl.value = String(d.defaultUrl || '');
       cloudState.value = (d.lastAt ? '上次同步 ' + fmtTime(d.lastAt) + '：' + (d.lastResult || '') : '还没有同步过')
         + (d.envConfigured ? ' · 凭据在代理侧（账号密码留空即用）' : '')
-        + (d.prompts ? (d.prompts.error ? '；提示词归档：' + window.esc(d.prompts.error)
+        + (d.prompts ? (d.prompts.error ? '；提示词归档：' + d.prompts.error
           : '；提示词归档 ' + d.prompts.count + ' 份' + (cloudPrompts.value ? ' · 随同步' : ' · 未随同步'))
           : '');
       /* 冲突：每条两个按钮，选完立即执行（选云端会先留一份本机快照） */
@@ -4077,7 +4100,7 @@ const SettingsView = {
          迁移后外壳只读 `__spaFlush` / `__spaDirty`）—— 那三个已经没有任何地方读，
          留着就是「改了一处、另一处还指着旧语义」的现场。 */
       window.__spaFlush = () => flushPending();
-      window.__spaDirty = () => (!skLeaving && (savePending || saveFailed))
+      window.__spaDirty = () => (!skLeaving && (savePending || saveFailed || saveSkipped))
         ? '刚才那一项改动还没落到本机：现在离开这一页，那几项可能还是旧的。' : '';
       try { if (window.__spaRegister) window.__spaRegister(window.__spaFlush, window.__spaDirty); } catch (e) {}
       paintSaveState();

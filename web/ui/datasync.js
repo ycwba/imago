@@ -191,11 +191,20 @@
       const rawSet = proto.setItem, rawDel = proto.removeItem;
       proto.setItem = function (k, v) {
         rawSet.call(this, k, v);
-        try { if (this === localStorage && !selfWrite && syncable(k)) queue(k, String(v)); } catch {}
+        try {
+          if (this !== localStorage) return;
+          /* 同标签页写入广播：各模块听这一条作废自己的缓存，不再各自猴补原型。 */
+          window.dispatchEvent(new CustomEvent('wb:storage-write', { detail: { key: k } }));
+          if (!selfWrite && syncable(k)) queue(k, String(v));
+        } catch {}
       };
       proto.removeItem = function (k) {
         rawDel.call(this, k);
-        try { if (this === localStorage && syncable(k)) queue(k, null); } catch {}
+        try {
+          if (this !== localStorage) return;
+          window.dispatchEvent(new CustomEvent('wb:storage-write', { detail: { key: k } }));
+          if (syncable(k)) queue(k, null);
+        } catch {}
       };
       proto.__scHooked = true;
     } catch (e) { console.warn('[DataSync] 存储钩子安装失败（数据仍可用，只是不自动落盘）：', e.message); }
@@ -381,17 +390,34 @@
         if (pending.size) { try { await this.flush(); } catch (e) {} }
         sessionStorage.setItem(flag, '1');
         if (changed) {
-          /* 这句交给**刷新之后**那份文档去说（`Toast.after`）：600 毫秒之后整页 `location.reload()`，
-             当场弹的那一句 —— 无论哪一档 —— 都会被它自己宣布的那次刷新杀掉，
-             而这次刷新是页面自己动的，用户没点任何东西，界面上必须留下一句「刚才发生了什么」。 */
-          window.Toast.after('刚从本机数据文件同步了 ' + changed + ' 项（页面为此刷新了一次）', 'warn');
-          setTimeout(() => location.reload(), 600);
+          /* 正在输入 / 页面有未保存改动时不强刷：同步来的值已经在本机存储里，
+             手动刷新后生效；强刷会把没保存的输入一起带走。 */
+          const ae = document.activeElement;
+          const typing = ae && (ae.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName || ''));
+          let dirty = false;
+          try { dirty = !!(window.__spaDirty && window.__spaDirty()); } catch (e) { /* 脏判定读不到就只看输入焦点 */ }
+          if (typing || dirty) {
+            window.Toast.warn('刚从本机数据文件同步了 ' + changed + ' 项；你正在输入，先不刷新，刷新页面后生效');
+          } else {
+            /* 这句交给**刷新之后**那份文档去说（`Toast.after`）：600 毫秒之后整页 `location.reload()`，
+               当场弹的那一句 —— 无论哪一档 —— 都会被它自己宣布的那次刷新杀掉，
+               而这次刷新是页面自己动的，用户没点任何东西，界面上必须留下一句「刚才发生了什么」。 */
+            window.Toast.after('刚从本机数据文件同步了 ' + changed + ' 项（页面为此刷新了一次）', 'warn');
+            setTimeout(() => location.reload(), 600);
+          }
         } else if (repaired) {
           console.log('[DataSync] 补传 ' + repaired + ' 项没落盘的本地修改到 .data/');
         } else if (seeded) {
           console.log('[DataSync] 首次启用：已把 ' + seeded + ' 项本机数据写入 .data/');
         }
-      } catch (e) { console.warn('[DataSync] 启动同步跳过：', e.message); }
+      } catch (e) {
+        console.warn('[DataSync] 启动同步跳过：', e.message);
+        /* 代理还没起来时 boot 只会失败一次就再没人重试：30 秒后补跑一次（只补一次）。 */
+        if (!this._bootRetried) {
+          this._bootRetried = true;
+          setTimeout(() => { try { this.boot(); } catch (err) { /* 重试再失败就等下次开页面 */ } }, 30000);
+        }
+      }
       finally { booting = false; releaseHeld(); }               // 不管对账成不成功，暂存的本地写入都要补发
     },
     /* ---------- 浏览器持久化存储（方案 B）----------

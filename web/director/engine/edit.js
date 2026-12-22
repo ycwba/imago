@@ -340,7 +340,7 @@ export function createEdit(E, document, window) {
       if (a >= 0 && b >= 0) {
         const [lo, hi] = a <= b ? [a, b] : [b, a];
         setSel(same.slice(lo, hi + 1), d);
-        if (setStatus) setStatus(`已选择 ${hi - lo + 1} 个`);
+        if (setStatus) setStatus(`已选 ${hi - lo + 1} 项`);
         return;
       }
     }
@@ -349,7 +349,7 @@ export function createEdit(E, document, window) {
       anchor = k;
       focus = { track: d.track, kind: d.kind, id: d.id, lane: d.lane || 0 };
       paintSelection();
-      if (setStatus) setStatus(sel.size ? `已选择 ${sel.size} 个` : '已取消选择');
+      if (setStatus) setStatus(sel.size ? `已选 ${sel.size} 项` : '已取消选择');
       return;
     }
     setSel([k], d);

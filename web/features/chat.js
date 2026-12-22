@@ -139,24 +139,11 @@
   function $(id) { return document.getElementById(id); }
 
   /* ---------- 这一页 / 脚下那一页 ---------- */
-  /* 外壳里的「页面」= iframe 里那份文档；内容页自挂载时就是自己。
-     跨文档只在这两处开口：读 iframe 的 location/DOM，以及跳转时写外壳的 hash。 */
-  function frameWin() {
-    if (!AS_SHELL) return window;
-    try { const f = $('appFrame'); return (f && f.contentWindow) || window; } catch (e) { return window; }
-  }
-  function hostDoc() {
-    try { const w = frameWin(); return (w !== window && w.document) ? w.document : document; } catch (e) { return document; }
-  }
-  function navDoc() {
-    if (AS_SHELL) return document;
-    try { return (window.top && window.top.document) || document; } catch (e) { return document; }
-  }
+  /* 助手与页面同在一份文档里（常驻页面池），这三个口直接给当前窗口/文档。 */
+  function frameWin() { return window; }
+  function hostDoc() { return document; }
+  function navDoc() { return document; }
   function page() {
-    try {
-      const w = frameWin();
-      if (w !== window) { const n = String(w.location.pathname || '').replace(/^.*\//, ''); if (n) return n; }
-    } catch (e) {}
     const h = String(location.hash || '').replace(/^#\/?/, '').split('?')[0];
     if (h) return /\.[a-z]+$/i.test(h) ? h : h + '.html';
     return String(location.pathname || '').replace(/^.*\//, '') || 'director.html';
@@ -740,7 +727,38 @@
         .sort((a, b) => (a.at || 0) - (b.at || 0)).slice(0, cut).map(x => x.id);
       SESS.list = SESS.list.filter(x => drop.indexOf(x.id) < 0);
     }
-    Store.write(KEY, { v: SESS.v, cur: SESS.cur, list: SESS.list.map(slimSession) }, { label: 'AI 助手对话' });
+    /* 字节预算：条数上限挡不住「每条都顶格」的会话，整包超配额会被整键拒写、
+       之后的对话全不落盘。超预算先丢最久没用的会话（当前这条永远留），
+       还超就只裁落盘那份的旧消息；丢了什么要说清。 */
+    let list = SESS.list.map(slimSession);
+    let bytes = JSON.stringify(list).length;
+    let droppedSess = 0;
+    while (bytes > 1200000 && list.length > 1) {
+      let idx = -1, oldest = Infinity;
+      list.forEach((x, i) => { if (x.id !== s.id && (x.at || 0) < oldest) { oldest = x.at || 0; idx = i; } });
+      if (idx < 0) break;
+      const goneId = list[idx].id;
+      list.splice(idx, 1);
+      SESS.list = SESS.list.filter(x => x.id !== goneId);
+      droppedSess++;
+      bytes = JSON.stringify(list).length;
+    }
+    if (bytes > 1200000) {
+      const cur = list.find(x => x.id === s.id);
+      if (cur) {
+        while (bytes > 1200000 && cur.msgs.length > 20) { cur.msgs.shift(); bytes = JSON.stringify(list).length; }
+        if (bytes > 1200000) { cur.acts = []; bytes = JSON.stringify(list).length; }
+      }
+    }
+    if (droppedSess && window.Toast) Toast.warn('对话记录占满本机存储，已清掉最久没用的 ' + droppedSess + ' 个会话');
+    const wr = Store.write(KEY, { v: SESS.v, cur: SESS.cur, list }, { label: 'AI 助手对话' });
+    if (wr && wr.ok === false) {
+      const now = Date.now();
+      if (now - (save._warnedAt || 0) > 60000) {
+        save._warnedAt = now;
+        if (window.Toast) Toast.err('对话没存进本机：本机存储满，先清缓存。刷新后这一轮对话可能不在。');
+      }
+    }
   }
   /* save 的尾沿防抖：一轮 10 个工具的问答里，每道工序 save 一回、每条消息 push 又 save 一回
      —— 全是「40 会话 × 60 条」的全量序列化。热路径攒 400ms 合成一次；
@@ -810,7 +828,13 @@
        点执行却报「第0 个（卡片上原本是…）」。存与取必须用同一个上限（FILES_MAX）。
        截掉哪几个要当场说清，不能让人以为 21 个都在。 */
     const dropped = [];
-    while (files.length > FILES_MAX) { const f = files.shift(); if (f) dropped.push(f.name || '未命名'); }
+    while (files.length > FILES_MAX) {
+      const f = files.shift();
+      if (!f) continue;
+      dropped.push(f.name || '未命名');
+      const held = (roundFiles || []).some(r => r.src && r.src === f.src);
+      if (!held && f.src && f.src.startsWith('blob:')) { try { URL.revokeObjectURL(f.src); } catch (e) {} }
+    }
     saveFiles();
     paintFiles();
     if (dropped.length) push('step', '附件最多留 ' + FILES_MAX + ' 个，挤掉了最早加的那几个：'
@@ -901,11 +925,15 @@
   }
   /* 清空输入框上的那排芯片。**只断引用，不删 .assets 里的文件** ——
      那是本机资产库，删东西要用户自己在资产库/收藏页里来。
-     **也不 revokeObjectURL**：roundFiles 里是浅拷贝，同一个 blob: 地址这一轮还在用
-     （图片没存进本机资产时，字节就只剩它）。blob 跟着对象 URL 注册表活到页面关闭，
-     这里省下的那点内存不值得拿「这轮发出去的图突然读不到了」去换。 */
+     blob 地址只收 roundFiles 没在用的那几份：这一轮发出去的图字节就只剩它，不能误收。 */
   function clearFiles() {
     if (!files.length) return;
+    const held = new Set((roundFiles || []).map(r => r.src).filter(Boolean));
+    for (const f of files) {
+      if (f.src && f.src.startsWith('blob:') && !held.has(f.src)) {
+        try { URL.revokeObjectURL(f.src); } catch (e) {}
+      }
+    }
     files = [];
     saveFiles();
     paintFiles();
@@ -2157,7 +2185,7 @@
     src.forEach(x => {
       const a = document.createElement('a');
       a.className = 'ac-src-a';
-      a.href = x.url;
+      a.href = window.safeHref ? window.safeHref(x.url) : '';
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
       a.textContent = '[来源 ' + (x.n || '?') + '] ' + (x.title || x.url)
@@ -3776,10 +3804,6 @@
     window.addEventListener('hashchange', syncHere);
     /* SPA 外壳用 pushState 切页时不发 hashchange（浏览器只在 hash 真变化时才发） */
     window.addEventListener('spa:navigate', syncHere);
-    try {
-      const f = AS_SHELL ? $('appFrame') : null;
-      if (f) f.addEventListener('load', syncHere);
-    } catch (e) {}
 
     /* 断开时（关窗口 / 刷新外壳）把已经流出来的字落盘：否则「写了一半」凭空消失，
        用户只能重问一次 —— 而重问一次是白花一轮 tokens 的。 */

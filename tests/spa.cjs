@@ -477,8 +477,13 @@ const residentBytes = resident.reduce((a, s) => a + (fs.existsSync(path.join(roo
        没有按需拆载的落点。实跑 28 枚 / 963330 字节（登记上限 968000）。
      ·  −1 枚（2026-12-22，删快捷键与命令面板）：`web/ui/command.js` 整份删除、不再常驻；
        `web/ui/sidebar.js` / `web/ui/forms.js` 同批删掉组合键监听。实跑 27 枚 / 958084 字节
-       （登记上限 27 枚 / 960000）。 */
-const FIRST_SCREEN_MAX_SCRIPTS = 27, FIRST_SCREEN_MAX_BYTES = 960000;
+       （登记上限 27 枚 / 960000）。
+     ·  +10KB（2026-12-22，前端修复批次）：弹窗兑现口 DialogSettle 与链接放行判据
+       safeHref 进 ui.js（全站弹窗/链接共用一份），Net 超时罩正文与重试策略、
+       DataSync 存储广播与强刷脏检查、轮询看门狗都在首屏常驻件里，没有按需拆载落点；
+       同批预取改分档、助手空闲不再装 needAll 并集（那是运行时字节，不进这张表）。
+       实跑 27 枚 / 968004 字节（登记上限 27 枚 / 970000）。 */
+const FIRST_SCREEN_MAX_SCRIPTS = 27, FIRST_SCREEN_MAX_BYTES = 970000;
 ok(`首屏同步脚本 ${resident.length} 枚 / ${(residentBytes / 1024).toFixed(0)}KB 不超登记（${FIRST_SCREEN_MAX_SCRIPTS} 枚 / ${(FIRST_SCREEN_MAX_BYTES / 1024).toFixed(0)}KB）`,
   resident.length <= FIRST_SCREEN_MAX_SCRIPTS && residentBytes <= FIRST_SCREEN_MAX_BYTES,
   `${resident.length} 枚 / ${residentBytes} 字节 —— 只许减：新挂一枚脚本要连着写下它为什么不能按需`);

@@ -455,17 +455,22 @@
     if (pumping) return;
     pumping = true;
     try {
-      while (queue.length) {
-        const batch = queue.splice(0, CONCURRENCY);
-        /* 开关中途关掉：排队中的只留 force（用户亲手点「存回本机」的那批）与
-           mustSave（导演台刚生成的产物），其余当场从在途账上摘掉，不再发新请求。 */
-        const live = batch.filter(j => saveOn() || j.force || j.mustSave);
-        if (live.length !== batch.length) {
-          batch.forEach(j => { if (live.indexOf(j) < 0) { queued.delete(j.k); INFOS.inFlight = Math.max(0, INFOS.inFlight - 1); } });
-          infoChanged();
+      /* 工作池逐个补位：一份大视频不许把整批的空位占满等它。 */
+      const pumpWorker = async () => {
+        while (queue.length) {
+          const job = queue.shift();
+          /* 开关中途关掉：排队中的只留 force（用户亲手点「存回本机」的那批）与
+             mustSave（导演台刚生成的产物），其余当场从在途账上摘掉，不再发新请求。 */
+          if (!saveOn() && !job.force && !job.mustSave) {
+            queued.delete(job.k);
+            INFOS.inFlight = Math.max(0, INFOS.inFlight - 1);
+            infoChanged();
+            continue;
+          }
+          await runOne(job);
         }
-        if (live.length) await Promise.all(live.map(runOne));
-      }
+      };
+      await Promise.all(Array.from({ length: CONCURRENCY }, pumpWorker));
     } finally { pumping = false; }
   }
   /* 一条队列任务的回执。只有「用户亲手点『自动下载』」那一批会传 cb ——
@@ -679,7 +684,15 @@ function info() {
     return pendCache;
   }
   function pendWrite(list) {
-    pendCache = (list || []).slice(-200);
+    const all = list || [];
+    if (all.length > 200) {
+      /* 超限不静默丢最旧：mustSave 与死账先留，丢普通条目并明说丢了几条。 */
+      const keep = all.filter(x => x.mustSave || x.dead);
+      const rest = all.filter(x => !(x.mustSave || x.dead));
+      const dropped = Math.max(0, keep.length + rest.length - 200);
+      pendCache = keep.concat(rest.slice(Math.max(0, rest.length - Math.max(0, 200 - keep.length)))).slice(-200);
+      if (dropped && window.Toast) Toast.warn('待存回本机的清单太长，有 ' + dropped + ' 条排不进去；先等这一批存完再补');
+    } else pendCache = all.slice();
     clearTimeout(pendWriteT);
     pendWriteT = setTimeout(() => {
       pendWriteT = 0;
@@ -929,6 +942,7 @@ function info() {
          'saved' 那一路的 cb 是同步回来的，所以 done/kept 已经加过，这里不再补。 */
       if (st === 'queued') wait.push(new Promise(rz => { out = rz; }));
       else if (st === 'busy') { busy++; done++; if (o.onProgress) o.onProgress(done, total); }
+      else if (st === 'held' || st === 'skip') { skip++; done++; if (o.onProgress) o.onProgress(done, total); }
       else if (!st) { cant++; done++; if (o.onProgress) o.onProgress(done, total); }
     }
     await Promise.all(wait);

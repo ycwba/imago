@@ -4,8 +4,9 @@
 import { ref, reactive, computed, nextTick, onMounted, onBeforeUnmount, inject, watch } from '../../vue.runtime.esm-browser.prod.js';
 import { render } from '../render/favorites.js';
 
-const PAGE_MODE = window.pageModeOf('favorites');
-const PAGE_SIZE = window.pageSizeOf('favorites');
+/* 分页设置现读：模块求值期捕获的话，设置页改完切回来还是旧值。 */
+const favPageMode = () => window.pageModeOf('favorites');
+const favPageSize = () => window.pageSizeOf('favorites');
 /* 类型档：**没有「文件」这一档**。
    收藏页原来有第五档「其它」（内部值 `文件`），但它装的**只有本地上传的文件** ——
    资产库的条目类型只有图片 / 视频 / 音频（平台 kind + 本机资产账的 MEDIA_KIND_ZH），
@@ -380,18 +381,25 @@ export default {
 
     function openLb(it) { Wb.lightbox.open(it); }
 
+    function saveNote(it) {
+      if (Fav.setNote(it.key, it.note, { silent: true }) == null) {
+        Toast.err('备注没存进本机：本机存储满，先清缓存。');
+      }
+    }
     function onNote(it, e) {
       it.note = e.target.value;
-      clearTimeout(noteTimers.get(it.key));
-      noteTimers.set(it.key, setTimeout(() => {
+      const prev = noteTimers.get(it.key);
+      if (prev) clearTimeout(prev.t);
+      noteTimers.set(it.key, { it, t: setTimeout(() => {
         noteTimers.delete(it.key);
-        Fav.setNote(it.key, it.note, { silent: true });
-      }, 600));
+        saveNote(it);
+      }, 600) });
     }
     function flushNote(it) {
-      clearTimeout(noteTimers.get(it.key));
+      const prev = noteTimers.get(it.key);
+      if (prev) clearTimeout(prev.t);
       noteTimers.delete(it.key);
-      Fav.setNote(it.key, it.note, { silent: true });
+      saveNote(it);
     }
 
     async function dropItem(it) {
@@ -723,7 +731,7 @@ export default {
          id 带页面前缀 —— 七页同在 KeepAlive 里，写死 pgNext 会在同一份文档里撞号。 */
       if (pagerRow.value) pagerRow.value.innerHTML = Wb.pager.rowHTML('fav', { info: '第 1 页' });
       pager = Wb.pager.create({
-        mode: PAGE_MODE, pageSize: PAGE_SIZE, localMore: true,
+        mode: favPageMode(), pageSize: favPageSize(), localMore: true,
         pgPrevId: 'favPgPrev', pgInfoId: 'favPgInfo', pgNextId: 'favPgNext',
         items: () => viewItems.value,
         /* 翻页要重新取那一页的缩略图地址：只推 pagerTick 会换掉列表条目，
@@ -841,7 +849,8 @@ export default {
       document.removeEventListener('dragleave', onDragLeave);
       document.removeEventListener('drop', onDrop);
       if (toolbarFb) { toolbarFb.destroy(); toolbarFb = null; }
-      for (const t of noteTimers.values()) clearTimeout(t);
+      /* 关页前把防抖中的备注真写下去，别丢最后一次编辑。 */
+      for (const rec of noteTimers.values()) { clearTimeout(rec.t); saveNote(rec.it); }
       noteTimers.clear();
     });
 

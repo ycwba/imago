@@ -438,6 +438,7 @@ const StudioView = {
           const blob = await Wb.Blobs.get(it.fileKey);
           if (!blob) return;
           it.file = blob;
+          if (it.url && it.url.startsWith('blob:')) { try { URL.revokeObjectURL(it.url); } catch (e) {} }
           it.url = URL.createObjectURL(blob);
         })).then(() => { renderInputArea(); updateMode(); refreshPreview(); }).catch(() => {});
       }
@@ -891,6 +892,7 @@ const StudioView = {
             try {
               const blob = await AssetTransfer.blobOf(en.dl || en.src);
               const f = new File([blob], (item.name || 'ref') + '.png', { type: blob.type || 'image/png' });
+              if (item.url && item.url.startsWith('blob:')) { try { URL.revokeObjectURL(item.url); } catch (e) {} }
               item.file = f; item.url = URL.createObjectURL(f); item.src = item.url; delete item.assetId;
             } catch (e) {}
           }
@@ -960,7 +962,9 @@ const StudioView = {
         const kind = window.isAudioType(it.type) ? 'audio'
           : window.mediaKindOf(it.type) === 'video' ? 'video' : 'image';
         if (kind === 'image') restoreAnnots(it);
-        const src = it.file ? URL.createObjectURL(it.file) : mediaOf(it);
+        /* 查看不新造 blob 地址：槽位上那一份就是同一份字节，每点一次造一个只漏不收。 */
+        const src = (it.url && it.url.startsWith('blob:')) ? it.url
+          : it.file ? (it.url = URL.createObjectURL(it.file)) : mediaOf(it);
         if (!window.Wb) { Toast.err('灯箱没加载起来'); return; }
         /* 总是设 ref 友好的 cfg：别的页留下的 cfg 的 srcOf / kindOf 不认 {src,kind} 形状的条目 */
         Wb.lightbox.init({
@@ -1549,13 +1553,13 @@ const StudioView = {
           const chars = ($('prompt').value || '').trim().length;
           if (pr.type === 'per_1k_chars' && m.price && m.price.per1kChars != null && chars) {
             const c = chars / 1000 * m.price.per1kChars;
-            put('约 <b>' + (pr.currency || '¥') + c.toFixed(4) + '</b> <span class="note">' + chars + ' 字 × ' + (pr.currency || '¥') + m.price.per1kChars + '/千字</span>');
+            put('约 <b>' + window.esc(pr.currency || '¥') + c.toFixed(4) + '</b> <span class="note">' + chars + ' 字 × ' + window.esc(pr.currency || '¥') + window.esc(m.price.per1kChars) + '/千字</span>');
           } else if (pr.type === 'quote' && pr.endpoint) put('以平台实时报价为准');
           else put('<span class="note">平台未提供价格' + (chars ? '（本次 ' + chars + ' 字）' : '') + '</span>');
           return;
         }
         const cb = comboNow();
-        if (!model || !model.id) { put(prov.name + ' · <span class="note">型号还没取到</span>'); return; }
+        if (!model || !model.id) { put(window.esc(prov.name) + ' · <span class="note">型号还没取到</span>'); return; }
         const bools = readBoolParams();
         const ex = advExtras(bools);
         const ap = advPlan(model, TYPE === 'image' ? 'image' : 'video').payload;
@@ -1571,10 +1575,10 @@ const StudioView = {
         try {
           const r = await AssetLib.estimateCost(prov, model, params, {});
           put(r && r.ok
-            ? prov.name + ' · <b>' + r.text + '</b> <span class="note">' + (r.detail || '') + '</span>'
+            ? window.esc(prov.name) + ' · <b>' + window.esc(r.text) + '</b> <span class="note">' + window.esc(r.detail || '') + '</span>'
             : (r && r.skip
-              ? prov.name + ' · <span class="note">' + window.esc((r && r.reason) || '这一档平台不提供询价') + '，以平台结算为准</span>'
-              : prov.name + ' · <span class="note">报价不可用（' + ((r && r.reason) || '平台未返回价格') + '），仍可生成</span>'));
+              ? window.esc(prov.name) + ' · <span class="note">' + window.esc((r && r.reason) || '这一档平台不提供询价') + '，以平台结算为准</span>'
+              : window.esc(prov.name) + ' · <span class="note">报价不可用（' + window.esc((r && r.reason) || '平台未返回价格') + '），仍可生成</span>'));
         } catch (e) {
           put('<span class="note">估价失败：' + window.esc(window.errText(e)) + '</span>');
         }

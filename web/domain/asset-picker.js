@@ -59,7 +59,7 @@ window.AssetPicker = {
           ${wantUpload ? `<button type="button" class="chip" data-act="upload">${window.icon ? window.icon('upload', 12) : ''} 本地上传</button>` : ''}
         </div>
         <div class="ap-types" id="apTypes" hidden></div>
-        ${o.note ? `<div class="ap-sub">${o.note}</div>` : ''}
+        ${o.note ? `<div class="ap-sub">${esc(o.note)}</div>` : ''}
         ${(cap || ruleText) ? `<div class="ap-ruleline">${
           /* 本次还能加几个 vs 这个槽位一共能收几个，是两件事，分开写清楚
              （页面上已经选了一半时，只写「最多 4 个」会让人以为这个槽位只收 4 个） */
@@ -73,7 +73,7 @@ window.AssetPicker = {
           <div class="ap-loading" id="apLoad"><span class="ap-spin"></span>加载中…</div>
         </div>
         <div class="ap-foot"><span class="cnt" id="apCnt"></span><span class="sp"></span>
-          ${o.extraLabel ? `<button type="button" class="ghost" id="apExtra">${o.extraLabel}</button>` : ''}
+          ${o.extraLabel ? `<button type="button" class="ghost" id="apExtra">${esc(o.extraLabel)}</button>` : ''}
           <button type="button" class="ghost" id="apCancel">取消</button><button type="button" class="pri" id="apOk" disabled>确定</button></div>`;
       document.body.appendChild(dlg);
       dlg.showModal();
@@ -94,6 +94,10 @@ window.AssetPicker = {
          确定那条路（entries 非空）**绝不能 revoke**：页面会把 src 拿去真取字节（转存/引用），
          revoke 早了就是静默破图。所以判据是「这一次有没有把条目交出去」。 */
       const close = out => {
+        if (dlg.__dialogSettle && !dlg.__dialogClosing) {
+          dlg.__dialogClosing = true;
+          try { if (dlg.__dialogSettle(out)) return; } finally { dlg.__dialogClosing = false; }
+        }
         /* 交出去的那几条**绝不能 revoke**（页面还要拿 src 真取字节）；没交出去的按差集收掉 ——
            以前只在「一条都没交」时 revoke，传了三条只选一条，另外两条的 blob 就永远挂着。 */
         const kept = new Set((out || []).map(e => e && e.src).filter(Boolean));
@@ -106,6 +110,7 @@ window.AssetPicker = {
         });
         try { io.disconnect(); } catch {} try { dlg.close(); } catch {} dlg.remove(); resolve(out);
       };
+      window.DialogSettle.arm(dlg, [], v => close(v));
       $('apCancel').onclick = () => close([]);
       dlg.addEventListener('cancel', e => { e.preventDefault(); close([]); });
       /* 交出去之前把选中的收藏条目换成新鲜地址：渲染时那一批（最多 12 条）已经换过一轮，
@@ -149,6 +154,8 @@ window.AssetPicker = {
       if (extraBtn) extraBtn.onclick = () => { close(null); try { o.extraAction && o.extraAction(); } catch {} };
       const finish = entries => {
         hydrate(entries).then(hs => resignPicked(hs)).then(es => {
+          /* 取字节期间被切页 / 取消兑现过：不再回调 onPick，也不再交出条目。 */
+          if (dlg.__dialogDone) return;
           /* 取不到字节的那几条**照样递出去**（带着 `dead` 那句话），这里不悄悄筛掉：
              槽位落几个是页面自己的账，它必须能数出「用户选了 3 条、其中 1 条没落地」并说出来。 */
           /* 本机没有字节、但平台有地址的那几条：不拦（用户可能就要云端那条），

@@ -42,18 +42,10 @@
      （云同步把远端那份写回走的是全局 setItem 钩子，不触发本页的 storage 事件）——
      在存储原型上认这枚键，见到写入就作废（挂在数据镜像那层钩子外面，谁先装都在）。 */
   window.addEventListener('storage', e => { if (e && e.key === KEY) { _fav = null; _favKeys = null; } });
-  (function watchInTabWrites() {
-    try {
-      const proto = window.Storage && window.Storage.prototype;
-      if (!proto || proto.__favWatched) return;
-      const rawSet = proto.setItem;
-      proto.setItem = function (k, v) {
-        rawSet.call(this, k, v);
-        try { if (k === KEY && this === localStorage) { _fav = null; _favKeys = null; } } catch (e) { /* 作废是顺手做的：不许打断真正的存储写入 */ }
-      };
-      proto.__favWatched = true;
-    } catch (e) { /* 挂不上不拦路：还有 write / storage / 3 秒软过期三档 */ }
-  })();
+  /* 同标签页写入走存储钩子的广播（钩子只有数据镜像那一处），这里不再猴补原型。 */
+  window.addEventListener('wb:storage-write', e => {
+    if (e && e.detail && e.detail.key === KEY) { _fav = null; _favKeys = null; }
+  });
   /* 收藏项变了：只更新本地缓存，不主动重画（页面自己决定怎么刷新，避免打字时被重绘打断） */
   /* 读写都走 ui.js 的 Store：信封里的 ts 让「浏览器 ↔ .data/」能判出谁新（裸数组那份做不到） */
   /* 缓存：`list()` 每次都是 `getItem` + `JSON.parse` **整份**收藏，而 `has(key)` 是
@@ -226,9 +218,10 @@
     setNote(key, note, opts) {
       const arr = list();
       const hit = arr.find(x => x.key === key);
-      if (!hit) return;
+      if (!hit) return null;
+      const prev = hit.note;
       hit.note = String(note || '').trim().slice(0, 300);
-      write(arr, opts);
+      if (!write(arr, opts)) { hit.note = prev; return null; }
       return hit.note;
     },
     /* 命中备注的搜索（页面搜索框用） */

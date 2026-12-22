@@ -3,14 +3,14 @@
    多选、剪辑态与导演台的 DOM 都留在原地。没有 iframe 页面池，也没有「换页 reload」。 */
 import {
   createApp, reactive, computed, onMounted, watch, provide, readonly,
-  h, ref, onActivated, onDeactivated, defineAsyncComponent,
+  h, ref, onActivated, onDeactivated, onBeforeUnmount, defineAsyncComponent,
 } from '../vue.runtime.esm-browser.prod.js';
 import { render as ViewLoadingRender } from './render/app-loading.js';
 import { render as ViewErrorRender } from './render/app-error.js';
 import { render as AppShellRender } from './render/app-shell.js';
 import { createHooks } from './core/hooks.js';
 import { createActivity } from './core/activity.js';
-import { preloadModule, ensureCss } from './core/page-css.js';
+import { preloadModule, preloadScript, ensureCss } from './core/page-css.js';
 
 const R = window.WB_ROUTES;
 const LAST = 'sb_last_page';
@@ -85,27 +85,27 @@ for (const p of R.pages || []) {
   });
 }
 
-/* ---------- 预取：把某一页的整条加载链提前发出去 ----------
-   与真正切页那一路共用同一批去重表（preloadModule / ensureCss / __spaLoadScript）：
-   已经取过的不再发第二遍；失败的那一份由 __spaLoadScript 自己删键，切页时照常重试。
-   `needs` 是经典脚本，取回即执行 —— 它们本来就是全站公共件（空闲兜底那一路也会装），
-   提前装好正好让切页只剩一次 import()。 */
-window.__spaPrefetch = file => {
+/* ---------- 预取分两档 ----------
+   空闲档（schedulePrefetch）：只预取字节（modulepreload / prefetch / 样式表），
+   needs 是经典脚本、取回即执行，空闲时执行等于把全站公共件全装上，按需加载就白做了。
+   意图档（侧栏 hover / focus）：用户已经把手放上去了，这时才把 needs 执行掉，
+   切页只剩一次 import()。 */
+window.__spaPrefetch = (file, opts) => {
   const p = R.byFile[file];
   if (!p || !p.src) return;
   preloadModule(p.src);
   for (const m of p.chunk || []) preloadModule(m);
   if (p.css) ensureCss(p.css, 'spa-' + p.id);
   const reqs = p.scripts && p.scripts.length ? (p.needs || []).concat(p.scripts) : p.needs;
-  window.__spaNeeds(reqs).catch(() => {});
+  if (opts && opts.execute) window.__spaNeeds(reqs).catch(() => {});
+  else for (const src of reqs || []) preloadScript(src);
 };
 
 /* 首屏完成之后再按固定节奏一页一页预取（当前这一页除外，它正在用）。
    第一页等 load 之后一小段（让这一页自己的首轮取数先发出去）再等一个空闲时段，
-   后面几页按 80ms 一拍往下排 —— 不逐页等空闲：切页之后页面自己在渲染、缩略图在解码，
+   后面几页按 250ms 一拍往下排 —— 不逐页等空闲：切页之后页面自己在渲染、缩略图在解码，
    空闲时段会变得稀少，等着等着就把「提前取」等成了「用户已经点下去」。
-   取回来的只是字节（modulepreload 不解值、样式表按页根类作用域），
-   这一串在回环上通常几百毫秒就发完了。 */
+   取回来的只是字节（modulepreload / prefetch 不执行、样式表按页根类作用域）。 */
 const idle = fn => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout: 400 }) : setTimeout(fn, 80));
 function schedulePrefetch() {
   const files = (R.pages || [])
@@ -116,7 +116,7 @@ function schedulePrefetch() {
     const f = files[i++];
     if (!f) return;
     try { window.__spaPrefetch(f); } catch (e) { /* 预取只是提前：出错留给真正切页那一路 */ }
-    setTimeout(step, 80);
+    setTimeout(step, 250);
   };
   idle(step);
 }
@@ -150,8 +150,14 @@ const PageFrame = {
       }
     };
     onDeactivated(save);
-    /* KeepAlive 的 deactivated 可能在 DOM 已移走之后才跑，外壳换页前先发一声。 */
+    /* KeepAlive 的 deactivated 可能在 DOM 已移走之后才跑，外壳换页前先发一声。
+       宿主真卸载时摘掉监听并剪掉已脱离文档的滚动容器，不留强引用。 */
     window.addEventListener('spa:before-leave', save);
+    onBeforeUnmount(() => {
+      window.removeEventListener('spa:before-leave', save);
+      for (const el of [...saved.keys()]) if (!el.isConnected) { saved.delete(el); scrollPos.delete(el); }
+      if (scrollOwner.host === host.value) scrollOwner.host = null;
+    });
     onActivated(() => {
       scrollOwner.host = host.value;
       /* 用 setTimeout，不用 rAF：后台标签页里 rAF 根本不跑。 */
@@ -185,7 +191,14 @@ const App = {
         /* 先记滚动（KeepAlive 摘 DOM 之后滚到底就归零）。 */
         try { window.dispatchEvent(new CustomEvent('spa:before-leave', { detail: { file: prev.file } })); } catch (e) {}
         /* 弹窗 / 下拉 / 灯箱挂在 body 上，不随页面 DOM 离屏：换页时当场收掉。 */
-        try { document.querySelectorAll('dialog[open]').forEach(d => { try { d.close(); } catch (err) {} }); } catch (e) {}
+        try {
+          document.querySelectorAll('dialog[open]').forEach(d => {
+            /* 登记过 settle 的弹窗按取消值兑现 Promise（并回收观察器 / blob）；
+               没登记的页面自有 dialog 只关不摘。 */
+            if (window.DialogSettle && window.DialogSettle.cancel(d)) return;
+            try { d.close(); } catch (err) {}
+          });
+        } catch (e) {}
         try { if (window.Dropdowns) window.Dropdowns.closeAll(); } catch (e) {}
         try { if (window.Wb && Wb.lightbox && Wb.lightbox.isOpen && Wb.lightbox.isOpen()) Wb.lightbox.close(); } catch (e) {}
         activity.setPageVisible(false);

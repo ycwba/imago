@@ -202,7 +202,10 @@ window.ModelPrefs = {
        于是 setOff(勾一下「展示」) 会把同一格里的 got 整份抹掉 ——
        表现为「我刚获取的型号列表，勾了一下就没了」，而勾选与获取看着毫无关系。 */
     all[k] = Object.assign({ typed: cur.typed || [], off: cur.off || [], got: cur.got || [], media: cur.media || {} }, patch);
-    try { localStorage.setItem(this.KEY, JSON.stringify(all)); } catch {}
+    try { localStorage.setItem(this.KEY, JSON.stringify(all)); } catch (e) {
+      if (window.Toast) Toast.err('型号偏好没存进本机：本机存储满，先清缓存。');
+      return false;
+    }
     return true;
   },
   addTyped(prov, id) {
@@ -256,18 +259,19 @@ window.ModelPrefs = {
   dropKind(keyId, kind) {
     const k = String(keyId || '');
     const slot = k && kind ? k + ':' + String(kind) : '';
-    if (!slot) return;
+    if (!slot) return false;
     const all = this._raw();
-    if (!(slot in all)) return;
+    if (!(slot in all)) return true;
     delete all[slot];
-    try { localStorage.setItem(this.KEY, JSON.stringify(all)); } catch { /* 隐私模式：删不掉就只影响本机记录 */ }
+    try { localStorage.setItem(this.KEY, JSON.stringify(all)); return true; }
+    catch { return false; }
   },
   /* 一家整个从本机消失时（设置页删掉自定义那一家）把它名下的记录摘掉，
      不然死数据跟着云同步出网，换台机器还多出一份没人认领的清单。
      v24 起还要摘掉这一家的每一个能力槽（`<keyId>:<kind>`）与旧格子（`<keyId>`）。 */
   drop(keyId) {
     const k = String(keyId || '');
-    if (!k) return;
+    if (!k) return false;
     const all = this._raw();
     let hit = false;
     Object.keys(all).forEach(key => {
@@ -275,8 +279,9 @@ window.ModelPrefs = {
       delete all[key];
       hit = true;
     });
-    if (!hit) return;
-    try { localStorage.setItem(this.KEY, JSON.stringify(all)); } catch {}
+    if (!hit) return true;
+    try { localStorage.setItem(this.KEY, JSON.stringify(all)); return true; }
+    catch { return false; }
   },
   /* 旧键 `sk_text_models_<kid>`（文字 AI 那份「自己填的型号」）搬进 `<kid>:text` 的 typed。
      只在模块装好时跑一次：搬完删旧键（localStorage 的 removeItem 会经 DataSync 变成
@@ -285,15 +290,15 @@ window.ModelPrefs = {
      拿它覆盖本机刚填的那一批就是倒退。 */
   migrate() {
     const moved = [];
+    const legacyKeys = [];
     let all = null;
     try {
-      /* 倒序遍历：循环里 removeItem 会让后面的键前移，正序 i++ 会跳过下一条，
-         三个旧键只搬走一个、另外两个永远留在盘上。 */
-      for (let i = localStorage.length - 1; i >= 0; i--) {
+      for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
-        if (!key || !key.startsWith(this.LEGACY_PREFIX)) continue;
+        if (key && key.startsWith(this.LEGACY_PREFIX) && key.length > this.LEGACY_PREFIX.length) legacyKeys.push(key);
+      }
+      for (const key of legacyKeys) {
         const kid = key.slice(this.LEGACY_PREFIX.length);
-        if (!kid) continue;
         let old = [];
         try { const v = JSON.parse(localStorage.getItem(key) || '[]'); old = Array.isArray(v) ? v.map(String) : []; } catch {}
         all = all || this._raw();
@@ -301,11 +306,12 @@ window.ModelPrefs = {
         const cur = (all[slot] || {}).typed || [];
         const merged = [...new Set(cur.concat(old.map(x => x.trim()).filter(Boolean)))];
         if (merged.length !== cur.length || JSON.stringify(merged) !== JSON.stringify(cur)) all[slot] = Object.assign({}, all[slot], { typed: merged });
-        localStorage.removeItem(key);
         moved.push(kid);
       }
-    } catch { return moved; }              // localStorage 不可用（隐私模式）：什么都不动
-    if (moved.length) { try { localStorage.setItem(this.KEY, JSON.stringify(all || {})); } catch {} }
+      /* 先写合并结果、成功后再删旧键：写失败（配额）时旧数据原样留着，下次再搬。 */
+      if (moved.length) localStorage.setItem(this.KEY, JSON.stringify(all || {}));
+    } catch { return []; }              // localStorage 不可用 / 写不进去：什么都不动
+    for (const key of legacyKeys) { try { localStorage.removeItem(key); } catch (e) {} }
     return moved;
   },
 };

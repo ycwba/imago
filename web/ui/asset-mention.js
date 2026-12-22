@@ -94,7 +94,10 @@ export function createAssetMention(o) {
   const opt = o || {};
   const doc = opt.doc || document;
   const win = opt.win || window;
-  const escHtml = s => (typeof win.esc === 'function' ? win.esc(s) : String(s == null ? '' : s));
+  /* esc 缺席时也要真转义，不能原样拼进 innerHTML。 */
+  const escHtml = s => (typeof win.esc === 'function' ? win.esc(s)
+    : String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;'));
   const iconOf = (name, size) => (typeof win.icon === 'function' ? win.icon(name, size) : '');
   const mediaUrl = src => (win.Api && win.Api.mediaSrc) ? win.Api.mediaSrc(src) : src;
   const focusCaret = el => { if (typeof win.focusQuiet === 'function') win.focusQuiet(el); else { try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); } } };

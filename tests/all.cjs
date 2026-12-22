@@ -320,6 +320,8 @@ run('tests/task-detail.mjs', process.execPath, ['tests/task-detail.mjs']);
 run('tests/director-takes.mjs', process.execPath, ['tests/director-takes.mjs']);
 /* 导演台批次 2 回归：异步身份 / 转场溢出重复 id / 克隆 modelKey / SRT / 项目包限额。 */
 run('tests/director-batch2.mjs', process.execPath, ['tests/director-batch2.mjs']);
+/* 前端批次 3 回归：链接放行 / 弹窗兑现 / 网络真值 / 缓存回退 / 迁移 / 注入扫描。 */
+run('tests/frontend-batch3.mjs', process.execPath, ['tests/frontend-batch3.mjs']);
 /* 拆分镜那一档的文案闸门：两档都只挡空（短要求也是有效要求）。 */
 run('tests/director-split-form.mjs', process.execPath, ['tests/director-split-form.mjs']);
 /* 剧本视图：分镜现算成稿、改稿只写回镜头上的画面（台词不在稿子里，也不跟着画面动）。 */

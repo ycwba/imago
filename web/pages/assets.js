@@ -5,8 +5,9 @@ import { ref, reactive, computed, nextTick, onMounted, onBeforeUnmount, inject, 
 import { createBand } from '../ui/index.js';
 import { render } from '../render/assets.js';
 
-const PAGE_MODE = window.pageModeOf('assets');
-const PAGE_SIZE = window.pageSizeOf('assets');
+/* 分页设置现读：模块求值期捕获的话，设置页改完切回来还是旧值。 */
+const assetsPageMode = () => window.pageModeOf('assets');
+const assetsPageSize = () => window.pageSizeOf('assets');
 /* 列表缓存「还算新鲜」的窗口：超出就不拿它先画（见 load 里那一段）。 */
 const CACHE_FRESH_MS = 90 * 1000;
 
@@ -1213,9 +1214,9 @@ export default {
       try {
         await load();
         let want = keepPage;
-        if (keepKey && PAGE_MODE === 'page') {
+        if (keepKey && assetsPageMode() === 'page') {
           const idx = filteredAll().findIndex(x => assetKeyOf(x) === keepKey);
-          if (idx >= 0) want = Math.floor(idx / PAGE_SIZE);
+          if (idx >= 0) want = Math.floor(idx / assetsPageSize());
         }
         await ensureLoaded(want);
         pager.setPage(want);
@@ -1226,7 +1227,7 @@ export default {
     }
     /* 把第 pageIdx 那一屏需要的条目取到手（翻页 / 跳页 / 刷新后落位共用这一份闸）。 */
     async function ensureLoaded(pageIdx) {
-      const need = (pageIdx + 1) * PAGE_SIZE;
+      const need = (pageIdx + 1) * assetsPageSize();
       while (filteredAll().length < need && hasMore() && !loadFailed() && loadedPages < 40) await fetchMore(2);
     }
     /* 别处（工作台 / 导演台）刚生成的产物要看得见：切回这一页时如果手上这份是
@@ -1243,11 +1244,11 @@ export default {
       const n = Math.max(1, Math.floor(Number(gotoPageEl.value && gotoPageEl.value.value) || 1)) - 1;
       gotoBusy.value = true; gotoBtnText.value = '跳转中…';
       try {
-        if (PAGE_MODE === 'page') {
+        if (assetsPageMode() === 'page') {
           await ensureLoaded(n);
           pager.setPage(Math.min(n, pager.lastPage));
         } else {
-          const want = Math.ceil(((n + 1) * PAGE_SIZE) / window.AssetLib.LIST_LIMIT_DEF);
+          const want = Math.ceil(((n + 1) * assetsPageSize()) / window.AssetLib.LIST_LIMIT_DEF);
           while (loadedPages < want && hasMore() && !loadFailed() && loadedPages < 40) await fetchMore(2);
         }
       } catch (e) {}
@@ -1255,12 +1256,12 @@ export default {
       renderGrid();
       /* 动态加载档：拉回来只是「这一页有了」，还得按每页条数落到这一页的头一条 ——
          否则输入 3 之后画面仍停在第一条，看着像没跳（工作台右栏同一份语义）。 */
-      if (PAGE_MODE !== 'page') {
-        window.Wb.viewport.revealPage(gridEl.value ? [...gridEl.value.querySelectorAll('.task')] : [], n + 1, PAGE_SIZE);
+      if (assetsPageMode() !== 'page') {
+        window.Wb.viewport.revealPage(gridEl.value ? [...gridEl.value.querySelectorAll('.task')] : [], n + 1, assetsPageSize());
       }
     }
     function autoLoadMore() {
-      if (!started || PAGE_MODE === 'page' || !hasMore() || loadFailed()) return;
+      if (!started || assetsPageMode() === 'page' || !hasMore() || loadFailed()) return;
       return fetchMore(1);
     }
 
@@ -1301,7 +1302,7 @@ export default {
          页面只给 host 与 id 前缀；条目是服务端一批批取的，'more' 档交给哨兵续拉（不是本地全量）。 */
       if (pagerBtnsEl.value) pagerBtnsEl.value.innerHTML = window.Wb.pager.rowHTML('as', { info: '第 1 页' });
       pager = window.Wb.pager.create({
-        mode: PAGE_MODE, pageSize: PAGE_SIZE,
+        mode: assetsPageMode(), pageSize: assetsPageSize(),
         pgPrevId: 'asPgPrev', pgInfoId: 'asPgInfo', pgNextId: 'asPgNext',
         items: () => filteredAll(),
         hasMore: () => hasMore(),
@@ -1508,7 +1509,7 @@ export default {
       failed, cntText, gotoBtnText, gotoBusy,
       reloadDisabled, reloadTitle, multiMode, bulkCountText, bulkTipText, bulkDownDisabled,
       bulkAllText, bulkAllDisabled, bulkFavAddDisabled, bulkFavRemoveDisabled,
-      isPageMode: PAGE_MODE === 'page', pagerReady,
+      isPageMode: assetsPageMode() === 'page', pagerReady,
       F, faceFrom, faceTo,
       pageEl, gridEl, gridEndEl, loadErrEl, headToolsEl, asTypeEl, asProvEl, asTimeEl, asSumEl, viewEl,
       dFromEl, dToEl, pullLocalBtn, gotoPageEl, pagerBtnsEl,

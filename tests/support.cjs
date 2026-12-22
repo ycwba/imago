@@ -296,6 +296,7 @@ const LAYER_EXCEPTIONS = [
   { id: 'web/domain/gen-forms.js → InlinePolish [ui]', max: 4, why: '就地润色组件住在 ui.js/forms.js，AiStream 直接驱动它（拆开后这一层只剩面板接线）' },
   { id: 'web/domain/asset-picker.js → Wb [ui]', max: 5, why: '选素材弹窗自己拼工作台卡片：应换成 Wb.cards 的调用点由页面给（公共件复用）' },
   { id: 'web/domain/asset-picker.js → AiChip [ui]', max: 2, why: 'AI 条件芯片画在弹窗里：芯片是 ui 组件，弹窗本身不该在 domain' },
+  { id: 'web/domain/asset-picker.js → DialogSettle [ui]', max: 1, why: '选择器弹窗登记取消兑现（弹窗本身在 domain 是既有历史账，见 AiChip 那条）' },
   { id: 'web/domain/asset-picker.js → PickSel [ui]', max: 1, why: '多选态由 ui.js 的 PickSel 持有，选择器又去读它 —— 两边都是「选择」这一件事的两份' },
   { id: 'web/domain/chars.js → Wb [ui]', max: 5, why: '素材库列表借工作台的卡片/分页标记：拆 Chars 时把界面挪回页面' },
   { id: 'web/domain/chars.js → PromptForm [ui]', max: 1, why: '配音表单直接驱动 ui 的提示词表单' },

@@ -1027,7 +1027,8 @@ preset 是最后一档 —— 那一排嗓子是全平台共用的，谁挑都�
        ③ registry 里该模型声明的 `vision` / `audio` / `video`（接入新平台时写死）
      三个来源都没说 → 按不支持处理，并在界面上说清「要用就手动开启」。 */
   META_TTL: 12 * 60 * 60 * 1000,      // 模型能力缓存 12 小时（能力很少变，不必每次都拉）
-  _meta: null,                        // { [modelId]: { image, audio, video, fields } }
+  _meta: null,                        // 最近一家：{ [modelId]: { image, audio, video, fields } }
+  _metaByProv: {},                    // 按供应商分格：旧响应迟到不许盖掉另一家的判定
   MEDIA_KINDS: ['image', 'audio', 'video'],
   MEDIA_ZH: { image: '图片', audio: '声音', video: '视频' },
   MEDIA_MODE_KEYS: { image: 'sk_text_vision', audio: 'sk_text_audio', video: 'sk_text_video' },
@@ -1106,6 +1107,7 @@ preset 是最后一档 —— 那一排嗓子是全平台共用的，谁挑都�
   clearMeta() {
     this._meta = null;
     this._metaFor = '';
+    this._metaByProv = {};
     return window.Store.sweep(k => k.startsWith('sk_model_meta_'));
   },
   /* 结构化批注的读取与文案。批注文档挂在条目上（annots），PNG 仍挂在 mask 上给 prepareMedia：
@@ -1241,12 +1243,14 @@ preset 是最后一档 —— 那一排嗓子是全平台共用的，谁挑都�
      回源失败**不写缓存**（否则一次网络抖动会把判定固化 12 小时），并保留上一次的结果。 */
   async loadModelMeta(REG, provIn, opts = {}) {
     const prov = provIn || this.prov(REG);
-    if (!prov) return this._meta || {};
+    if (!prov) return {};
     const ck = this.metaKey(prov);
     if (!opts.force) {
       try {
         const c = JSON.parse(localStorage.getItem(ck) || 'null');
-        if (c && c.ts && Date.now() - c.ts < this.META_TTL && c.byId) { this._meta = c.byId; this._metaFor = prov.id; return c.byId; }
+        if (c && c.ts && Date.now() - c.ts < this.META_TTL && c.byId) {
+          this._metaByProv[prov.id] = c.byId; this._meta = c.byId; this._metaFor = prov.id; return c.byId;
+        }
       } catch {}
     }
     try {
@@ -1256,13 +1260,14 @@ preset 是最后一档 —— 那一排嗓子是全平台共用的，谁挑都�
         const id = m && (m.id || m.name);
         if (id) byId[id] = this.detectModalities(m);
       });
+      this._metaByProv[prov.id] = byId;
       this._meta = byId;
-      this._metaFor = prov.id;              // 内存里这份能力属于哪家（换供应方要重拉）
+      this._metaFor = prov.id;
       try { localStorage.setItem(ck, JSON.stringify({ ts: Date.now(), byId })); } catch {}
       return byId;
     } catch (e) {
-      console.warn('[TextAI] 读模型能力失败（沿用上次判定）：', e.message);
-      return this._meta || {};
+      console.warn('[TextAI] 读模型能力失败（沿用这一家上次判定）：', e.message);
+      return this._metaByProv[prov.id] || {};
     }
   },
   /* 一类输入能不能用：设置页手动指定 → 接口字段 → 注册表声明 → 按不支持。
@@ -1270,7 +1275,8 @@ preset 是最后一档 —— 那一排嗓子是全平台共用的，谁挑都�
   media(REG, provIn, modelIn) {
     const prov = provIn || this.prov(REG);
     const model = modelIn || this.model(prov);
-    const hit = model ? (this._meta || {})[model] : null;
+    const byId = (prov && this._metaByProv[prov.id]) || (this._metaFor === (prov && prov.id) ? this._meta : null) || {};
+    const hit = model ? byId[model] : null;
     /* 两处都查：`models` 是用户自己勾的，`modelDocs` 是文档里写过这个 id 支持什么。 */
     const decl = (((prov && prov.models) || []).concat((prov && prov.modelDocs) || []))
       .find(m => m && m.id === model);
@@ -1310,7 +1316,7 @@ preset 是最后一档 —— 那一排嗓子是全平台共用的，谁挑都�
     const prov = provIn || this.prov(REG);
     const model = modelIn || this.model(prov);
     /* 换了供应方就重拉那家的能力（缓存按 keyId 分开存，内存这份得对上号才用） */
-    if (!this._meta || this._metaFor !== (prov && prov.id)) { try { await this.loadModelMeta(REG, prov); } catch {} }
+    if (!prov || !this._metaByProv[prov.id]) { try { await this.loadModelMeta(REG, prov); } catch {} }
     return this.media(REG, prov, model);
   },
   async visionAsync(REG, provIn, modelIn) {
@@ -1544,6 +1550,7 @@ preset 是最后一档 —— 那一排嗓子是全平台共用的，谁挑都�
       const byId = {};
       raw.forEach(m => { const id = m && (m.id || m.name); if (id) byId[id] = this.detectModalities(m); });
       if (Object.keys(byId).length) {
+        this._metaByProv[prov.id] = byId;
         this._meta = byId;
         this._metaFor = prov.id;
         localStorage.setItem(this.metaKey(prov), JSON.stringify({ ts: Date.now(), byId }));
@@ -1765,7 +1772,9 @@ preset 是最后一档 —— 那一排嗓子是全平台共用的，谁挑都�
       const arr = this.readUsageLog();
       arr.push({ at: Date.now(), prov: this.keyId(prov), model,
         pt: u.prompt_tokens || u.input_tokens || 0, ct: u.completion_tokens || u.output_tokens || 0 });
-      Store.write('ai_usage', arr.slice(-500), { label: '文字 AI 用量' });
+      /* 同标签页内这段是同步读-改-写，不会互相插队；上限留 2000 条，
+         用量页按天聚合，截太短会把旧日子悄悄抹掉。 */
+      Store.write('ai_usage', arr.slice(-2000), { label: '文字 AI 用量' });
     } catch {}
   },
   /* 对话：返回纯文本（不强制本地密钥：留空时由代理注入环境变量里的密钥）

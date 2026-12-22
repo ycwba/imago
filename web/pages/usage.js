@@ -163,7 +163,9 @@ export default {
       const n = Number(v);
       return Number.isFinite(n) ? (Math.round(n * 1000) / 1000).toString() : '';
     };
+    let ledSeq = 0;
     async function loadLedger() {
+      const seq = ++ledSeq;
       const item = (ledProvs.value || []).find(x => x.kid === ledKid.value) || null;
       ledRows.value = []; ledTotals.value = null; ledErr.value = ''; ledAt.value = '';
       if (!item) return;
@@ -175,13 +177,14 @@ export default {
       ledLoading.value = true;
       try {
         const d = await window.Api.request(item.prov, 'ledger', { query: 'from=' + from + '&to=' + to });
+        if (seq !== ledSeq) return;   // 换了平台/日期：旧响应不许盖新查询
         const rows = (d && item.decl.dataField && d[item.decl.dataField]) || (Array.isArray(d) ? d : []);
         ledRows.value = Array.isArray(rows) ? rows : [];
         ledTotals.value = (d && d.totals) || null;
         ledAt.value = window.fmtHMS(Date.now());
       } catch (e) {
-        ledErr.value = window.errText(e, '读取失败');
-      } finally { ledLoading.value = false; }
+        if (seq === ledSeq) ledErr.value = window.errText(e, '读取失败');
+      } finally { if (seq === ledSeq) ledLoading.value = false; }
     }
     function onLedKidChange(e) { ledKid.value = e.target.value; loadLedger(); }
     function onLedFrom(e) { ledFrom.value = e.target.value; }
@@ -190,13 +193,14 @@ export default {
     async function exportLedger() {
       const item = (ledProvs.value || []).find(x => x.kid === ledKid.value) || null;
       if (!item || ledErr.value) return;
+      const from = ledFrom.value, to = ledTo.value, name = item.name;
       try {
         const r = await window.Net.fetch(window.Api.url(item.prov, 'ledger')
-          + '?from=' + ledFrom.value + '&to=' + ledTo.value + '&format=csv', { timeout: 20000 });
+          + '?from=' + from + '&to=' + to + '&format=csv', { timeout: 20000 });
         if (!r.ok) throw new Error('HTTP ' + r.status);
         const text = await r.text();
         const blob = new Blob(['\ufeff' + text], { type: 'text/csv;charset=utf-8' });
-        window.Net.save(blob, item.name + '消费明细-' + ledFrom.value + '_' + ledTo.value + '.csv');
+        window.Net.save(blob, name + '消费明细-' + from + '_' + to + '.csv');
         window.Toast.receipt('已导出平台消费明细');
       } catch (e) { window.Toast.warn('导出失败：' + window.errText(e, '读取失败')); }
     }
@@ -248,7 +252,10 @@ export default {
 
     /* ---------- 余额 ----------
        同一密钥的平台只查一次，展示名用 displayName（不分开统计） */
+    let balSeq = 0;
     async function loadBalances(reg, configured) {
+      const seq = ++balSeq;
+      const mine = () => seq === balSeq;
       const has = kid => configured.some(c => c.kid === kid);
       /* 「这一家列在用、但两把密钥都没有」= 刚添加完的自定义条目：别真去打一趟必然失败的接口 */
       const noKey = kid => (configured.find(c => c.kid === kid) || {}).source === '自己添加的';
@@ -263,6 +270,7 @@ export default {
       const lead = t => String(t || '').split('：')[0];
       const hasHint = t => String(t || '').includes('用的是：');
       function pushOrUpdate(card) {
+        if (!mine()) return;   // 上一轮的迟到结果不许并进这一轮的卡片
         const k = card.kid || card.name;
         const arr = balanceCards.value;
         const idx = arr.findIndex(c => (c.kid || c.name) === k);
@@ -400,7 +408,7 @@ export default {
         cost: c.cost, unit: c.unit,
       };
     }
-    async function loadBills() {
+    async function loadBills(seq) {
       const out = [];
       billMore.value = false; billErrs.value = {}; billErr.value = '';
       try {
@@ -413,6 +421,7 @@ export default {
         const res = await window.AssetLib.load({
           pages: 2,
           onBatch(entries) {
+            if (seq != null && seq !== reloadSeq) return;   // 旧一轮的流式批次不许画进新一轮
             const added = (entries || []).filter(e => e.kind === 'asset' || e.kind === 'task').map(entryToRow);
             if (!added.length) return;
             streamed.push(...added);
@@ -528,15 +537,15 @@ export default {
             .filter(([, arr]) => arr[i] > 0)
             .map(([sub, arr]) => sub.replace(/^SparkCine\s*/, '').replace(/^VGENV\s*/, '') + ' ' + fmtV(arr[i]));
           const tip = `${b.label} · ${sv.name}：${fmtV(v)} ${sv.unit}` + (parts.length > 1 ? '（' + parts.join(' + ') + '）' : '');
-          return `<rect x="${x.toFixed(1)}" y="${H - 24 - h}" width="${Math.max(2, barW - 1).toFixed(1)}" height="${h}" rx="2" fill="${colorOf(sv.name)}">
-        <title>${tip}</title></rect>`;
+          return `<rect x="${x.toFixed(1)}" y="${H - 24 - h}" width="${Math.max(2, barW - 1).toFixed(1)}" height="${h}" rx="2" fill="${window.esc(colorOf(sv.name))}">
+        <title>${window.esc(tip)}</title></rect>`;
         }).join('');
-        return `<g>${inner}<text x="${x0 + (bw - 6) / 2}" y="${H - 6}" font-size="10" text-anchor="middle" fill="var(--sub)">${b.label}</text></g>`;
+        return `<g>${inner}<text x="${x0 + (bw - 6) / 2}" y="${H - 6}" font-size="10" text-anchor="middle" fill="var(--sub)">${window.esc(b.label)}</text></g>`;
       }).join('');
       const legend = series.map(sv => {
         const subs = [...sv.subs.keys()].map(x => x.replace(/^SparkCine\s*/, '').replace(/^VGENV\s*/, '')).filter(Boolean);
-        const subTxt = subs.length ? `<i class="t-sub" style="background:transparent;width:auto;margin: 0 0 0 var(--sp-2);font-style:normal">（${subs.slice(0, 3).join('/')}${subs.length > 3 ? '…' : ''}）</i>` : '';
-        return `<span title="${sv.name}"><i style="background:${colorOf(sv.name)}"></i>${shortName(sv.name)}${subTxt}${sv.unit ? ' · ' + sv.unit : ''} <b class="t-sub" style="font-weight:500">${ROUND(sv.total).toLocaleString()}</b></span>`;
+        const subTxt = subs.length ? `<i class="t-sub" style="background:transparent;width:auto;margin: 0 0 0 var(--sp-2);font-style:normal">（${window.esc(subs.slice(0, 3).join('/'))}${subs.length > 3 ? '…' : ''}）</i>` : '';
+        return `<span title="${window.esc(sv.name)}"><i style="background:${window.esc(colorOf(sv.name))}"></i>${window.esc(shortName(sv.name))}${subTxt}${sv.unit ? ' · ' + window.esc(sv.unit) : ''} <b class="t-sub" style="font-weight:500">${ROUND(sv.total).toLocaleString()}</b></span>`;
       }).join('');
       return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="每日消费曲线">${bars}</svg>
     <div class="legend" style="flex-wrap:wrap">${legend}<span style="margin-left:auto">近 ${days} 天</span></div>`;
@@ -646,7 +655,7 @@ export default {
         /* 账单先起跑（它不依赖本页的 REG，AssetLib 自己有注册表缓存）：
            账单/图表/AI 统计与余额并行，互不挡路 —— 原来四段串行，
            余额接口动辄几秒，账单排在它后面就是进页 4 秒才出内容的全部原因。 */
-        const billsP = loadBills();
+        const billsP = loadBills(seq);
         /* P5.2：renderAiStat() 只读本地 readUsage()，不依赖账单/注册表——不必等最慢的那一路
            网络请求回来才画，先画掉。 */
         renderAiStat();
@@ -698,7 +707,12 @@ export default {
     /* 导出当前筛选出的账单（不是只导出屏幕上那 300 行） */
     function exportBills() {
       if (!curBillRows.value.length) { window.Toast.warn('当前没有可导出的账单'); return; }
-      const q = s => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"';
+      /* 首字符是 = + - @ 的字段在 Excel 里会被当公式执行：前置单引号中和（显示不变）。 */
+      const q = s => {
+        let v = String(s == null ? '' : s);
+        if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;
+        return '"' + v.replace(/"/g, '""') + '"';
+      };
       /* 表头必须与数据行一一对应（9 列） */
       const head = ['时间', '平台', '类型', '描述', '任务/资产ID', '状态', '花费', '单位', 'tokens'];
       const lines = [head.map(q).join(',')].concat(curBillRows.value.map(b => [

@@ -525,8 +525,8 @@ export function createAccountCards(deps) {
       + (panelHere ? ' panel-open' : '') + '" data-acct="' + kid + '">'
       + '<div class="fcard-h"><span class="fcard-ic">' + window.esc((m.name || '?').slice(0, 1).toUpperCase()) + '</span>'
         + '<div class="fcard-tt"><div class="fcard-t">'
-          + (m.site
-            ? '<a class="site" href="' + window.esc(m.site) + '" target="_blank" rel="noopener" title="打开官网 '
+          + (m.site && window.safeHref(m.site)
+            ? '<a class="site" href="' + window.esc(window.safeHref(m.site)) + '" target="_blank" rel="noopener" title="打开官网 '
               + window.esc(m.site) + '">' + window.esc(m.name) + '</a><span class="ext">↗</span>'
             : '<span>' + window.esc(m.name) + '</span>')
           + '<button class="keytoggle' + (open ? ' on' : '') + '" type="button" data-ktoggle="' + kid + '"'

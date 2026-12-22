@@ -1243,10 +1243,18 @@ let HEAL_QUEUE = [], HEAL_TIMER = 0, HEAL_WAIT = null;
         const aliases = [...this._aliases].filter(([, key]) => batch.has(key));
         /* 逐条 PUT 到代理的 /cache/thumbs（代理那边有条数 + 字节 + LRU 闸）；
            别名（旧键）逐条 DELETE。全部发出即算收尾，不等逐条 ack（后台事，不挡渲染）。 */
-        this._saving = Promise.all([
-          ...[...batch].map(([k, v]) => this._cachePut(k, v)),
-          ...aliases.map(([old]) => (window.Api && Api.cacheDel) ? Api.cacheDel(this._store, old) : null),
-        ]).then(() => {
+        const jobs = [
+          ...[...batch].map(([k, v]) => () => this._cachePut(k, v)),
+          ...aliases.map(([old]) => () => (window.Api && Api.cacheDel) ? Api.cacheDel(this._store, old) : null),
+        ];
+        let cursor = 0, failed = false;
+        const flushWorker = async () => {
+          while (cursor < jobs.length) {
+            try { await jobs[cursor++](); } catch (e) { failed = true; }
+          }
+        };
+        this._saving = Promise.all(Array.from({ length: Math.min(6, jobs.length) }, flushWorker))
+          .then(() => { if (failed) throw new Error('缩略图缓存写入失败'); }).then(() => {
           for (const [k, v] of batch) { if (this._map.get(k) === v) this._dirty.delete(k); }
           for (const [old, key] of aliases) { if (this._aliases.get(old) === key) this._aliases.delete(old); }
           return true;
@@ -1304,6 +1312,8 @@ let HEAL_QUEUE = [], HEAL_TIMER = 0, HEAL_WAIT = null;
         if (!src) return '';
         const key = this.keyOf((opts && opts.key) || src);
         // 尺寸/内联样式要同时作用到「缓存里的图」和「原地址的元素」，否则出画前后会跳版式
+        /* mediaAttrs/videoAttrs 是调用方写死的属性串（可信标记，与 UiDialog o.html 同级）：
+           外来文本不许拼进这两格，要带动态值先 esc。 */
         const extra = (opts && opts.mediaAttrs) ? ' ' + String(opts.mediaAttrs).trim() : '';
         const cached = this.get(key);
         const live = esc(this._source(src));
@@ -2047,6 +2057,7 @@ let HEAL_QUEUE = [], HEAL_TIMER = 0, HEAL_WAIT = null;
         const hidden = el => { for (let n = el; n; n = n.parentElement) { if (n.hidden) return true; } return false; };
         host._detTimer = setInterval(() => {
           if (!host.isConnected || hidden(host)) { clearInterval(host._detTimer); host._detTimer = null; return; }
+          if (window.__spaActivity && !window.__spaActivity.visible()) return;   // 切走的页不空转，回来下一秒自己补上
           const sec = Math.max(0, Math.round((Date.now() - new Date(g.created_at)) / 1000));
           cell.textContent = window.Wb.fmtSec(sec) + '（进行中）';
         }, 1000);
@@ -2067,9 +2078,13 @@ let HEAL_QUEUE = [], HEAL_TIMER = 0, HEAL_WAIT = null;
         const gone = () => !host.isConnected || host._detSeq !== seq || hidden(host) || !host.offsetParent;
         host._detProgTimer = setInterval(async () => {
           if (gone()) { stop(); return; }
+          if (window.__spaActivity && !window.__spaActivity.visible()) return;
+          if (host._detProgBusy) return;               // 上一轮还没回来就不叠发
+          host._detProgBusy = true;
           this._cache.delete(prov.id + '|' + id);        // 绕过「进行中 5 秒」那一档缓存，这一轮要的是最新进度
           let fresh = null;
-          try { fresh = await this._fetch(item); } catch (e) { return; }
+          try { fresh = await this._fetch(item); } catch (e) { host._detProgBusy = false; return; }
+          host._detProgBusy = false;
           if (gone()) { stop(); return; }
           if (!fresh) return;
           const p = window.Api.parseItem(prov, fresh);
@@ -2743,7 +2758,8 @@ let HEAL_QUEUE = [], HEAL_TIMER = 0, HEAL_WAIT = null;
         return sec == null ? (o.interval || 4000) : sec * 1000;
       };
       const label = o.label || '任务';
-      let timer = null, fails = 0, warned = false, stopped = false, ticking = false;
+      let timer = null, fails = 0, warned = false, stopped = false, ticking = false, tickGen = 0;
+      const inFlight = new WeakSet();        // 已在问的任务：看门狗放行后下一轮不重复问同一条
       const taskFails = new WeakMap();       // 单任务连续失败计数（只提示一次）
       /* 连续失败时退避到最长 30 秒，但**不能短于用户设的那一档**。
          以前写的是 `Math.min(乘完的毫秒, 30000)`：30 秒这道封顶本来是给「连续失败」那一支的，
@@ -2769,17 +2785,41 @@ let HEAL_QUEUE = [], HEAL_TIMER = 0, HEAL_WAIT = null;
 
       async function tick() {
         if (stopped || ticking) return;
-        if (!visible()) return schedule(5000);
-        const rs = runningList();
+        /* 不可见就不排表：回页靠 spa:page、回标签页靠 visibilitychange 立刻补一轮，
+           不再每 5 秒醒来空判一次。 */
+        if (!visible()) return;
+        const rs = runningList().filter(t => !inFlight.has(t));
         if (!rs.length) { fails = 0; return schedule(); }
         ticking = true;
+        const gen = ++tickGen;
+        /* 看门狗：某一轮 pollOne 永远不回（半开连接）时 ticking 会卡死、轮询从此停摆。
+           超时先放行下一轮（在途任务由 inFlight 挡住不重复问），迟到那一轮的结果作废。 */
+        const watchdog = setTimeout(() => {
+          if (gen !== tickGen || stopped) return;
+          tickGen++; ticking = false;
+          schedule();
+        }, 90000);
         let dirty = false;
-        const results = await Promise.allSettled(rs.map(async t => {
-          const before = o.sig ? o.sig(t) : t.status;
-          await o.pollOne(t);
-          const after = o.sig ? o.sig(t) : t.status;
-          if (before !== after) dirty = true;
-        }));
+        /* 并发上限：任务一多就几十条请求同一秒打出去。工作池逐个补位。 */
+        const results = new Array(rs.length);
+        let cursor = 0;
+        const pollWorker = async () => {
+          while (cursor < rs.length) {
+            const i = cursor++, t = rs[i];
+            inFlight.add(t);
+            try {
+              const before = o.sig ? o.sig(t) : t.status;
+              await o.pollOne(t);
+              const after = o.sig ? o.sig(t) : t.status;
+              if (before !== after) dirty = true;
+              results[i] = { status: 'fulfilled' };
+            } catch (e) { results[i] = { status: 'rejected', reason: e }; }
+            finally { inFlight.delete(t); }
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(6, rs.length) }, pollWorker));
+        clearTimeout(watchdog);
+        if (gen !== tickGen) return;          // 已被看门狗作废：不拿旧结果报失败/重画
         ticking = false;
         const bad = results.filter(r => r.status === 'rejected');
         if (bad.length && bad.length === results.length) {
@@ -2820,17 +2860,19 @@ let HEAL_QUEUE = [], HEAL_TIMER = 0, HEAL_WAIT = null;
         if (page && d && d.file && d.file !== page) return;
         if (visible()) { fails = 0; tick(); }
       }
+      function onUnload() { stopped = true; clearTimeout(timer); }
       document.addEventListener('visibilitychange', onVisible);
       window.addEventListener('spa:page', onPage);
-      window.addEventListener('beforeunload', () => { stopped = true; clearTimeout(timer); });
+      window.addEventListener('beforeunload', onUnload);
 
       schedule();
       return {
         tick,
         stop() {
-          stopped = true; clearTimeout(timer);
+          stopped = true; tickGen++; clearTimeout(timer);
           document.removeEventListener('visibilitychange', onVisible);
           window.removeEventListener('spa:page', onPage);
+          window.removeEventListener('beforeunload', onUnload);
         },
         kick() { clearTimeout(timer); tick(); },
       };

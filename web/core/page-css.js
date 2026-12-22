@@ -3,9 +3,10 @@
    同一份表按 data 键或 href 文件名已经挂过就不再插第二张（两页共用一份表是正常情况）。
    modulepreload 走的是同一个出口：同一件事（往 head 挂一枚 <link>）
    只留一处创建点，加一种 rel 只是在下面多一个包装，不是第二条注入口。 */
-function mountLink(rel, href, key) {
+function mountLink(rel, href, key, as) {
   const l = document.createElement('link');
   l.rel = rel;
+  if (as) l.as = as;
   l.href = href;
   if (key) l.setAttribute('data-' + key, '1');
   document.head.appendChild(l);
@@ -40,4 +41,15 @@ export function preloadModule(href) {
   try {
     mountLink('modulepreload', url, '');
   } catch (e) { /* 预取只是让后面那一次 import 更早开始：挂不上就照原样走 waterfall，不影响正确性 */ }
+}
+
+/* 经典脚本的字节预取：只下载不执行。needs 取回即执行，空闲预取若走执行那一路，
+   按需加载就被抵消了；真正切页 / 悬停侧栏时才走 __spaNeeds 执行。 */
+export function preloadScript(href) {
+  if (typeof document === 'undefined' || !href) return;
+  let url = String(href);
+  try { url = new URL(url, document.baseURI).href; } catch (e) { return; }
+  if (preloaded.has(url)) return;
+  preloaded.add(url);
+  try { mountLink('prefetch', url, '', 'script'); } catch (e) { /* 同上：预取失败不影响切页 */ }
 }

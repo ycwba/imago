@@ -157,7 +157,7 @@ async function healMedia(recs, opts) {
   for (const rec of (recs || [])) {
     const url = String((rec && (rec.url || rec.src)) || '');
     const id = String((rec && (rec.id || rec.genId || rec.assetId)) || '');
-    if (!rec || !rec.provider || !url || !id || !mediaExpired(url)) continue;
+    if (!rec || !url || !id || !mediaExpired(url)) continue;   // provider 没写的走下面按域名回查
     const key = mediaKey(url);
     if (!key || seen.has(key) || FRESHING.has(key)) continue;
     const hit = FRESH.get(key);
@@ -168,19 +168,19 @@ async function healMedia(recs, opts) {
     if (stale.length >= limit) break;
   }
   let done = 0;
+  /* provider 没写的记录（缩略图队列那一路只有 url + key）：先按 src 的域名回查平台，
+     查不出就放掉（本机 /asset 地址本来就不需要换新），不占 FRESHING 名额。 */
+  for (const s2 of stale) {
+    if (s2.rec.provider) continue;
+    const pid = (window.Api && Api.providerByUpstream) ? Api.providerByUpstream(s2.url) : '';
+    if (pid) s2.rec.provider = pid; else FRESHING.delete(s2.key);
+  }
   const byProv = new Map();
   for (const s of stale) {
     const prov = s.rec.provider && window.Api && Api.prov ? Api.prov(s.rec.provider) : null;
     if (!prov) { FRESHING.delete(s.key); continue; }
     if (!byProv.has(prov)) byProv.set(prov, []);
     byProv.get(prov).push(s);
-  }
-  /* provider 没写的记录（缩略图队列那一路只有 url）：按 src 的域名回查平台，
-     查不出就留在退避里（本机 /asset 地址本来就不需要换新）。 */
-  for (const s2 of stale) {
-    if (s2.rec.provider) continue;
-    const pid = Api.providerByUpstream ? Api.providerByUpstream(s2.url) : '';
-    if (pid) s2.rec.provider = pid; else FRESHING.delete(s2.key);
   }
   for (const [prov, items] of byProv) {
     let got = null;
@@ -234,8 +234,16 @@ async function respBody(r) {
    onDelta(片段, 种类) 按到达顺序回调，种类是 'content'（正文）或 'reasoning'（模型的思考过程）。
    返回 { text, reasoning, usage, done }；usage 取流里最后带的那一帧（要请求体带 stream_options 才有）。
    放在模块作用域、由 TextAI 调用：闭包里定义的函数跨闭包裸调会直接 ReferenceError。 */
-async function readSseStream(res, onDelta) {
+async function readSseStream(res, onDelta, opts) {
   const out = { text: '', reasoning: '', usage: null, done: false };
+  /* content / reasoning 可能是分段数组（[{type:'text',text:…}]）：只取文本段拼，
+     直接 String(数组) 会把 [object Object] 写进正文。 */
+  const sseText = v => {
+    if (v == null) return '';
+    if (typeof v === 'string') return v;
+    if (Array.isArray(v)) return v.map(x => (typeof x === 'string' ? x : sseText(x && (x.text || x.content)))).join('');
+    return '';
+  };
   const feed = frame => {
     const s = String(frame || '').trim();
     if (!s.startsWith('data:')) return;          // event:/id:/`: 心跳` 都不是内容
@@ -245,30 +253,47 @@ async function readSseStream(res, onDelta) {
     try { d = JSON.parse(body); } catch { return; }
     if (d && d.usage) out.usage = d.usage;
     const err = d && d.error && (d.error.message || d.error.code || d.error);
-    if (err) throw new Error(String(err));       // 流中途上游报错：让调用方拿到原因，别当成「说完了」
+    if (err) throw new Error(typeof err === 'string' ? err : '上游在流里报了错');   // 流中途上游报错：让调用方拿到原因，别当成「说完了」
     const ch = (d && d.choices && d.choices[0]) || {};
     const delta = ch.delta || ch.message || {};
-    const rc = delta.reasoning_content || delta.reasoning;
-    if (rc) { out.reasoning += String(rc); if (onDelta) onDelta(String(rc), 'reasoning'); }
-    const c = delta.content;
-    if (c) { out.text += String(c); if (onDelta) onDelta(String(c), 'content'); }
-  };
-  const split = buf => {
-    /* SSE 的一条帧以空行结尾，但按行切就够：帧里的 JSON 不会带裸换行 */
-    let i;
-    while ((i = buf.indexOf('\n')) >= 0) { feed(buf.slice(0, i)); buf = buf.slice(i + 1); }
-    return buf;
+    const rc = sseText(delta.reasoning_content || delta.reasoning);
+    if (rc) { out.reasoning += rc; if (onDelta) onDelta(rc, 'reasoning'); }
+    const c = sseText(delta.content);
+    if (c) { out.text += c; if (onDelta) onDelta(c, 'content'); }
   };
   if (res.body && typeof res.body.getReader === 'function') {
     const reader = res.body.getReader();
     const dec = new TextDecoder();
-    let buf = '';
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buf = split(buf + dec.decode(value, { stream: true }));
+    /* idle 超时：上游挂起且调用方没传 signal 时不能永久转圈。默认 60 秒无新帧判死并 cancel。 */
+    const idleMs = (opts && opts.idleMs) || 60000;
+    let buf = '', pos = 0;
+    const drain = () => {
+      /* SSE 的一条帧以空行结尾，但按行切就够：帧里的 JSON 不会带裸换行。
+         用 pos 指针推进，长行不反复 slice 整串（旧写法 O(n²)）。 */
+      let i;
+      while ((i = buf.indexOf('\n', pos)) >= 0) { feed(buf.slice(pos, i)); pos = i + 1; }
+      if (pos > 65536) { buf = buf.slice(pos); pos = 0; }
+    };
+    try {
+      for (;;) {
+        let timer = null;
+        const chunk = await Promise.race([
+          reader.read(),
+          new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error('流式响应 ' + Math.round(idleMs / 1000) + ' 秒没有新内容，已停止等待')), idleMs);
+          }),
+        ]).finally(() => { if (timer) clearTimeout(timer); });
+        if (chunk.done) break;
+        buf += dec.decode(chunk.value, { stream: true });
+        drain();
+      }
+      buf += dec.decode();
+      drain();
+      feed(buf.slice(pos));
+    } catch (e) {
+      try { await reader.cancel(); } catch (err) { /* 流已断，cancel 失败无事可做 */ }
+      throw e;
     }
-    feed(buf);
   } else {
     String(await res.text()).split('\n').forEach(feed);
   }
@@ -1600,6 +1625,8 @@ function topBoolValue(decl, on) {
         reject(Object.assign(new Error(msg), { status: xhr.status }));
       };
       xhr.onerror = () => reject(Object.assign(new Error('网络中断，上传没完成'), { status: 0 }));
+      xhr.timeout = 10 * 60 * 1000;
+      xhr.ontimeout = () => reject(Object.assign(new Error('上传超时（10 分钟），没完成'), { status: 0 }));
       xhr.send(blob);
     });
   },
@@ -1618,31 +1645,31 @@ function topBoolValue(decl, on) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url, name, mime, format, media_type, meta: meta || {} }),
-        timeout: 0,
+        timeout: 10 * 60 * 1000,   // 大文件也要有总上限，代理卡住不能永久占镜像队列
         retry: 0,
       });
     },
     /* 代理端缓存（缩略图 / 切片帧）：与浏览器 origin 无关的一份持久层。
        键走查询参数（可能含 / ? : 与中文）；字节原样存取；清空走不带 key 的 DELETE。 */
     cacheGet(t, key) {
-      return fetch('/cache/' + t + '?key=' + encodeURIComponent(key), { credentials: 'same-origin' })
+      return netFetch('/cache/' + t + '?key=' + encodeURIComponent(key), { credentials: 'same-origin', timeout: 15000, retry: 0 })
         .then(r => (r.ok ? r.blob() : null))
         .catch(() => null);
     },
     cachePut(t, key, bytes) {
-      return fetch('/cache/' + t + '?key=' + encodeURIComponent(key), {
-        method: 'PUT', credentials: 'same-origin',
+      return netFetch('/cache/' + t + '?key=' + encodeURIComponent(key), {
+        method: 'PUT', credentials: 'same-origin', timeout: 30000, retry: 0,
         headers: { 'Content-Type': 'application/octet-stream' },
         body: bytes,
       }).then(r => r.ok).catch(() => false);
     },
     cacheDel(t, key) {
-      return fetch('/cache/' + t + '?key=' + encodeURIComponent(key), { method: 'DELETE', credentials: 'same-origin' })
+      return netFetch('/cache/' + t + '?key=' + encodeURIComponent(key), { method: 'DELETE', credentials: 'same-origin', timeout: 15000, retry: 0 })
         .then(r => (r.ok ? r.json() : { ok: false }))
         .catch(() => ({ ok: false }));
     },
     cacheClear(t) {
-      return fetch('/cache/' + t, { method: 'DELETE', credentials: 'same-origin' })
+      return netFetch('/cache/' + t, { method: 'DELETE', credentials: 'same-origin', timeout: 30000, retry: 0 })
         .then(r => (r.ok ? r.json() : { ok: false }))
         .catch(() => ({ ok: false }));
     },
@@ -1650,14 +1677,14 @@ function topBoolValue(decl, on) {
     cacheGetMany(t, keys) {
       const list = (Array.isArray(keys) ? keys : []).filter(Boolean).slice(0, 500);
       if (!list.length) return Promise.resolve([]);
-      return fetch('/cache/' + t + '?keys=' + list.map(encodeURIComponent).join(','), { credentials: 'same-origin' })
+      return netFetch('/cache/' + t + '?keys=' + list.map(encodeURIComponent).join(','), { credentials: 'same-origin', timeout: 30000, retry: 0 })
         .then(r => (r.ok ? r.json() : { items: [] }))
         .then(j => (Array.isArray(j && j.items) ? j.items : []))
         .catch(() => []);
     },
     /* 整表拉回（暖启动）：GET 不带 key → { items: [{k, v, ts}] } */
     cacheAll(t) {
-      return fetch('/cache/' + t, { credentials: 'same-origin' })
+      return netFetch('/cache/' + t, { credentials: 'same-origin', timeout: 60000, retry: 0 })
         .then(r => (r.ok ? r.json() : { items: [] }))
         .then(j => (Array.isArray(j && j.items) ? j.items : []))
         .catch(() => []);

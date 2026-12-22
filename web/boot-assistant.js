@@ -23,18 +23,18 @@
   function load() {
     if (started) return;
     started = true;
-    /* 路由级按需的那几份（capabilities / text-ai / asset-picker / datasync）在这一趟一并补齐：
-       助手在任何一页都可能用到它们，而这一页未必声明了欠哪几份。名单**从路由表现取**
-       （WB_ROUTES.needAll），不在这里抄第二份；认全局那一步也只有 routes.js 的 NEED_GLOBAL 一处。
-       并发取（__spaNeeds 内部 Promise.all），与下面那一批互不排队。 */
-    window.__spaNeeds(window.WB_ROUTES && window.WB_ROUTES.needAll).catch(function () {});
-    /* 上面那句不带 catch 的时候，四份 needs 里任意一份失败就是一条 unhandled rejection
+    /* 只补助手装载真正必需的那两份（TextAI 与它读的 PolishBi）。
+       其余 needs（capabilities / asset-picker / datasync / prompt-log…）不在空闲时全装：
+       助手里读它们的地方都带守卫或现加载，空闲全装等于抵消按需加载。 */
+    /* 下面那句不带 catch 的时候，四份 needs 里任意一份失败就是一条 unhandled rejection
        （而且失败的那份脚本会被永久记住 —— 路由表那边已改成「失败不缓存」）。
        助手的取数本来就各自带兜底，这里吞掉的只是「补载没成」这个事实本身。 */
     /* 这几份互不依赖（各自往 window 上挂自己那一面），一起取 —— 以前逐份串着等，
        四趟往返叠在空闲窗里，助手球要晚几百毫秒才出来。chat.js 单独排最后：
        它求值时要读 Wb / Chars / ExportFormats，也要用到 chat-tools 的目录。 */
-    Promise.all(files.map(one)).then(function () {
+    Promise.all(files.map(one).concat([
+      window.__spaNeeds(['web/domain/text-ai.js', 'web/domain/polish-bi.cjs']).catch(function () {}),
+    ])).then(function () {
       if (!chatOff) one('web/features/chat.js');
     });
   }
