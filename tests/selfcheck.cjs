@@ -50,7 +50,7 @@ group('§1 SPA 架构判据由 tests/spa.cjs 独立跑（本文件不代跑，�
 group('§2 旧页面退场');
 const GONE = ['director.html', 'favorites.html', 'usage.html', 'assets.html', 'settings.html', 'chars.html', 'studio.html'];
 for (const f of GONE) ok(f + ' 已删除', !fs.existsSync(path.join(root, f)));
-const proxy = read('server/app.js') + read('server/routes/static.js') + read('server/routes/local-assets.js');
+const proxy = read('server/app.js') + read('server/app/http.js') + read('server/routes/static.js') + read('server/routes/local-assets.js');
 const routesSrc2 = read('web/core/routes.js');
 /* 2026-10-25 起服务端的 302 表从客户端路由表**现派生**（server/routes/static.js 的 deriveSpaRedirect，
    「路由表只有 web/core/routes.js 一份」）—— 静态源码里不再有那张字面量表，这里改查两端：

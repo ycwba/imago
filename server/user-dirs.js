@@ -44,7 +44,7 @@ const LEGACY_TOP_DIR = '拾帧';
    —— 那个函数会动盘（见下面的一次性搬迁），只该由「这一份就是默认根」的解析路径调。 */
 const PROMPTS_DIR_NAME = '提示词';
 /* FCPXML 持久工程在库根下那一档的名字。导出端（routes/fcpxml.js）与资产库扫描的跳过名单
-   （local-assets-store.js 的 SKIP_DIR_NAMES）都读这一枚：两边各写一份字符串就会走散，
+   （local-assets/identity.js 的 SKIP_DIR_NAMES）都读这一枚：两边各写一份字符串就会走散，
    届时工程目录里的 media/ 副本会被当成用户新放进来的产物补进资产库索引。 */
 const FCPXML_PROJECT_DIR = 'FCPXML工程';
 /* 一次性搬迁：默认库根从 下载\拾帧 整体改名到 下载\成像（同卷 rename，提示词归档跟着走，

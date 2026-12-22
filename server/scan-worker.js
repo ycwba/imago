@@ -61,7 +61,7 @@ function walkTree(root) {
 module.exports = { walkTree, fidOfStat };
 
 /* 被 new Worker(...) 直接加载时这一句才成立：进入 worker 模式，按消息逐个扫根。
-   被 local-assets-store require 时 require.main 是进程主模块，不会走进这一支。 */
+   被 local-assets/identity.js 与 scan.js require 时 require.main 是进程主模块，不会走进这一支。 */
 if (require.main === module) {
   const { parentPort } = require('worker_threads');
   parentPort.on('message', m => {

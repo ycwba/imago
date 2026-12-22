@@ -175,7 +175,7 @@ npm install
 
 ## 添加一家平台
 
-只改 `server/registry-config.js` 的 `REGISTRY.providers`（relay / base / keyEnv / endpoints / modelDocs /
+只改 `server/registry-data.js` 的 `REGISTRY.providers`（relay / base / keyEnv / endpoints / modelDocs /
 create / inputRoles / inputTemplates / uploadFields / pricing），页面不改。
 注册表结构变化时把 `REGISTRY.version` +1；资产存储换平台改顶层 `REGISTRY.assetStore`。
 

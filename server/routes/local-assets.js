@@ -46,7 +46,7 @@ function createLocalAssets(ctx) {
   const localAssetWhen = ctx.localAssetWhen;
   const localFileFromEntry = ctx.localFileFromEntry;
   const localSigOf = ctx.localSigOf;
-  /* fid 只由存储层算（那一份算法与磁盘对账共用，见 server/local-assets-store.js 的 fileFidOf）。 */
+  /* fid 只由存储层算（那一份算法与磁盘对账共用，见 server/local-assets/identity.js 的 fileFidOf）。 */
   const fileFidOf = ctx.fileFidOf;
   const newBodyPlace = ctx.newBodyPlace;
   const bodyDirOf = ctx.bodyDirOf;
@@ -147,7 +147,7 @@ function createLocalAssets(ctx) {
           || urlExt || extOfMime(spec.mime) || 'mp4';
         /* 类别闸：算出扩展名就先验，一个字节都不落 —— 字幕 / 文本没有类型档位，
            存进来只会落进 其他\，再被列表「认不出兜底成音频」画成一条假音频
-           （见 server/local-assets-store.js 的 isMediaExt）。 */
+           （见 server/local-assets/identity.js 的 isMediaExt）。 */
         if (!isMediaExt(fmt)) return failMsg(res, 400,
           '本机资产库只收图片 / 视频 / 音频；字幕 / 文本请放下载或提示词目录（这一份认出的格式是 ' + fmt + '）');
         const mime = spec.mime || MIME['.' + fmt] || 'application/octet-stream';
@@ -557,7 +557,7 @@ function createLocalAssets(ctx) {
          立场与 /data 的 DELETE 完全一样（那边注释写得很清楚：删不掉必须回错误，
          否则用户看到「删了又回来」）。
          删的是**这一张卡背后的每一条、每一份**（同内容并进来的 altPaths，加上别的账各自名下的
-         本体 —— 判据与列表并卡同一份，见 server/local-assets-store.js 的 localAssetSiblings）：
+         本体 —— 判据与列表并卡同一份，见 server/local-assets/ledger.js 的 localAssetSiblings）：
          界面上只有一张卡，卡下面却可能是两条账两份字节（换了中转地址重下的那一份落的就是新 id），
          只收眼前这一条的话，另一条下一轮又自成一张卡 —— 还是「删了又回来」。 */
       const group = [hit].concat(localAssetSiblings(allRows, hit));

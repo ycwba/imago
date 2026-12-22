@@ -9,7 +9,7 @@
      2. 用这份 key 清单造 ctx，外面套一层 Proxy：路由读到一个注入点没给的 key → 当场抛
         「路由要的 ctx.xxx 没注入」；
      3. 假 req/res 走一遍表里的每个端点，断言：不抛 ReferenceError / TypeError、有响应、状态码合理；
-     4. 每个模块都得在 server/app.js 的 ROUTE_TABLE 里有一行（把分发从 if 链改成表，
+     4. 每个模块都得在 server/routes/dispatch.js 的 ROUTE_TABLE 里有一行（把分发从 if 链改成表，
         「新写一条路由忘了挂表」就是这一条判据治的：注入点找得到、单跑也通，只有从表上查才红）；
      5. 静态对账整棵依赖树的两个方向（搬域时真踩出来的那一类）：
         「工厂解构了、调用点没给」→ 拿到的是 undefined，界面一格空数；
@@ -796,8 +796,12 @@ async function runHit(mod, wiring, handlerName, handler, hit) {
    app 里 `const mediaRoutes = createMediaRoutes(…)` 的变量名与处理器名都要对上。 */
 let appSrcCache = null;
 const appSrc = () => (appSrcCache || (appSrcCache = S.read('server/app.js')));
+/* 路由装配与分发表住在 server/routes/dispatch.js：表与工厂变量都从那一份读，
+   注入对账的调用点则 app.js 与 dispatch.js 两处都扫（预期不变，只换读取路径）。 */
+let dispatchSrcCache = null;
+const dispatchSrc = () => (dispatchSrcCache || (dispatchSrcCache = S.read('server/routes/dispatch.js')));
 function dispatchBlock() {
-  const src = appSrc();
+  const src = dispatchSrc();
   const i = src.indexOf('const ROUTE_TABLE');
   if (i < 0) return null;
   const end = src.indexOf('\n];', i);
@@ -808,18 +812,18 @@ function dispatchBlock() {
    回空串当成功、回字符串当失败那种写法容易自己绕进去。 */
 function tableCheck(mod, handlers) {
   const block = dispatchBlock();
-  if (!block) return { why: 'server/app.js 里找不到 ROUTE_TABLE（分发又变回 if 链了？）' };
+  if (!block) return { why: 'server/routes/dispatch.js 里找不到 ROUTE_TABLE（分发又变回 if 链了？）' };
   const names = Object.keys(handlers).filter(n => typeof handlers[n] === 'function' && /^handle/.test(n));
   if (!names.length) return { why: '' };
   if (mod.standalone) {
     return new RegExp('\\b' + mod.standalone + '\\s*\\(').test(block)
       ? { why: '' } : { why: mod.standalone + ' 不在分发表里（这条路由从表上走不到）' };
   }
-  const m = new RegExp('const\\s+(\\w+)\\s*=\\s*' + mod.factory + '\\s*\\(').exec(appSrc());
+  const m = new RegExp('const\\s+(\\w+)\\s*=\\s*' + mod.factory + '\\s*\\(').exec(dispatchSrc() + '\n' + appSrc());
   if (!m) return { why: mod.factory + ' 的返回值没赋给变量（表判据读不出来，改成 `const x = createXRoutes({...})` 那种写法）' };
   /* 表里可能写 `x.handleData(...)`，也可能先把返回值解构成 `const { handleData } = x;`
      再在表里写裸名 —— 两种都算挂上了，只认前一种会把解构写法误报成 404。 */
-  const des = new RegExp('(?:const|let)\\s*\\{([^}]*)\\}\\s*=\\s*' + m[1] + '\\b').exec(appSrc());
+  const des = new RegExp('(?:const|let)\\s*\\{([^}]*)\\}\\s*=\\s*' + m[1] + '\\b').exec(dispatchSrc() + '\n' + appSrc());
   const bare = new Set(String(des ? des[1] : '').split(',')
     .map(s => s.trim().split(':').pop().trim()).filter(Boolean));
   const miss = names.filter(n => {
@@ -878,7 +882,7 @@ async function _runHit(mod, wiring, handlerName, handler, hit) {
    表面一切正常、实际整条新栈没跑起来。这一条钉住「确实能取到」。 */
 {
   const rs = fs.readFileSync(S.abs('server/routes/static.js'), 'utf8');
-  const app = fs.readFileSync(S.abs('server/app.js'), 'utf8');
+  const app = fs.readFileSync(S.abs('server/app/config.js'), 'utf8');
   const hasMjs = /mjs/.test(rs);
   ok('静态白名单认 .mjs（vendor 的 ESM 靠它）', hasMjs && /'\.mjs':\s*'text\/javascript'/.test(app));
 }
@@ -928,7 +932,7 @@ function declaredDeps(file, factory) {
     .filter(x => /^[A-Za-z_$][\w$]*$/.test(x)))];
 }
 function callSites() {
-  const src = appSrc();
+  const src = appSrc() + '\n' + dispatchSrc();
   const out = [];
   const re = /(?:const|let)\s+[\w$]+\s*=\s*(create[A-Z][\w$]*)\s*\(\s*\{/g;
   let m;
@@ -959,10 +963,16 @@ function injectionAudit() {
    只查「长得像配置」的那一批（app.js 顶层的 UPPER_SNAKE 常量），不做完整作用域分析：
    要防的就是「搬域时把函数搬走、配置名忘了一起解构」，查得准比查得全有用。 */
 function appConfigConsts() {
+  /* 配置名住在 app.js 与 app/ 各件的工厂里（拆分后）：两处都数，覆盖面不缩。 */
+  const files = ['server/app.js', ...fs.readdirSync(S.abs('server/app'))
+    .filter(f => f.endsWith('.js')).map(f => 'server/app/' + f)];
   const out = [];
-  const re = /(?:^|\n)(?:const|let)\s+([A-Z][A-Z0-9_]{2,})\s*=/g;
-  let m;
-  while ((m = re.exec(appSrc()))) out.push(m[1]);
+  for (const f of files) {
+    const re = /(?:^|\n)\s*(?:const|let)\s+([A-Z][A-Z0-9_]{2,})\s*=/g;
+    let m;
+    const src = S.read(f);
+    while ((m = re.exec(src))) out.push(m[1]);
+  }
   return [...new Set(out)];
 }
 /* 只数代码：注释与字符串里出现的那些名字不算「用了它」—— 界面文案里写「在 .env 里把
@@ -994,14 +1004,19 @@ function freeConfigAudit() {
   for (const file of S.serverSources().map(S.rel)) {
     if (file === 'server/app.js') continue;
     const src = codeText(S.read(file));
+    /* 声明名单从原文读：codeText 抹字符串时会被正则字面量里的引号带偏、整段吞掉声明。 */
+    const raw = S.read(file);
     const known = new Set();
-    for (const m of src.matchAll(/(?:const|let|var)\s+([A-Za-z_$][\w$]*)/g)) known.add(m[1]);
-    for (const m of src.matchAll(/function\s+([A-Za-z_$][\w$]*)/g)) known.add(m[1]);
-    /* 任何一份解构（`const { a, b } = deps;`、`const { x } = require(...)`）里的名字都算本地有 */
-    for (const m of src.matchAll(/(?:const|let|var)\s*\{([\s\S]*?)\}\s*=/g)) {
+    for (const m of raw.matchAll(/(?:const|let|var)\s+([A-Za-z_$][\w$]*)/g)) known.add(m[1]);
+    for (const m of raw.matchAll(/function\s+([A-Za-z_$][\w$]*)/g)) known.add(m[1]);
+    /* 任何一份解构（`const { a, b } = deps;`、`const { x } = require(...)`）里的名字都算本地有；
+       别名解构（`const { root: ROOT } = deps;`）本地名是冒号后那一枚，两边都登记。 */
+    for (const m of raw.matchAll(/(?:const|let|var)\s*\{([\s\S]*?)\}\s*=/g)) {
       for (const n of m[1].split(',')) {
-        const t = (n.split(':')[0].split('=')[0] || '').trim();
-        if (/^[A-Za-z_$][\w$]*$/.test(t)) known.add(t);
+        for (const part of n.split(':')) {
+          const t = (part.split('=')[0] || '').trim();
+          if (/^[A-Za-z_$][\w$]*$/.test(t)) known.add(t);
+        }
       }
     }
     /* 「用了它」必须是**裸标识符**：`deps.<名>` 这种属性访问读的是注入进来的那一份，

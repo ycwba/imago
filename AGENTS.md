@@ -34,11 +34,17 @@
 ```text
 proxy.js                  薄入口：默认 UV_THREADPOOL_SIZE=8，require server/app.js
 server/
-  app.js                  组合根：配置、依赖装配、路由分发
-  registry-config.js      供应商注册表 REGISTRY + 本机覆盖
+  app.js                  组合根：只按顺序装配依赖、接线
+  app/                    config 配置 / log 日志 / http 小件 / session 会话 /
+                          guard 护栏 / sys-status 体检 / server-host 服务器 / boot 启动收尾
+  registry-config.js      注册表装配与对外接口（allProviders 合并入口）
+  registry-data.js        供应商注册表 REGISTRY 声明数据（纯数据）
+  registry-custom.js / registry-prefs.js  本机覆盖：自定义接口 / 型号清单偏好
   relay-gate.js           按平台的在途转发闸与退避重试
   local-root.js           库根（本体住在哪）的唯一算法
-  local-assets-store.js   本机资产：落点 / 双身份 / 磁盘对账
+  local-assets-store.js   本机资产组合根：装配各域、对外接口（调用方只认这一处）
+  local-assets/           identity 身份与落点 / scan 磁盘扫描 / ledger 账 /
+                          adopt 对账认回 / actions 动作
   scan-worker.js          库根走树（worker 线程）：dirScan 的走树与 fid 算法唯一实现，主线程兜底共用
   file-safe.js            Node 侧文件名实现（与 web/ui/ui.js 同算法的登记例外）
   index-store.js          本机资产索引 journal（串行 update 队列）
@@ -52,9 +58,9 @@ server/
   security.js / outbound.js   同源、Cookie、出站护栏 / 出站 HTTP
   health.js / lock.js / zip.js
   providers/validate.js   供应商声明校验
-  routes/                 system / static / capabilities / registry / relay / outbound / local-assets /
-                          usage / cache / skills / fcpxml / pick-dir / asr / models / search /
-                          http（唯一 JSON 回包口径 sendJson / fail）
+  routes/                 dispatch 路由装配与分发表 / system / static / capabilities / registry /
+                          relay / outbound / local-assets / usage / cache / skills / fcpxml /
+                          pick-dir / asr / models / search / http（唯一 JSON 回包口径 sendJson / fail）
 shell.html                SPA 外壳（CSP、启动脚本、公共模块）
 web/
   app.js                  Vue 外壳：hash 路由 + KeepAlive + 页面预取
@@ -201,7 +207,7 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 - `/getfile` `/s3put` `/fetch` `/getv` 统一走 `takeOutboundUrl`；4xx/5xx 一律 no-store。
 
 ### 本机写盘
-- 产物落点由服务端算：`POST /local-assets` 与 `/from-url` 只问 `server/local-assets-store.js` 的 `bodyDirOf` / `newBodyPlace`；请求体的 `dir` 不参与。
+- 产物落点由服务端算：`POST /local-assets` 与 `/from-url` 只问存储层（`server/local-assets-store.js` 装配）的 `bodyDirOf` / `newBodyPlace`；请求体的 `dir` 不参与。
 - `/from-url` 先按地址或名字的扩展名判类型：文档类（srt/vtt/ass/txt/json…）400 拒收。
 - `POST /pick-dir` 必须异步 spawn；返回路径只在 `LOCAL_ONLY` 里。
 - 写盘前问余量 `whyNoSpace`；量不到一律放行。
@@ -211,7 +217,7 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 - 张数、上限、默认值、选项由声明提供；平台没声明的不画、不发。
 - 接口怪癖声明化：`pollVia` / `cancelMethod` / `noPromptField` / `idempotencyKey` / `topBools` / `shapeFields` / `template`。
 - 文字 AI 三类输入按型号判：`ModelPrefs.mediaOf` > 账号级旧开关 > `/models` 字段 > 注册表 > 不支持。设置入口在账号卡 → 型号面板 → 「这个型号能收的输入」。
-- 新平台只改 `server/registry-config.js` 的 `REGISTRY.providers`；结构变了 `REGISTRY.version` +1。
+- 新平台只改 `server/registry-data.js` 的 `REGISTRY.providers`；结构变了 `REGISTRY.version` +1。
 - 提示词素材引用语法由 provider 的 `refSyntax` 声明；资产存储由顶层 `REGISTRY.assetStore` 声明；型号数组字段由 `REGISTRY.modelList.fields` 声明。
 - 自定义供应商：一张账号卡 + 一组能力（`sk_custom` 的 `caps[]`），六档平级；密钥存 `sk_key_<条目 id>`。
 - 账号卡流归并按 `keyId`；型号偏好按 `<keyId>:<kind>` 分槽；余额取数只有 `sidebar.js` 的 `balRowOf` 一份。
@@ -315,7 +321,7 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 | 浏览器内 ASR | `asr-worker.js` + `asr-text.js` |
 | 用户目录 / 库根 | `server/user-dirs.js` / `server/local-root.js` |
 | 盘对账走树 / fid | `server/scan-worker.js`（worker 线程与主线程兜底共用同一枚） |
-| 本机资产落点 / 身份 | `server/local-assets-store.js` |
+| 本机资产落点 / 身份 | `server/local-assets-store.js` 组合根 + `server/local-assets/` 各域 |
 | 本机产物镜像 | `web/domain/local.js` 的 `wantSave` / `offer` / `pullPlan` |
 | 缩略图 / 切片缓存 | `/cache/{thumbs,slices}` |
 | 能力声明 | `Capabilities` |
@@ -477,7 +483,7 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 - 余额行两行（名字 + 金额 / 冻结 + 单位），每家一个状态点；本机产物行明细常驻、无开关。
 
 ## 服务端与路由
-- `server/app.js` 是组合根；每个路由只在自己的 `server/routes/*.js` 里实现。
+- `server/app.js` 是组合根（只装配接线，配置/日志/护栏/启动收尾在 `server/app/`）；路由装配与分发表在 `server/routes/dispatch.js`，每个路由只在自己的 `server/routes/*.js` 里实现。
 - 路由层 JSON 回包口径只有 `routes/http.js` 的 `sendJson` / `fail` / `noStore`（默认 no-store）。
 - 静态资源只放行根级单文件与 `web/` 子树；HTML 带 CSP、nosniff、Referrer-Policy；文本响应 brotli > gzip > 原文，ETag 末位带表示名。
 - brotli 在 listen 后预热（`warmStatic`，预算 4 秒、并发 4）；`proxy.js` 默认 `UV_THREADPOOL_SIZE=8`。
@@ -549,7 +555,7 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 4. 接 `spa:page` 与 `__spaRegister`。
 
 ### 新增供应商 / 动作 / 格式
-- 供应商：只改 `server/registry-config.js`；结构变了 `REGISTRY.version` +1。
+- 供应商：只改 `server/registry-data.js`；结构变了 `REGISTRY.version` +1。
 - 助手动作：`ACTS` + `ACTION_META`（`effect` / `route` 必填；`undo` 有意不给 = 真退不掉）；`TOOL_INPUT` 补形状；执行外壳 `ActionRegistry`。
 - 导入导出格式：导演台表 `web/domain/export-formats.js` 一行 + engine 一个 builder；纯拼装在 `web/director/*` 或 `web/domain/*`；缺失素材报数。
 - 项目文件与导出四档分开：项目文件带全部候选与剪辑状态，视频字节不进包。
@@ -569,7 +575,7 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 | 外壳 / 路由 / 生命周期 | `web/core/*.js` / `web/app.js` | 跨页桥走 `WBBridge` |
 | 新服务端路由 | `server/routes/<name>.js` | app.js 装配 + `LOCAL_ONLY` + e2e |
 | 新数据 / 存储 | `data-hub/state.js` 状态仓；独立账本才用 `index-store.js` | 原子重写 + sha256 + 快照 + 基线 |
-| 新供应商 | `server/registry-config.js` | `validate.js` + 判据 |
+| 新供应商 | `server/registry-data.js` | `validate.js` + 判据 |
 | 新导演台纯算法 | `web/director/<domain>.js` | engine 只调用 + `tests/director-<domain>.mjs` |
 | 新助手动作 | `chat-tools.js` 的 `ACTS` + `ACTION_META` | `TOOL_INPUT` + e2e |
 | 新 Skill | `skills/<id>/SKILL.md` | frontmatter，内置正文与 `TextAI.DEF` 同源 |

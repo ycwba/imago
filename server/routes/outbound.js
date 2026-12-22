@@ -1,7 +1,7 @@
 /* 出站字节通道：/getfile（转存取回）、/s3put（流式上传）、/asset（本机优先）、/fetch、/getv。
    每条都只走 takeOutboundUrl 的护栏；这里只做请求分发与流。
    /asset、/getv、/fetch 在云端取不到时还要退回本机那一份（判据都在本机账里，
-   见 server/local-assets-store.js 的 localEntryByUpstream / localEntryByPlatformId）。 */
+   见 server/local-assets/ledger.js 的 localEntryByUpstream / localEntryByPlatformId）。 */
 'use strict';
 
 function createOutboundRoutes(ctx) {

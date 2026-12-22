@@ -97,7 +97,7 @@ desktop.ini
 
 # 库根指回项目内时的**用户作品本体**：顶层那一个与根下四类 + 提示词归档。
 # 名字跟着 server/user-dirs.js（AUTOSAVE_TOP_DIR = 成像 / PROMPTS_DIR_NAME = 提示词）与
-# server/local-assets-store.js 的类型表（图片 / 视频 / 音频 / 其他）；这几枚是当前的落点，
+# server/local-assets/identity.js 的类型表（图片 / 视频 / 音频 / 其他）；这几枚是当前的落点，
 # 斜杠钉在仓库根，不误伤 web/ 与 tests/ 里的同名子路径。
 /成像/
 /图片/

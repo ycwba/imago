@@ -51,12 +51,13 @@ function asRel(p) {
 function serverSources() {
   return walk(abs('server')).sort();
 }
-/* server/ 顶层（不含 routes/ 子目录）：路由 ctx 的注入点目前住在 app.js，
-   拆开后可能住在 wiring 一类的新文件里，所以只按「server 顶层任意文件」找。 */
+/* server/ 顶层（不含 routes/ 子目录）+ 路由装配那一份 dispatch.js：
+   路由 ctx 的注入点住在 app.js 与 routes/dispatch.js 两处，按这两处找。 */
 function serverTopLevel() {
   return fs.readdirSync(abs('server'), { withFileTypes: true })
     .filter(e => e.isFile() && e.name.endsWith('.js'))
     .map(e => 'server/' + e.name)
+    .concat(['server/routes/dispatch.js'])
     .sort();
 }
 

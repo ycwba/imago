@@ -129,7 +129,7 @@ assert.match(asrStore, /ROUTES\s*=\s*new Set\(\[.*'browser'/s, '服务端路线�
    404 文本 "not found"，报「expected magic word … found 6e 6f 74 20」。这两条是回归锁。 */
 const staticRouteSrc = fs.readFileSync(path.join(root, 'server', 'routes', 'static.js'), 'utf8');
 assert.match(staticRouteSrc, /\(html\|js\|cjs\|css\|wasm\|/, '静态扩展名白名单要含 wasm');
-const appMimeSrc = fs.readFileSync(path.join(root, 'server', 'app.js'), 'utf8');
+const appMimeSrc = fs.readFileSync(path.join(root, 'server', 'app', 'config.js'), 'utf8');
 assert.match(appMimeSrc, /['"]\.wasm['"]\s*:\s*['"]application\/wasm['"]/, 'MIME 表要有 .wasm → application/wasm');
 assert.match(staticRouteSrc, /writeHead\(404,\s*\{\s*'Cache-Control':\s*'no-store'\s*\}\)/,
   '静态 404 要 no-store（旧 404 不许被浏览器启发式缓存）');

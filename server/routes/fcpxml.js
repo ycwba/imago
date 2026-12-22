@@ -29,7 +29,7 @@ const ASSETS_MAX = 500;
 const MB = 1024 * 1024;
 const KEEP_PROJECTS = 20;          // 工程目录只留最近 20 个，更早的连目录一起收
 const KEEP_BUNDLES = 20;           // bundle 目录同样只留最近 20 个（与工程目录同口径）
-/* 与 local-assets-store.js 的 SKIP_DIR_NAMES 同一枚常量：工程目录在库根下，
+/* 与 local-assets/identity.js 的 SKIP_DIR_NAMES 同一枚常量：工程目录在库根下，
    但里面 media/ 的素材副本不该被资产库递归扫描当成新产物登记。 */
 const PROJECT_SUBDIR = FCPXML_PROJECT_DIR;
 const PROJECT_ID = /^[A-Za-z0-9_-]{1,64}$/;   // reveal 的输入校验（宽松：只挡分隔符与超长）
