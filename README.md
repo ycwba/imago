@@ -32,11 +32,11 @@
 
 ![素材库](docs/images/page_chars.png)
 
-### 我的收藏 —— 跨平台收藏与复用
+### 收藏 —— 跨平台收藏与复用
 
 把看中的候选跨平台收进同一个收藏夹，按类型筛选、紧凑或列表两种视图切换：
 
-![我的收藏](docs/images/page_favorites.png)
+![收藏](docs/images/page_favorites.png)
 
 ### 资产库 —— 本机与云端产物统一管理
 
@@ -58,12 +58,16 @@
 
 ![设置](docs/images/page_settings.png)
 
-### 深色主题 —— 工作台 / 设置
+### 深色主题 —— 导演台 / 工作台 / 用量 / 设置
 
-深色由浅色基色推导（安静深色：近黑底、中性灰阶、单一靛蓝强调）；主题三档与四套配色在
-设置页「外观与界面」切换：
+深色由浅色基色推导（安静深色：近黑底、中性灰阶、单一靛蓝强调，不写第二份色值）；
+主题三档与四套配色在设置页「外观与界面」切换：
+
+![导演台（深色）](docs/images/dark_director.png)
 
 ![工作台（深色）](docs/images/dark_studio.png)
+
+![用量（深色）](docs/images/dark_usage.png)
 
 ![设置（深色）](docs/images/dark_settings.png)
 
