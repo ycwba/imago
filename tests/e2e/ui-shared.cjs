@@ -96,9 +96,12 @@ const must = (cond, msg) => { ++n; if (!cond) throw new Error('第 ' + n + ' 项
     });
     must(strip.shown && strip.split === 0 && !strip.fixed && strip.stored == null,
       '生成态中栏底栏仍留着上下拖高控件或旧高度：' + JSON.stringify(strip));
+    /* 新摆法：左右栏是透明列、坐在页面容器卡上，底栏自带近白面板底；
+       判据只守「底栏不透明且与页面灰底分得开」，左栏透明或与底栏同色都算对。 */
     must(strip.bg !== 'rgba(0, 0, 0, 0)' && strip.bg !== 'transparent'
-      && strip.bg === strip.colBg && strip.bg !== strip.pageBg,
-      '生成态中栏底栏没有和左右栏同一张白底：' + JSON.stringify(strip));
+      && strip.bg !== strip.pageBg
+      && (strip.colBg === 'rgba(0, 0, 0, 0)' || strip.colBg === 'transparent' || strip.bg === strip.colBg),
+      '生成态中栏底栏没有面板底：' + JSON.stringify(strip));
     await page.eval(() => {
       const t = document.getElementById('trimBtn');
       if (t && !t.classList.contains('on')) t.click();
@@ -284,7 +287,8 @@ const must = (cond, msg) => { ++n; if (!cond) throw new Error('第 ' + n + ' 项
 
     await page.eval(() => window.GoPage.go('settings.html'));
     await page.waitFor(() => !!document.querySelector('.settings-page button[data-panel]'), 30000);
-    const inputPadding = await page.eval(() => getComputedStyle(document.querySelector('#cloudUrl')).paddingLeft);
+    await page.waitFor(() => !!document.querySelector('.settings-page input:not([type="checkbox"]):not([type="radio"])'), 30000);
+    const inputPadding = await page.eval(() => getComputedStyle(document.querySelector('.settings-page input:not([type="checkbox"]):not([type="radio"])')).paddingLeft);
     must(parseFloat(inputPadding) >= 8, '设置页文本输入框的公共内边距被页面复位抹掉');
     await page.eval(() => document.querySelector('.settings-page button[data-panel]').click());
     await page.waitFor(() => !!document.querySelector('.settings-page button[data-panel].active'));
