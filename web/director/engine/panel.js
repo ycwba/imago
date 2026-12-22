@@ -16,13 +16,14 @@ import { createPanelEditor } from './panel/editor.js';
 
 export function createPanel(E, document, window) {
   const S = {};
-  Object.assign(S,
-    createPanelModel(E, S, document, window),
-    createPanelAdv(E, S, document, window),
-    createPanelGate(E, S, document, window),
-    createPanelRefs(E, S, document, window),
-    createPanelLines(E, S, document, window),
-    createPanelEditor(E, S, document, window));
+  /* 逐域 assign：后建域在顶部从 S 解构先建域的出口，合并成一次多参 assign 时
+     全部工厂先于 assign 求值，S 还是空的，解构全是 undefined（批次 11 截图时实测抓到）。 */
+  Object.assign(S, createPanelModel(E, S, document, window));
+  Object.assign(S, createPanelAdv(E, S, document, window));
+  Object.assign(S, createPanelGate(E, S, document, window));
+  Object.assign(S, createPanelRefs(E, S, document, window));
+  Object.assign(S, createPanelLines(E, S, document, window));
+  Object.assign(S, createPanelEditor(E, S, document, window));
   const {
     installCapRepaint, shotModels, resolvedModel, SLOT_ROLE, ROLE_ZH, comboLabel,
     shotUsedRoles, shotRoleCounts, plannedTake, shotCombo, shotInputCaps,

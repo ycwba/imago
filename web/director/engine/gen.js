@@ -17,15 +17,16 @@ import { createGenRecover } from './gen/recover.js';
 
 export function createGen(E) {
   const S = {};
-  Object.assign(S,
-    createGenChainWait(E, S),
-    createGenPoll(E, S),
-    createGenSubmit(E, S),
-    createGenPlan(E, S),
-    createGenDialog(E, S),
-    createGenPolish(E, S),
-    createGenRun(E, S),
-    createGenRecover(E, S));
+  /* 逐域 assign：后建域在顶部从 S 解构先建域的出口，合并成一次多参 assign 时
+     全部工厂先于 assign 求值，S 还是空的，解构全是 undefined（批次 11 截图时实测抓到）。 */
+  Object.assign(S, createGenChainWait(E, S));
+  Object.assign(S, createGenPoll(E, S));
+  Object.assign(S, createGenSubmit(E, S));
+  Object.assign(S, createGenPlan(E, S));
+  Object.assign(S, createGenDialog(E, S));
+  Object.assign(S, createGenPolish(E, S));
+  Object.assign(S, createGenRun(E, S));
+  Object.assign(S, createGenRecover(E, S));
   const {
     voiceAssetBase, announceDoneCandidates, submitCandidate, drawShot, genBtnLabel,
     spawnCandidateShot, poller, resumeKeyframes, reconcilePendingPics,
