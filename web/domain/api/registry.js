@@ -206,7 +206,7 @@ function createApiRegistry(S) {
        全在 proxy.js 的 buildCustom 里（endpoints / create / list 都取自模板）。
        两边各拼一套就会出现「设置页看着挺好、下拉里那条是残缺的」。
        DataSync 把这一份镜像成 .data/sk_custom.json，代理读那个文件 —— 于是换机器、
-       云同步、整包备份都跟着数据文件走，不用另外登记。 */
+       整包备份跟着数据文件走，不用另外登记。 */
     customList() {
       try {
         const a = window.LS.json('sk_custom', []);
@@ -218,7 +218,7 @@ function createApiRegistry(S) {
     customSet(list) { return window.LS.set('sk_custom', JSON.stringify(list || [])); },
     customId() { return 'cus-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); },
     /* 删掉一家：清单里那条 + 它名下的密钥 / 停用勾选 / 万一存过的地址 / 型号偏好一起清。
-       只删清单会留下 `sk_key_cus-xxx` 这种没人认领的死数据，而且它跟着云同步出网。
+       只删清单会留下 `sk_key_cus-xxx` 这种没人认领的死数据，而且它跟着整包备份走。
        自填型号那一格以前没清：删掉之后它那份型号还留在盘上，而 keyId(null) 会兜底成
        'deepseek'，于是这份死数据在别处被读出来时表现成「别家凭空多出几个我填过的型号」。
        清单删不掉就整个收工（返回 false）：卡片还在但密钥没了，比「删一半」更难查。
@@ -229,7 +229,7 @@ function createApiRegistry(S) {
       /* 清干净这一家名下的每一把钥匙。
          `sk_model_` 是漏掉过的那一个：设置页按 `sk_model_<keyId>` 存
          型号，而设置导出又把 `sk_model_` 整段带出去 —— 删掉一家之后它的型号选择还留在盘上，
-         跟着导出/云同步跑到另一台机器；那边注册表里没有这个 keyId，这份死数据就没人认领了。 */
+         跟着导出跑到另一台机器；那边注册表里没有这个 keyId，这份死数据就没人认领了。 */
       ['sk_key_', 'sk_off_', 'sk_base_', 'sk_model_'].forEach(p => window.LS.del(p + id));
       if (window.LS.get('sk_text_prov') === id) window.LS.del('sk_text_prov');
       /* 「自己填的型号」与「隐藏了哪几个」现在住在同一份 `sk_model_prefs` 里、按 keyId 分格，

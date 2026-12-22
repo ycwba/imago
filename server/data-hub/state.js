@@ -17,9 +17,9 @@ const DATA_KEY_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const STATE_VERSION = 2;
 const BACKUP_VERSION = 2;
 const INTERNAL_PREFIX = '__';
-const CLOUD_STATE_KEY = '__cloud_state';
-const CLOUD_BASE_KEY = '__cloud_baseline';
-const LEGACY_INTERNAL = { '.cloud-state.json': CLOUD_STATE_KEY, '.cloud-baseline.json': CLOUD_BASE_KEY };
+/* 已删除功能的存量键：读到静默清理，不报错、不降级（旧 state / 旧包 / 旧文件都走这一份判据）。 */
+const isLegacyCloudKey = k => String(k).startsWith('__cloud_') || String(k).startsWith('sk_cloud_');
+const LEGACY_INTERNAL_FILES = new Set(['.cloud-state.json', '.cloud-baseline.json']);
 /* 代理自己的运行态，不属于业务键，迁移时不收、不删。 */
 const KEEP_FILES = new Set(['.cap-cache.json', '.session', '.proxy.lock']);
 const ABSENT_CODES = new Set(['ENOENT', 'ENOTDIR']);
@@ -28,9 +28,9 @@ const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex');
 const emptyState = () => ({ version: STATE_VERSION, updatedAt: Date.now(), checksum: '', keys: {} });
 /* ---------- 序列化碎片缓存 ----------
    state.json 是「改内存表 → 整包原子重写」：全包 stringify 把**每一个键的 body**都重新转义一遍，
-   sha256 再全量算一遍 —— 键越多、体越大，每次写越贵（ASR 任务账、skills、云状态都挂在这一条上）。
+   sha256 再全量算一遍 —— 键越多、体越大，每次写越贵（ASR 任务账、skills 都挂在这一条上）。
    body 绝大多数写一次读很多次：把「转义好的 body 片段」按键缓存，这次写过的那一枚才重新转义。
-   两串输出必须与 JSON.stringify 逐字节一致（checksum 兼容旧 state.json / 快照恢复 / 云同步指纹）；
+   两串输出必须与 JSON.stringify 逐字节一致（checksum 兼容旧 state.json / 快照恢复）；
    键的枚举序（整数样键在前、其余按插入序）由 Object.keys / entries 与 stringify 共用的那套规则保证。
    缓存有界：超了整表清空，下一次写回填 —— 只是退回老开销，不出错。 */
 const fragCache = new Map();
@@ -49,7 +49,7 @@ function bodyFragsOf(k, body) {
    **输出必须与老公式逐字节一致**：老公式是
      sha256('[' + sortedKeys.map(k => '[' + keyFrag + ',' + bodyFrag + ']').join(',') + ']')
    下面按同一顺序 update 同一批字节，摘要必然相同（hash.update 分段与一次喂入等价），
-   tests/data-hub.cjs 的 legacyChecksum 逐字节对照与云同步指纹因此都不受影响。 */
+   tests/data-hub.cjs 的 legacyChecksum 逐字节对照因此不受影响。 */
 const checksumOf = keys => {
   const h = crypto.createHash('sha256');
   h.update('[');
@@ -116,6 +116,15 @@ function createStateStore(opts) {
       return state;
     }
     state = v;
+    /* 存量兼容：旧 state 里的已删功能键当场摘掉并落盘；落盘失败只留内存清理，
+       下一次真写会带上，不为这件事把整仓判降级。 */
+    const legacy = Object.keys(state.keys).filter(isLegacyCloudKey);
+    if (legacy.length) {
+      const nextKeys = { ...state.keys };
+      for (const k of legacy) { delete nextKeys[k]; fragCache.delete(k); }
+      try { persist(nextKeys, legacy); }
+      catch (e) { state = { ...state, keys: nextKeys }; log('[data] 旧键清理落盘失败，下次写入再带：' + e.message); }
+    }
     return state;
   }
   /* 落盘成功才提交内存：先按候选表拼整包写盘，写成才换 state 并通知订阅者。
@@ -234,7 +243,7 @@ function createStateStore(opts) {
     let written = 0;
     const changed = [];
     for (const [k, v] of Object.entries(next || {})) {
-      if (!DATA_KEY_RE.test(k)) continue;
+      if (!DATA_KEY_RE.test(k) || isLegacyCloudKey(k)) continue;
       if (only && !only.includes(k)) continue;
       const body = v && typeof v === 'object' ? v.body : v;
       if (typeof body !== 'string' || body.includes(String.fromCharCode(0))) continue;
@@ -267,9 +276,14 @@ function createStateStore(opts) {
       catch (e) { throw new Error('迁移读不出 ' + f + '：' + e.message); }
       let st = null;
       try { st = fs.statSync(full); } catch { /* 文件刚好被删：用当前时间兜底 */ }
-      if (f.endsWith('.bak.json')) { legacyBaks[f] = body; toMove.push(f); continue; }
-      const rawKey = LEGACY_INTERNAL[f] || f.slice(0, -5);
-      if (!DATA_KEY_RE.test(rawKey)) continue;
+      if (f.endsWith('.bak.json')) {
+        if (!LEGACY_INTERNAL_FILES.has(f.replace(/\.bak\.json$/, '.json'))) legacyBaks[f] = body;
+        toMove.push(f); continue;
+      }
+      /* 已删功能的旧文件：不收进状态仓，文件随迁移一并清掉。 */
+      if (LEGACY_INTERNAL_FILES.has(f)) { toMove.push(f); continue; }
+      const rawKey = f.slice(0, -5);
+      if (!DATA_KEY_RE.test(rawKey) || isLegacyCloudKey(rawKey)) { if (isLegacyCloudKey(rawKey)) toMove.push(f); continue; }
       keys[rawKey] = { body, size: Buffer.byteLength(body), mtime: st ? st.mtimeMs : Date.now() };
       toMove.push(f);
     }
@@ -428,9 +442,8 @@ function createStateStore(opts) {
     pauseSnapshots(fn) { snapshotsPaused = true; try { return fn(); } finally { snapshotsPaused = false; } },
     revision() { return rev; },
     subscribe(fn) { subscribers.add(fn); return () => subscribers.delete(fn); },
-    CLOUD_STATE_KEY, CLOUD_BASE_KEY,
   };
 }
 
 module.exports = { createStateStore, DATA_KEY_RE, INTERNAL_PREFIX,
-  CLOUD_STATE_KEY, CLOUD_BASE_KEY, BACKUP_VERSION, absent, sha256 };
+  isLegacyCloudKey, BACKUP_VERSION, absent, sha256 };

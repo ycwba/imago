@@ -670,7 +670,7 @@ window.pageSizeOf = k => {
    （syncOf / exportOf / keepOf / assistOf）。三节是：
      · rows     —— 界面偏好（上面这批），默认同步 / 进导出 / 助手可改；
      · setRows  —— 设置页「一行一个控件」的普通设置（网络 / 产物存放 / 助手 / 润色），
-                   默认进设置导出、不进云同步、助手默认不能改；
+                   默认进设置导出、不进 .data 镜像、助手默认不能改；
      · families —— 不是「一行一个控件」、但同步 / 导出 / 恢复默认 / 助手白名单要认得出的键族
                    （数据本体、供应商与型号、分页、导演台与工作台的界面状态、缓存），
                    三项默认都是「不动数据」，要动就逐条写。
@@ -817,7 +817,7 @@ window.UI_PREFS = {
     { prefix: 'sk_polish_', sync: 1, export: 1 },
     /* 网络与刷新：sk_net_timeout / sk_net_retry 在这一族里（sk_poll_sec 在 setRows） */
     { prefix: 'sk_net_', sync: 1, export: 1 },
-    /* 导演台「这一家的高级参数面板关着」这类本机界面状态：进导出，不跟云同步 */
+    /* 导演台「这一家的高级参数面板关着」这类本机界面状态：进导出，不进 .data 镜像 */
     { prefix: 'sk_dir_', sync: 0, export: 1 },
     /* 本机资产库根：代理要读的那一份（恢复默认也不清） */
     { key: 'sk_local_dir', sync: 1, export: 1, keep: 1 },
@@ -828,18 +828,10 @@ window.UI_PREFS = {
     /* 「只补开启之后生成的」那个起点时刻：跟 scope 一起走，否则换台机器一拉就整批补。
        它是游标不是设置，不进设置导出。 */
     { key: 'sk_media_local_since', sync: 1 },
-    /* 云同步三格与两个附带开关：只在本机（页面填了就压过 .env，换机器带过去等于替人做主），
-       也不进导出。地址 / 账号 / 密码算凭据，导出时不带。 */
-    { key: 'sk_cloud_url', secret: 1 },
-    { key: 'sk_cloud_user', secret: 1 },
-    { key: 'sk_cloud_pass', secret: 1 },
-    { key: 'sk_cloud_keys' },
-    { key: 'sk_cloud_prompts' },
-
     /* —— 分页与分栏 —— */
     { prefix: 'page_mode_', sync: 1, export: 1, assist: 'page' },
     { prefix: 'page_size_', sync: 1, export: 1, assist: 'page' },
-    /* 导演台 / 工作台 / 素材库调出来的界面状态：进导出，不跟云同步（窗口尺寸各台不一样）。
+    /* 导演台 / 工作台 / 素材库调出来的界面状态：进导出，不进 .data 镜像（窗口尺寸各台不一样）。
        下面两条精确键要先于 dir_ 那一族被认出来：dock_h 是写错变量名留下的死值、
        ws_unload 是整个工作区的救生包 —— 两个都不算设置，导出也不带。 */
     { key: 'dir_dock_h', sync: 0, export: 0 },
@@ -849,7 +841,7 @@ window.UI_PREFS = {
     { key: 'dir_cand_expand', sync: 1, export: 1 },
     { key: 'dir_muted', sync: 1, export: 1 },
     /* 整族兜底（导演台 / 工作台 / 素材库各自的界面状态）。dir_img / dir_video / dir_audio /
-       dir_render 是**本机磁盘路径**，换台机器就不成立，所以整族只进导出、不跟云同步。 */
+       dir_render 是**本机磁盘路径**，换台机器就不成立，所以整族只进导出、不进 .data 镜像。 */
     { prefix: 'dir_', sync: 0, export: 1 },
     { key: 'wb_split', sync: 1, export: 1 },
     { key: 'sb_bal_show', sync: 1, export: 1 },
@@ -965,11 +957,11 @@ window.UI_PREFS = {
    ---------------------------------------------------------------------------
    为什么要有它：localStorage / IndexedDB 是「浏览器私有且随时可能被清掉」的 —— 清一次浏览器数据、
    换浏览器、开无痕，工作区和设置就没了。这里把业务数据同时写一份到项目目录 .data/ 下的 JSON 文件，
-   于是它看得见、能备份、也能被云盘或 /cloud 同步。
+   于是它看得见、能备份。
      · mirror(key, body)  写完 localStorage 后顺带写一份到服务器（提前 800ms 合并突发写）
      · boot()             启动时和服务器比时间戳：谁新用谁（服务器新 → 覆盖本地并刷新一次）；
                           本地有而服务器没有（首次启用）也会补传上去
-     · pushAll()/pullAll()  手动全量推/拉（设置页按钮与云同步前用）
+     · pushAll()/pullAll()  手动全量推/拉（设置页按钮）
    ========================================================================== */
 
 
@@ -1030,7 +1022,7 @@ async function migrateRenamedKeys() {
    旧键清理 —— 一次性，删掉「功能已经改了、键却还留着」的那批
    ---------------------------------------------------------------------------
    这些键**现在没有任何一处代码在读**了。留着不只是占地方：① 每次同步都要带着它们跑一趟；
-   ② 整包备份 / 云同步会把它们一起带走，换台机器又是一份死数据；③ 让人以为
+   ② 整包备份会把它们一起带走，换台机器又是一份死数据；③ 让人以为
    「这些设置还在管用」，去改一个改了也没人看的地方。
    每一项为什么作废都写在后面 —— 以后再删掉一个功能，照着加一行，别让它再攒起来：
      · page_mode_image / page_mode_video / page_mode_audio 与 page_size_ 同名三项 ——
@@ -1055,7 +1047,7 @@ async function migrateRenamedKeys() {
      · sk_polish_drama_story / _split / _prop / _video / _open / _subshot / _retouch /
        _camera / _look / _scenedesc / _propdesc —— 那 11 条是拍短剧页的 AI 指令，
        页面删了之后指令本身也从 TextAI.DEF 里删了，设置页那一张卡不再列它们。
-       用户改过的文案留着也没人读，跟着云同步整包带走还是一份死数据。
+       用户改过的文案留着也没人读，跟着整包带走还是一份死数据。
    两处都要清：localStorage 里的本体，和 `.data/` 里那份镜像。
    镜像走 `DELETE /data/<键>?nobak=1`（代理删东西默认留一份 .bak，这条路**特意绕开**）：
    这几个键是「已经宣告作废」的，为它们留后悔药只会让设置页的「备份清单」里永远挂着
@@ -1134,6 +1126,9 @@ const LEGACY_KEYS = [
   'sk_model_vframe_n',
   'model3d_handoff',
   'sk_model3d_reuse',
+  /* 已删除的远端同步配置五格（2026-12-22）：地址 / 账号 / 应用密码 / 两个附带开关
+     再没有读者；本机与 .data 镜像两处一起清，密码不留在盘上。 */
+  'sk_cloud_url', 'sk_cloud_user', 'sk_cloud_pass', 'sk_cloud_keys', 'sk_cloud_prompts',
 ];
 async function sweepLegacyKeys() {
   if (!window.Store || !Store.available) return;

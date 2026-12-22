@@ -707,14 +707,14 @@ export function createChatRender(deps) {
           w.appendChild(who);
           /* 空态的第一颗不是问句，是一颗**能立刻拿到答案**的按钮：
              新用户点开抽屉看到六颗问句，得自己猜「我该问什么」；
-             而 `doctor` 那份体检（代理在不在线、哪家真能用、这个浏览器能不能出片、云同步配没配）
+             而 `doctor` 那份体检（代理在不在线、哪家真能用、这个浏览器能不能出片）
              写得很全却只有模型能调 —— 用户没有界面入口。
              这颗走的是现成那条 send（照样经文字 AI 那条路，拿到的是一份**说人话**的体检结论），
              不另搭一套：另搭一套就会与 doctor 那份判据走样。 */
           const dr = document.createElement('button');
           dr.className = 'ac-qi ac-dr';
           dr.textContent = '先体检这台机器';
-          dr.title = '代理在不在线、哪几家能用、导出条件、云同步';
+          dr.title = '代理在不在线、哪几家能用、导出条件';
           dr.onclick = () => send('先给我做一次这台机器的体检，告诉我缺什么、每样怎么补');
           w.appendChild(dr);
           const q = document.createElement('div');

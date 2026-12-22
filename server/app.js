@@ -14,7 +14,7 @@ const { safeOutboundUrl, baseKeyOf, guardOutboundUrl } = require('./security.js'
 const { outboundProxy, upRequest, failUpstream, anyRequest, destroyAgents, startProxyWatcher } = require('./outbound.js');
 const { createHealth } = require('./health.js');
 const { acquire: acquireInstanceLock } = require('./lock.js');
-/* 数据落盘、备份、云同步、提示词归档与两条通道的设置都在 server/data-hub.js（组合根）与 server/data-hub/ 各域：
+/* 数据落盘、备份、提示词归档与两条通道的设置都在 server/data-hub.js（组合根）与 server/data-hub/ 各域：
    盘上只有 state.json 与 backup.json 两份，/data/<key> 是前者的逻辑视图。 */
 const { createDataHub, atomicWrite } = require('./data-hub.js');
 const { validateProviders, validateAssetStore, validateInterfaceShapes } = require('./providers/validate.js');
@@ -131,9 +131,9 @@ const pad2 = n => String(n).padStart(2, '0');
 const dayPart = d => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
 const dirStamp = d => dayPart(d) + '_' + pad2(d.getHours()) + '-' + pad2(d.getMinutes()) + '-' + pad2(d.getSeconds());
 const timeText = d => dayPart(d) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
-/* 数据、备份、云同步、归档与通道设置的唯一实现：盘上只有 state.json 与 backup.json。 */
+/* 数据、备份、归档与通道设置的唯一实现：盘上只有 state.json 与 backup.json。 */
 const dataHub = createDataHub({
-  root: ROOT, log, readBody, safeDecode, anyRequest, guardOutboundUrl,
+  root: ROOT, log, readBody, safeDecode,
   localRoot, fileSafe, dirStamp, timeText,
   localAssetEntry: id => localAssetEntry(id),
   applyAssetsIndex: text => {
@@ -144,8 +144,8 @@ const dataHub = createDataHub({
 });
 const {
   dataDirPath, dataFileOf, dataList, dataWriteRaw, readKey,
-  handleData, handleCloud, handlePrompts, handleBackup,
-  skillsStore, asrStore, searchStore, promptsStore, cloudStore, cloudState, cloudStateLoad,
+  handleData, handlePrompts, handleBackup,
+  skillsStore, asrStore, searchStore, promptsStore,
 } = dataHub;
 /* 注册表的两份本机覆盖读状态仓里的键，所以在 dataHub 之后装配。 */
 const registryConfig = createRegistryConfig({ readKey, safeOutboundUrl });
@@ -205,7 +205,7 @@ const dispatch = createDispatch({
   guardOutboundUrl, safeOutboundUrl, baseKeyOf, upRequest, anyRequest, failUpstream,
   keyOf, dataDirPath, dataFileOf, readKey, fileSafe,
   asrStore, searchStore, skillsStore,
-  handleData, handleCloud, handlePrompts, handleBackup,
+  handleData, handlePrompts, handleBackup,
   allProviders, customNotice, modelPrefsNotice, MODEL_PREFS_KEY,
   resolveSrc, downloadTo, assetInfoOf, assetStore, assetUrlCache,
   listCache, detailCache, listInflight, detailInflight,
@@ -221,9 +221,9 @@ const { handleRequest, asrRoutes, cacheRoutes, relayStatus,
 const { SERVERS, makeServer, afterFirstResponse, runBootHeavy, server } =
   createServerHost({ log, noteFault, handleRequest, BOOT_T0 });
 
-/* 启动收尾：云同步结果读回、声明校验、单实例锁、预热、监听、退出兜底。 */
+/* 启动收尾：声明校验、单实例锁、预热、监听、退出兜底。 */
 startAppBoot({
-  cloudStateLoad, cloudState, log, REGISTRY,
+  log, REGISTRY,
   validateProviders, validateAssetStore, validateInterfaceShapes,
   acquireInstanceLock, dataDirPath, PORT, cacheRoutes, startProxyWatcher,
   ROOT, server, BIND, BIND_LAN, bindAddrText, isLoopbackAddr, keyOf,

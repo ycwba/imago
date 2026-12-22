@@ -3,7 +3,7 @@
 (function () {
   /* 整包备份的格式版本：导出写它、导入只认它。
      v2 起包里多一段 `server`（/backup/export 出的整份状态快照：业务键、资产索引、
-     提示词归档、云同步状态与基线），所以「本机数据文件」也跟着包走 —— v1 那种只带
+     提示词归档，不含密钥），所以「本机数据文件」也跟着包走 —— v1 那种只带
      浏览器 localStorage/IndexedDB 的包不是一份完整备份。旧形状一律拒绝，不做双读兼容。 */
   const PACK_VERSION = 2;
   /* 哪些键跟着 `.data` 走只由 ui.js 的 UI_PREFS 答（三节声明 + 显式标记）。
@@ -175,7 +175,7 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushKeepalive(); });
   /* 从服务器写回本地的值不要再镜像一次：钩子会把刚拉下来的内容又 PUT 回服务器，
      于是「只是拉了一份一样的数据」也把服务器文件的 mtime 顶新 ——
-     另一台机器据此以为云端更新，两边的新旧关系被自己搅乱，还会白白多发 N 个请求。 */
+     两边的新旧关系被自己搅乱，还会白白多发 N 个请求。 */
   let selfWrite = false;
   function localSet(key, value) {
     selfWrite = true;
@@ -230,9 +230,9 @@
         return (d && d.data) ? d.data : null;
       } catch { return null; }
     },
-    /* 云端拉取之后必须让 boot() 再跑一次：它按「每页每会话只跑一次」防循环，
-       而「从云端下载 → 刷新页面」正是在同一会话里发生的 —— 不清这个标记，
-       刚拉下来的数据不会进浏览器（页面看起来像没同步）。 */
+    /* 数据文件恢复 / 整包导入之后必须让 boot() 再跑一次：它按「每页每会话只跑一次」防循环，
+       而「恢复 → 刷新页面」正是在同一会话里发生的 —— 不清这个标记，
+       刚恢复的数据不会进浏览器（页面看起来像没恢复）。 */
     resetBootFlags() {
       try {
         for (let i = sessionStorage.length - 1; i >= 0; i--) {
@@ -241,12 +241,12 @@
         }
       } catch {}
     },
-    /* 立即把所有待发送的写推上去（设置页/云同步前调用） */
+    /* 立即把所有待发送的写推上去（设置页手动推 / 整包导出前调用） */
     async flush() {
       const jobs = [...pending.entries()];
       pending.clear();
       let n = 0;
-      /* 一次性 flush 里常有几把键同时到期（用量 / 余额 / 任务账 / 云状态各写各的）。
+      /* 一次性 flush 里常有几把键同时到期（用量 / 余额 / 任务账各写各的）。
          有值的键攒成一批走 /data/batch —— 服务端对整批只留一次快照、只整包重写一次 state.json；
          逐把 putData 会让 11MB 的文件重写 N 遍，正是「不操作也周期性卡一下」的一笔大头。 */
       const batch = [];
@@ -254,7 +254,7 @@
       for (const [key, job] of jobs) {
         if (job.t) clearTimeout(job.t);
         /* 队列里的内容已经不是本机当前值了（期间用户又写过，或者 boot 刚从服务器拉回更新的一份）
-           → 这条任务过期，直接丢掉：再发会把较旧的内容盖到较新的上面（云端那份还会被顶掉）。
+           → 这条任务过期，直接丢掉：再发会把较旧的内容盖到较新的上面。
            判据同样走 diverged（workspace 那类本机没有值的键要放行，见那里的说明）。 */
         if (diverged(job.key || key, job.body)) continue;
         if (job.body == null) dels.push([key, job]);
@@ -372,7 +372,7 @@
           const sameSize = Math.abs(srv.size - byteLen(localRaw)) <= 1;
           /* 本地明确比数据文件新 → 这是**上次没发出去的写**（代理当时没启动 / 关页面时来不及 /
              重试也用完了）。以前这里只是「保留本地的」然后什么都不做，于是 .data/ 永远停在旧内容，
-             云同步、换机器、备份拿到的都是那份旧的 —— 现在顺手补传一次。
+             换机器、备份拿到的都是那份旧的 —— 现在顺手补传一次。
              （只有带 ts 的信封格式能判出来；纯字符串的值 ts=0，不参与这条，交给写钩子。） */
           if (localTs && localTs > srv.mtime + TOL) {
             try { await putData(key, localRaw); repaired++; } catch (e) {}
@@ -445,11 +445,11 @@
     },
 
     /* ---------- 整包备份 / 恢复（方案 C，v2）----------
-       把「这台机器上的全部数据」打成一个 JSON：
-         · localStorage 里参与同步的业务键（含密钥，导出时会明确提示）
+       把「这台机器上的全部数据」打成一个 JSON（不含密钥，导入后需重填）：
+         · localStorage 里参与同步的业务键（密钥键不带，判据 UI_PREFS.secretOf）
          · IndexedDB：导演台工作区、本地导入的视频、收藏的本地文件、音色复刻的参考音频
-         · server：/backup/export 出的服务端整份快照（state.json 的所有业务键、
-           资产索引、提示词归档正文、云同步状态与基线），带 sha256 校验和
+         · server：/backup/export 出的服务端整份快照（state.json 的业务键、
+           资产索引、提示词归档正文，服务端同样剥密钥），带 sha256 校验和
        本地文件（Blob）按需打包：只导出数据时跳过，打包文件时转成 base64。
        提示词归档不再另走 PromptLog 导出第二份 —— 服务端快照里已经带了，恢复时同名的不覆盖。
        要带哪几个库来自 Kv 的登记表（backup:true 的那些），这里不再抄一遍库/表名。 */
@@ -537,13 +537,14 @@
         + '将覆盖本机设置与数据 ' + lsKeys.length + ' 项、服务端业务键 ' + serverKeys + ' 项、'
         + '本地文件 ' + rows + ' 条（' + tables.length + ' 张表）；'
         + '提示词归档 ' + prompts + ' 份（同名不覆盖）；'
-        + '不在备份里的当前数据 ' + kept + ' 项会保留，不会被删。'
+        + '不在备份里的当前数据 ' + kept + ' 项会保留，不会被删；'
+        + '包里若有密钥与已删功能的旧配置会被忽略，本机密钥不被覆盖。'
         + '导入前会先校验服务端快照的校验和，对不上就一项都不写。';
       return { ls: lsKeys.length, tables: tables.length, rows, prompts, serverKeys, kept, text };
     },
     /* 导出整包。includeBlobs=false 时只带数据（体积小、够恢复设置与工作区）。
-       服务端那一段**恒带**：state.json 的所有业务键、资产索引、提示词归档正文、
-       云同步状态与基线都在里面，带 sha256 校验和。少这一段就不算整包 ——
+       服务端那一段**恒带**：state.json 的业务键、资产索引、提示词归档正文
+       都在里面（不含密钥），带 sha256 校验和。少这一段就不算整包 ——
        宁可导出失败，也不吐出一个「看起来成功、恢复时才发现缺一半」的包。 */
     async exportAll(includeBlobs) {
       const r = await this.backupCall('export');
@@ -551,8 +552,11 @@
       if (!r || !r.ok || !srv || srv.version !== PACK_VERSION || typeof srv.checksum !== 'string') {
         throw new Error('服务端快照读不出来或版本不对，已中止导出');
       }
+      if (r.containsSecrets !== false) throw new Error('服务端快照仍标注含密钥（代理版本太旧），已中止导出');
       const ls = {};
       for (const k of this.localKeys()) {
+        if (window.UI_PREFS && window.UI_PREFS.secretOf(k)) continue;   // 整包不含密钥
+        if (k.startsWith('sk_cloud_')) continue;                          // 已删功能的存量配置不带
         const v = window.LS.get(k);
         if (v != null) ls[k] = v;
       }
@@ -575,6 +579,8 @@
       const srv = await this.backupCall('import', { pack: pack.server });
       let nLs = 0, nIdb = 0, failed = 0;
       for (const [k, v] of Object.entries(pack.localStorage || {})) {
+        /* 旧包兼容读入、忽略密钥部分：密钥键与已删功能的存量配置不写回本机。 */
+        if ((window.UI_PREFS && window.UI_PREFS.secretOf(k)) || k.startsWith('sk_cloud_')) continue;
         try { localStorage.setItem(k, v); nLs++; }
         catch (e) { failed++; console.warn('[DataSync] 恢复 ' + k + ' 失败：', e.message); }
       }

@@ -1,6 +1,6 @@
 /* 素材库 · 存储键 / 小工具 / 设置项 SET，门面装配见 ../chars.js。 */
 export function createCharsBase(S) {
-  /* ---------- 存储键（都在 ui.js 的同步名单里，跟着云同步走）----------
+  /* ---------- 存储键（都在 ui.js 的同步名单里，跟着 .data 镜像走）----------
      本模块只认新名；旧名的兼容与搬运全在 ui.js 那一站，别在这里再加一层回退。 */
   const K_CHARS = 'char_lib';           // 素材库
   /* 空分组名单。素材条目自己带 group，名单原本只从条目里现算；新建组时还没有条目，
@@ -37,7 +37,7 @@ export function createCharsBase(S) {
   /* 素材库整份读盘缓存：库里每条都带 faces / assets / bio / look，一条几百 KB 很常见，
      而页面每画一张卡就要重新 `getItem` + `JSON.parse` 一遍（一次 render 要解析 4 + 卡片数 次）。
      写盘与别的标签页改过时立刻作废（`writeLib` 与下面的 storage 监听）；
-     另加 2 秒软过期，兜住「别处直写 localStorage」那条路（云同步写回不走本标签页的 storage 事件）。
+     另加 2 秒软过期，兜住「别处直写 localStorage」那条路（数据文件恢复写回不走本标签页的 storage 事件）。
      ⚠ 返回的是**同一份引用**：本文件里直接改元素的地方都是「改了立刻 writeLib」；
      新加「读出来 → 改 → 不写」的路径时别拿它当私有副本。 */
   let _libCache = null, _libAt = 0;

@@ -3,16 +3,16 @@
    域内自有状态仍住各域工厂里，不进这一份。 */
 export const EF = window.ExportFormats;   // 导出格式表（web/domain/export-formats.js）：枚举 / 文案 / 校验都从它来
 
-export const KEY = 'ai_chat';                 // 对话记录（Store 信封，跟着云同步走）
+export const KEY = 'ai_chat';                 // 对话记录（Store 信封，跟着 .data 镜像走）
 export const K_XY = 'ai_chat_xy';             // 悬浮球位置（{x,y}，拖动结束才落盘）
 export const K_FILES = 'ai_chat_files';       // 附件的「身份」：名字 / 类型 / 本机资产地址（字节要么在本机资产里，要么是文本快照）
 export const K_REFS = 'ai_chat_refs';         // 拖进来的素材引用：号 / 地址 / 类型（字节不预取，助手要看时自己取）
 export const K_AUTO = 'ai_chat_auto';         // 「执行前不用我点确认」：只跳过那一下点击，校验与卡片照旧
 export const K_SNAP = 'ai_chat_snap';         // 「拖到边上就吸住」（默认开；设置页那一项关掉 = 存 '0'）
 export const K_WATCH = 'ai_chat_watch';       // 助手提交、还在等结果的任务 + 球上没看的条数（本机的事，不出网）
-export const K_W = 'ai_chat_w';               // 抽屉宽度（本机窗口的事，不跟着云同步）
+export const K_W = 'ai_chat_w';               // 抽屉宽度（本机窗口的事，不进 .data 镜像）
 export const K_H = 'ai_chat_h';               // 浮窗高度（同上；固定档撑满，不用它）
-export const K_DOCK = 'ai_chat_dock';         // 固定到右侧（把页面挤到左边）；本机窗口的事，不跟云同步
+export const K_DOCK = 'ai_chat_dock';         // 固定到右侧（把页面挤到左边）；本机窗口的事，不进 .data 镜像
 export const K_NOTICE = 'ai_chat_notice';     // 「出结果弹系统通知」：要浏览器授权，授权按钮在设置页那一卡
 export const K_REF_SEND = 'ai_chat_ref_send'; // 「引用发给助手时带哪些字段」：默认全带，设置页「AI 助手」那张卡上改
 /* 这一档只裁**给模型看的那份清单**（refBlock）：

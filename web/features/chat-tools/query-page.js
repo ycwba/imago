@@ -5,7 +5,7 @@ export function createChatToolsQueryPage(S) {
     doctor: {
       arg: '{ "verify": true }（可选：真去问一次文字 AI 的密钥。只打余额 / 账户接口，不建任务）',
       doc: '一键体检：代理在不在线、版本新不新；四类平台各有几家**真能用**（密钥在本机还是服务端 .env）、哪几家被停用、设置页添加失败被丢掉的那几家；'
-        + '数据目录 / 提示词归档 / 本机资产库读不读得动；**这个浏览器能不能出成片**（WebCodecs / H.264 / AAC）、三个落盘目录可不可写；云同步配没配；助手自己的三个开关与浏览器通知授权。'
+        + '数据目录 / 提示词归档 / 本机资产库读不读得动；**这个浏览器能不能出成片**（WebCodecs / H.264 / AAC）、三个落盘目录可不可写；助手自己的三个开关与浏览器通知授权。'
         + '用户说「怎么什么都没出来」「为什么提交不了」「导不出成片」「哪里配错了」先跑这一条，再按它说的那一项去修',
       async run(a) {
         let r = null;
@@ -72,15 +72,6 @@ export function createChatToolsQueryPage(S) {
         catch (e) { out.本机资产 = '读不到：' + cap(errText(e), 120); }
         try { const pl = window.PromptLog ? await PromptLog.list() : null; out.提示词归档 = pl ? { 条数: pl.count, 目录: pl.dir } : '没加载归档模块'; }
         catch (e) { out.提示词归档 = '读不到：' + cap(errText(e), 120); }
-        try { const c = await Net.json('/cloud/status', { timeout: 8000, retry: 0 });
-          /* 「配没配」有两处：本机这份（sk_cloud_*，只在设置页填过才有）与服务端 .env。
-             只看一处就会出现「助手说没配云，其实另一台机器一直在同步」。 */
-          const local = !!localStorage.getItem('sk_cloud_url');
-          out.云同步 = { 本机填过地址: local ? (localStorage.getItem('sk_cloud_url') || '') : '没有（只在本机用也行）',
-            服务端env: c.envConfigured ? '配了' : '没配',
-            上次: (c.lastAt ? when(c.lastAt) + ' · ' + (c.lastResult || '') : '还没同步过'),
-            待处理冲突: (c.conflicts || []).length + ' 条（有冲突要在设置页「数据与备份」二选一，助手不替你选）' }; }
-        catch (e) { out.云同步 = '读不到状态：' + cap(errText(e), 120); }
         if (a && (a.verify === true || a.verify === 'true' || a.deep)) {
           const tp = TextAI.prov(r);
           out.文字AI密钥 = tp ? (await TextAI.verifyKey(r, tp)).text : '没有文字 AI 供应商可验';

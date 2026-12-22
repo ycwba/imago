@@ -406,7 +406,6 @@ const FAKES = {
   renderDir: () => tmpDir('renders'),
   maxAssetBytes: () => 5 * 1024 * 1024,
   maxBundleBytes: () => 20 * 1024 * 1024,
-  promptCloudDir: () => () => tmpDir('prompts'),
   promptFileList: () => () => [],
 };
 /* 全大写常量没登记到就按名字给个中性值（*_MAX / *_TTL / *_KEY 那些） */
@@ -484,7 +483,7 @@ const MODULES = [
   { file: 'server/routes/search.js', factory: 'createSearchRoutes', fakes: { providers: () => ALL_PROVIDERS } },
   { file: 'server/routes/cache.js', factory: 'createCacheRoutes' },
   { file: 'server/routes/static.js', standalone: 'handleStatic' },
-  /* 数据、备份、云同步、归档收成一份 data-hub：只剩一个注入点、一张用例表。
+  /* 数据、备份、归档收成一份 data-hub：只剩一个注入点、一张用例表。
      每条用例点名 handler，免得同一个 file 键写三遍互相覆盖（只有最后一份生效）。 */
   { file: 'server/data-hub.js', factory: 'createDataHub' },
 ];
@@ -672,8 +671,6 @@ const HITS = {
     { url: '/data/bad%20key', handler: 'handleData' },
     { url: '/prompts', handler: 'handlePrompts' },
     { url: '/prompts/find', method: 'POST', body: JSON.stringify({ ids: ['p1'] }), handler: 'handlePrompts' },
-    { url: '/cloud/status', handler: 'handleCloud' },
-    { url: '/cloud/sync', method: 'POST', body: JSON.stringify({}), handler: 'handleCloud' },
     { url: '/backup/status', handler: 'handleBackup' },
     { url: '/backup/export', handler: 'handleBackup' },
     { url: '/backup/verify', method: 'POST', body: '{}', handler: 'handleBackup' },

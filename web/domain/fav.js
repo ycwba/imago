@@ -39,7 +39,7 @@
   // 页面卸载时统一回收
   window.addEventListener('beforeunload', () => { urlCache.forEach(u => { try { URL.revokeObjectURL(u); } catch {} }); urlCache.clear(); });
   /* 缓存作废的路：write 自己、别的标签页的 storage 事件；同一标签页里别人直写 fav_items
-     （云同步把远端那份写回走的是全局 setItem 钩子，不触发本页的 storage 事件）——
+     （数据文件恢复把那份写回走的是全局 setItem 钩子，不触发本页的 storage 事件）——
      在存储原型上认这枚键，见到写入就作废（挂在数据镜像那层钩子外面，谁先装都在）。 */
   window.addEventListener('storage', e => { if (e && e.key === KEY) { _fav = null; _favKeys = null; } });
   /* 同标签页写入走存储钩子的广播（钩子只有数据镜像那一处），这里不再猴补原型。 */

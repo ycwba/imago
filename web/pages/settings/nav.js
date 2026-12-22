@@ -7,7 +7,7 @@ export function createSettingsNav(deps) {
   const {
     ic, qa, rootEl, setDocEl, setQ, setQEl, setRailEl,
     navHasFilter, navPos, navSum, navSumErr, navSumShort,
-    dataMsg, backupMsg, cloudMsg, cacheMsg, promptMsg, skillMsg, asrMsg, searchMsg,
+    dataMsg, backupMsg, cacheMsg, promptMsg, skillMsg, asrMsg, searchMsg,
   } = deps;
 
   /* ---------- 可折叠的一块（供应商卡里的「型号清单」） ----------
@@ -226,7 +226,7 @@ export function createSettingsNav(deps) {
   /* 命中落到**行**上。一行 = 一个 krow / 一张账号卡 / 一段说明 …
      大盒里套小盒的（账号卡里面有 krow 与型号行）只标最里面那一条，免得两层底色叠在一起。
      几个词凑不齐在同一行时退回「含任一个词的行」—— 搜「密钥 同步」这种，别一个命中都不给。 */
-  const ROW_SEL = '.krow, .sub-line, .acct, .crow, .capadd, .polish-block, .cloud-box, .cloud-row, .sk-item,'
+  const ROW_SEL = '.krow, .sub-line, .acct, .crow, .capadd, .polish-block, .snap-box, .snap-row, .sk-item,'
     + ' .ui-note, .cus-acts, .search-hit, .ref, .mlist-row, .preset';
   function rowHits(card, terms) {
     if (!terms.length) return [];
@@ -408,7 +408,7 @@ export function createSettingsNav(deps) {
   }
 
   /* 临时回执只进浮层；消费后清空，同一句操作结果再次发生时也能显示。 */
-  [dataMsg, backupMsg, cloudMsg, cacheMsg, promptMsg, skillMsg, asrMsg, searchMsg].forEach(message => {
+  [dataMsg, backupMsg, cacheMsg, promptMsg, skillMsg, asrMsg, searchMsg].forEach(message => {
     watch(message, text => {
       if (!text) return;
       message.value = '';

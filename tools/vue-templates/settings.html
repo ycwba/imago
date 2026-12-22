@@ -457,7 +457,7 @@
             <section class="set-group" data-group="data">
               <h2 class="set-group-h">数据与备份</h2>
 
-              <!-- 数据、快照恢复、设置导出与云同步收在同一张卡里：
+              <!-- 数据、快照恢复与设置导出收在同一张卡里：
                   它们共用同一份状态和同一个撤销点，分三张卡只会让人找不到「刚才那份备份」。 -->
               <div class="card card-surface" data-nav="backup">
                 <h2 class="card-h"><span class="card-ic" v-html="icUpload"></span>数据与备份</h2>
@@ -502,32 +502,6 @@
                   <button class="ghost danger" @click="resetSetup" title="清空密钥等全部设置">恢复默认</button>
                   <input type="file" ref="impSetFileEl" accept=".json,application/json" style="display:none" @change="onImportSetupFile">
                 </div>
-                <label class="plabel" style="margin-top:var(--sp-16)">云同步（WebDAV）</label>
-                <div class="krow">
-                  <span class="kicon"><span v-html="icLink"></span></span>
-                  <input id="cloudUrl" v-model="cloudUrl" @change="saveCloud" :placeholder="cloudUrlHint" :title="cloudUrlHint" style="flex:1">
-                </div>
-                <div class="krow">
-                  <span class="kicon"><span v-html="icKey"></span></span>
-                  <input id="cloudUser" v-model="cloudUser" @change="saveCloud" placeholder="账号 / 邮箱（留空用 .env）" style="flex:1">
-                  <input id="cloudPass" type="password" v-model="cloudPass" @change="saveCloud" placeholder="应用密码（留空用 .env）" style="flex:1">
-                </div>
-                <div class="krow tight">
-                  <button class="ghost" @click="cloudBusy.test ? cloudAbort('test') : cloudCall('test')">{{ cloudBusy.test ? '中止这次' : '测试连接' }}</button>
-                  <button class="ghost" @click="cloudBusy.push ? cloudAbort('push') : cloudPush()">{{ cloudBusy.push ? '中止这次' : '↑ 上传到云端' }}</button>
-                  <button class="ghost" @click="cloudBusy.pull ? cloudAbort('pull') : cloudPull()">{{ cloudBusy.pull ? '中止这次' : '↓ 从云端下载' }}</button>
-                  <button class="ghost" @click="cloudBusy.sync ? cloudAbort('sync') : cloudSync()"
-                    title="冲突由你选一边">{{ cloudBusy.sync ? '中止这次' : '⇅ 一键双向同步' }}</button>
-                  <label class="crow">
-                    <input type="checkbox" id="cloudKeys" v-model="cloudKeys" @change="saveCloud"> 连密钥一起同步</label>
-                  <label class="crow" title="只推不删">
-                    <input type="checkbox" id="cloudPrompts" v-model="cloudPrompts" @change="saveCloud"> 连提示词归档一起</label>
-                </div>
-                <div class="krow tight">
-                  <span class="hint sm">{{ cloudState }}</span>
-                </div>
-                <!-- 冲突：两边都改过的键。不自动覆盖，由用户在两条里选一边 -->
-                <div ref="cloudConflictsEl"></div>
               </div>
 
               <div class="card card-surface" data-nav="prompts">

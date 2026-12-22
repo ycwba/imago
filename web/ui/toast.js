@@ -111,7 +111,7 @@ let last = { t: '', ts: 0 };
        的动作，刷新完之后界面上没有任何一处说明过刚才发生了什么（页面看起来只是自己重开了一次）。
        口径：只留最后一句（一次刷新只会有一次说明）、默认走一定弹的那一档、取用即清（不重复弹）。
        键放 sessionStorage 不放 localStorage：它是「这一趟浏览」的留言，换标签页/重开浏览器就不该再提，
-       而且 localStorage 会被镜像进 `.data/` 与云同步 —— 那两处都不该出现一条界面留言。 */
+       而且 localStorage 会被镜像进 `.data/` —— 那里不该出现一条界面留言。 */
     after(t, kind) {
       const msg = String(t == null ? '' : t).trim();
       if (!msg) return;

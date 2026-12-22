@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* data-hub 判据：落盘只有两份文件（state.json / backup.json），且
-     · 老的一堆 <key>.json / .bak.json / .cloud-*.json 一次性转成 state.json，回读校验通过才删
+     · 老的一堆 <key>.json / .bak.json 一次性转成 state.json，回读校验通过才删；已删功能的存量键静默清理
      · state.json 校验和不通过就拒绝写入，健康状态要把「哪一份坏了」说出来
      · /data/<key> 是逻辑视图：普通字符串原样保存，内部键不进清单
      · 快照轮转 5 份、同内容去重、校验和坏了拒绝恢复、恢复前强制留一份
@@ -10,7 +10,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { createDataHub, CLOUD_STATE_KEY, CLOUD_BASE_KEY, MAX_SNAPSHOTS } = require('../server/data-hub.js');
+const { createDataHub, MAX_SNAPSHOTS } = require('../server/data-hub.js');
 
 let bad = 0, n = 0;
 const ok = (cond, msg) => { n++; if (!cond) { bad++; console.log('  ✗ ' + msg); } };
@@ -81,6 +81,7 @@ const write = (p, body) => { fs.mkdirSync(path.dirname(p), { recursive: true });
       'skills.json': '{"enabled":{}}',
       '.cloud-state.json': '{"lastAt":123}',
       '.cloud-baseline.json': '{"keys":{}}',
+      'sk_cloud_url.json': 'https://dav.example.com/',
       '.cap-cache.json': '{"keep":true}',
     };
     for (const [f, body] of Object.entries(legacy)) write(path.join(dd, f), body);
@@ -96,15 +97,16 @@ const write = (p, body) => { fs.mkdirSync(path.dirname(p), { recursive: true });
     ok(hub.readKey('dir_theme') === 'dark', '业务键搬丢了');
     ok(hub.readKey('asr') === '{"route":"local"}' && hub.readKey('search') === '{"enabled":false}',
       'ASR / 搜索设置没搬进来');
-    ok(hub.readKey(CLOUD_STATE_KEY) === '{"lastAt":123}' && hub.readKey(CLOUD_BASE_KEY) === '{"keys":{}}',
-      '.cloud-* 没合成内部键');
+    ok(hub.readKey('__cloud_state') === null && hub.readKey('__cloud_baseline') === null
+      && hub.readKey('sk_cloud_url') === null && !hub.stateStore.degraded,
+      '已删功能的存量文件被收进状态仓或判了降级');
     const m = hub.stateStore.migrationLegacy;
-    ok(m && m.migrated === 8, '迁移回执的键数不对（' + (m && m.migrated) + '）');
+    ok(m && m.migrated === 6, '迁移回执的键数不对（' + (m && m.migrated) + '）');
     ok(m && m.keys === 1 && m.baks['sk_key_p1.bak.json'] === 'older', '旧 .bak.json 没进迁移快照');
 
     const left = fs.readdirSync(dd);
     ok(!left.includes('sk_key_p1.json') && !left.includes('sk_key_p1.bak.json'), '旧业务文件没删干净');
-    ok(!left.includes('.cloud-state.json') && !left.includes('.cloud-baseline.json'), '旧云状态文件没删干净');
+    ok(!left.includes('.cloud-state.json') && !left.includes('.cloud-baseline.json') && !left.includes('sk_cloud_url.json'), '已删功能的存量文件没删干净');
     ok(!left.some(f => f.endsWith('.bak.json')), '盘上还留着 <key>.bak.json');
     ok(left.includes('.cap-cache.json'), '代理自己的运行态被迁移误删');
     ok(fs.existsSync(path.join(dd, 'local-assets', 'index.json')), '资产索引被迁移误删');
@@ -271,71 +273,72 @@ const write = (p, body) => { fs.mkdirSync(path.dirname(p), { recursive: true });
     ok(v1.status === 500 && /版本/.test(String(v1.json && v1.json.error || '')), 'v1 整包没被拒');
   }
 
-  /* ---------- ⑦ 云同步：三档优先级 + 凭据来源判定 + 状态写回状态仓 ----------
-     地址按「页面头 > .env > 内置默认」取，账号密码按「页面头 > .env」取（没有默认）。
-     页面只发地址、账号密码留空是常态（凭据留在代理侧 .env），所以 envConfigured 不能把
-     CLOUD_WEBDAV_URL 也算进去；状态写不回状态仓时，界面会永远停在「还没有同步过」。 */
+  /* ---------- ⑦ 已删功能存量兼容 + 整包导出去密钥 + 旧包导入忽略密钥 ---------- */
   {
-    const dir = mkDir('cloud');
-    const { hub, logs } = hubOf(dir);
-    const DEFAULT_URL = 'https://dav.jianguoyun.com/dav/imago';   // cloudCfg 会去掉尾斜杠
-    const keys = ['CLOUD_WEBDAV_URL', 'CLOUD_WEBDAV_USER', 'CLOUD_WEBDAV_PASS'];
-    const saved = keys.map(k => process.env[k]);
-    process.env.CLOUD_WEBDAV_URL = '';                  // 地址两档都空：该落到内置默认
-    process.env.CLOUD_WEBDAV_USER = 'probe@example.com';
-    process.env.CLOUD_WEBDAV_PASS = 'probe-pass';
-    const st = await call(hub.handleCloud, { url: '/cloud/status', method: 'GET', headers: {} });
-    ok(st.status === 200 && st.json && st.json.envConfigured === true,
-      '账号密码由代理侧给、URL 留空时，状态没认出凭据已配置');
-    ok(st.json && String(st.json.defaultUrl || '').replace(/\/+$/, '') === DEFAULT_URL,
-      '/cloud/status 没把内置默认地址交给设置页');
-    delete process.env.CLOUD_WEBDAV_USER;
-    delete process.env.CLOUD_WEBDAV_PASS;
-    const st2 = await call(hub.handleCloud, { url: '/cloud/status', method: 'GET', headers: {} });
-    ok(st2.status === 200 && st2.json && st2.json.envConfigured === false,
-      '账号或应用密码没配却报了凭据已配置');
-    process.env.CLOUD_WEBDAV_USER = 'probe@example.com';
-    process.env.CLOUD_WEBDAV_PASS = 'probe-pass';
-    /* 故意给一个明文 http 地址：cloudCfg 在协议检查当场抛错（有默认地址也不会出网），
-       整条失败路径必须把结果写回状态仓。 */
-    await call(hub.handleCloud, {
-      url: '/cloud/push', method: 'POST',
-      headers: { 'x-cloud-url': 'http://dav.example.com/dav/' }, probeBody: '{}',
-    });
-    ok(logs.every(s => !/状态写入失败/.test(s)), '云同步状态没写进状态仓（writeKey 没注入）');
-    const raw = hub.readKey(CLOUD_STATE_KEY);
-    ok(!!raw && /失败/.test(raw), '同步失败后状态仓里没留下这次结果');
-    /* 页面没填地址、.env 也没写：落到第三档内置默认，不许再报「还没配置云端地址」。 */
-    const cfgDefault = await hub.cloudStore.cloudCfg({ headers: {} });
-    ok(cfgDefault.url === DEFAULT_URL, '页面与 .env 都空时没用内置默认地址');
-    ok(String(hub.cloudStore.defaultUrl || '').replace(/\/+$/, '') === DEFAULT_URL,
-      '云同步 store 没暴露内置默认地址');
-    const cfgBlank = await hub.cloudStore.cloudCfg({ headers: { 'x-cloud-url': '   ' } });
-    ok(cfgBlank.url === DEFAULT_URL, '页面地址填了空白字符却没当成留空');
-    /* 设置页三格留空时不带 x-cloud-user / x-cloud-pass，凭据必须回退到代理侧；
-       页面真填了则压过代理侧。cloudCfg 只解析配置，不会真的发请求。 */
-    process.env.CLOUD_WEBDAV_URL = 'https://dav.example.com/dav/imago/';
-    const cfgEnv = await hub.cloudStore.cloudCfg({ headers: {} });
-    ok(cfgEnv.user === 'probe@example.com' && cfgEnv.pass === 'probe-pass',
-      '页面账号密码留空时没回退到代理侧凭据');
-    const cfgPage = await hub.cloudStore.cloudCfg({
-      headers: { 'x-cloud-user': 'page-user', 'x-cloud-pass': 'page-pass' },
-    });
-    ok(cfgPage.user === 'page-user' && cfgPage.pass === 'page-pass',
-      '页面填了账号密码却没压过代理侧');
-    ok(cfgEnv.url === 'https://dav.example.com/dav/imago',
-      '页面地址留空时没用代理侧的 CLOUD_WEBDAV_URL');
-    const cfgPageUrl = await hub.cloudStore.cloudCfg({
-      headers: { 'x-cloud-url': 'https://dav.page.example/dav/custom' },
-    });
-    ok(cfgPageUrl.url === 'https://dav.page.example/dav/custom',
-      '页面填了地址却没压过代理侧');
-    keys.forEach((k, i) => { if (saved[i] === undefined) delete process.env[k]; else process.env[k] = saved[i]; });
+    const dir = mkDir('legacy-compat');
+    const dd = path.join(dir, '.data');
+    const keys = {
+      dir_theme: { body: 'dark', size: 4, mtime: 1 },
+      __cloud_state: { body: '{"lastAt":1}', size: 12, mtime: 1 },
+      __cloud_baseline: { body: '{"keys":{}}', size: 11, mtime: 1 },
+      sk_cloud_pass: { body: 'old-pass', size: 8, mtime: 1 },
+    };
+    const checksum = require('crypto').createHash('sha256')
+      .update(JSON.stringify(Object.keys(keys).sort().map(k => [k, keys[k].body]))).digest('hex');
+    write(path.join(dd, 'state.json'), JSON.stringify({ version: 2, updatedAt: 1, checksum, keys }));
+    const { hub } = hubOf(dir);
+    ok(!hub.stateStore.degraded && hub.readKey('dir_theme') === 'dark',
+      '带存量键的旧 state 被判降级或业务键丢了');
+    ok(hub.readKey('__cloud_state') === null && hub.readKey('__cloud_baseline') === null
+      && hub.readKey('sk_cloud_pass') === null, '旧 state 里的存量键没被静默清理');
+    const cleaned = JSON.parse(fs.readFileSync(path.join(dd, 'state.json'), 'utf8'));
+    ok(!('__cloud_state' in cleaned.keys) && !('sk_cloud_pass' in cleaned.keys),
+      '存量键清理没落盘');
+    ok(hub.handleCloud === undefined && hub.cloudStore === undefined, '已删功能的路由/store 还在组合根上');
+
+    /* 整包导出不含密钥；本机快照机制不动（快照里仍有，恢复不用重填）。 */
+    hub.writeKey('sk_key_p1', 'sk-secret-1');
+    hub.writeKey('asr', JSON.stringify({ route: 'service', service: { providerId: 'x', key: 'asr-secret' } }, null, 2));
+    hub.writeKey('search', JSON.stringify({ enabled: true, key: 'search-secret' }, null, 2));
+    const pack = hub.backupStore.exportPack();
+    ok(!('sk_key_p1' in pack.state), '整包导出带了 sk_key_*');
+    ok(JSON.parse(pack.state.asr.body).service.key === '' && JSON.parse(pack.state.asr.body).route === 'service',
+      '整包导出没清空 asr 手动密钥（或把设置本体也丢了）');
+    ok(JSON.parse(pack.state.search.body).key === '' && JSON.parse(pack.state.search.body).enabled === true,
+      '整包导出没清空 search 手动密钥（或把设置本体也丢了）');
+    ok(!JSON.stringify(pack).includes('sk-secret-1') && !JSON.stringify(pack).includes('asr-secret')
+      && !JSON.stringify(pack).includes('search-secret'), '整包导出正文里还有明文密钥');
+    const exp = await call(hub.handleBackup, { url: '/backup/export', method: 'GET', headers: {} });
+    ok(exp.json && exp.json.containsSecrets === false, '/backup/export 标注不是不含密钥');
+    hub.backupStore.createSnapshot('manual', { force: true });
+    const bj = JSON.parse(fs.readFileSync(path.join(dd, 'backup.json'), 'utf8'));
+    ok(bj.snapshots[0].body.state.sk_key_p1.body === 'sk-secret-1',
+      '本机快照被去密钥误伤（快照机制应原样保留）');
+
+    /* 旧包（含密钥与已删功能段）兼容读入、忽略密钥部分：本机密钥不被覆盖。 */
+    const oldBody = {
+      state: {
+        k2: { body: 'from-old-pack', size: 13, mtime: 1 },
+        sk_key_p1: { body: 'sk-old-pack', size: 11, mtime: 1 },
+        __cloud_baseline: { body: '{"keys":{}}', size: 11, mtime: 1 },
+        asr: { body: JSON.stringify({ route: 'local', service: { key: 'asr-old' } }), size: 40, mtime: 1 },
+      },
+      assetsIndex: null, prompts: { files: [], skipped: 0, bytes: 0 }, incomplete: [],
+      cloud: { state: '{"lastAt":9}', baseline: '{"keys":{}}' }, legacyBaks: null, key: '',
+    };
+    const oldPack = { version: 2, ts: 1, ...oldBody,
+      checksum: require('crypto').createHash('sha256').update(JSON.stringify(oldBody)).digest('hex') };
+    const r = hub.backupStore.restorePack(oldPack);
+    ok(r.ok === true && hub.readKey('k2') === 'from-old-pack', '旧包业务键没兼容读入');
+    ok(hub.readKey('sk_key_p1') === 'sk-secret-1', '旧包里的密钥覆盖了本机密钥（应忽略密钥部分）');
+    ok(JSON.parse(hub.readKey('asr')).service.key === '' && JSON.parse(hub.readKey('asr')).route === 'local',
+      '旧包 asr 手动密钥没被忽略');
+    ok(hub.readKey('__cloud_baseline') === null, '旧包存量键被恢复进状态仓');
   }
 
   /* ---------- 序列化逐字节对照 + 同内容写跳过落盘 ----------
      碎片缓存拼出来的整包必须与 JSON.stringify 逐字节一致（checksum 兼容旧 state.json、
-     快照恢复与云同步指纹都按老公式比对）；同内容再写不落盘、不顶新 mtime。 */
+     快照恢复按老公式比对）；同内容再写不落盘、不顶新 mtime。 */
   {
     const dir = mkDir('serialize');
     const hub = hubOf(dir).hub;
@@ -364,7 +367,7 @@ const write = (p, body) => { fs.mkdirSync(path.dirname(p), { recursive: true });
       const raw = fs.readFileSync(statePath, 'utf8');
       const parsed = JSON.parse(raw);
       ok(raw === legacyText(parsed.keys), '碎片缓存拼的整包与 JSON.stringify 逐字节一致');
-      ok(parsed.checksum === legacyChecksum(parsed.keys), 'checksum 与老公式一致（旧实现可读、云同步指纹不漂）');
+      ok(parsed.checksum === legacyChecksum(parsed.keys), 'checksum 与老公式一致（旧实现可读）');
       ok(parsed.keys['123'].body === '整数样的键名排前头' && parsed.keys['separators'].body.includes('line1'),
         '整数样键与带分隔符的体都原样落了盘');
     }

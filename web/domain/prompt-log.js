@@ -53,7 +53,7 @@
 
   /* 归档的整包导出 / 恢复（走代理的 POST /prompts/export 与 /prompts/import）。
      目录一律由代理现算（库根下的「提示词\」）：页面不再持有第二个位置。
-     以前归档只躺在磁盘上的一堆 .md 里：不在 .data/（云同步带不走），
+     以前归档只躺在磁盘上的一堆 .md 里：不在 .data/，
      也不在 localStorage / IndexedDB 里（整包备份同样带不走）——
      换机器、清浏览器数据、误删目录，就只剩「没了」这一种结果。 */
   async function exportAll() { return await req('/export', { method: 'POST', body: '{}' }); }
@@ -160,7 +160,7 @@
   /* 回源查过、确认本机没有归档（'平台|任务号'）：不再重复问，界面也敢说「本机没归档」。
      这个结论要**活过页面刷新**：视频台一屏就是 20+ 条没有归档的老任务，集合只存内存的话
      每次刷新都重新回源问一遍（实测一次加载 40 多个 404 请求）。
-     存 sessionStorage —— 同一标签页内有效，不进 .data/、不进云同步（它是缓存，不是用户数据）。 */
+     存 sessionStorage —— 同一标签页内有效，不进 .data/（它是缓存，不是用户数据）。 */
   const MISSED_KEY = 'pl_missed_v1';
   const missed = new Set();
   try {

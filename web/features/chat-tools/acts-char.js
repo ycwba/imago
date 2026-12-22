@@ -20,7 +20,7 @@ export function createChatToolsActsChar(S) {
     return charsLib;
   }
   /* 能改的设置项白名单。密钥与自定义地址**故意不在里面**：
-     sk_key_* 会把密钥写进对话记录（.data/ai_chat.json 跟着云同步出网），
+     sk_key_* 会把密钥写进对话记录（.data/ai_chat.json 落盘），
      sk_base_* 容易造成「A 家密钥打到 B 家地址」那种必然失败的组合。 */
   async function writableKeys() {
     /* 静态那一档只由 ui.js 的 UI_PREFS.assistSpecs() 现拼（名 / 取值 / 说都在声明里，

@@ -598,13 +598,13 @@ export function createAccountCards(deps) {
       return;
     }
     const cap = acctFilter.value;
-    const cloud = all.filter(m => !m.local);
-    const noKey = cloud.filter(m => !provUsable(m)).length;
-    const localN = all.length - cloud.length;
+    const online = all.filter(m => !m.local);
+    const noKey = online.filter(m => !provUsable(m)).length;
+    const localN = all.length - online.length;
     if (cap === 'all') {
       el.className = 'fsum';
       el.innerHTML = '<b>' + all.length + ' 家账号</b><span class="hint sm">已配 '
-        + (cloud.length - noKey) + ' · 待配 ' + noKey
+        + (online.length - noKey) + ' · 待配 ' + noKey
         + (localN ? ' · 本机 ' + localN : '') + '</span>';
       return;
     }

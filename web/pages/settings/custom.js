@@ -484,7 +484,7 @@ export function createSettingsCustom(deps) {
       return;
     }
     /* 清单这一格写不进去（配额满 / 隐私模式）时当场收工，顺手把刚写进去的密钥摘掉
-       —— 留下一把没人认领的 sk_key_<id>，它会跟着导出 / 云同步跑到别的机器上。 */
+       —— 留下一把没人认领的 sk_key_<id>，它会跟着导出跑到别的机器上。 */
     if (!Api.customSet(list)) {
       window.LS.del('sk_key_' + id);
       cusSetMsg('「' + name + '」没有保存：本机存储写不进清单这一格，先清一次缓存再重试。', 'err');

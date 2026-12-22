@@ -61,7 +61,7 @@ export function createChatSession(deps) {
     /* 删的正是当前这一段时，先把切会话那两条闸走一遍：删完要把 SESS.cur 换掉并 bind()，
        正在写的时候等于是「切走」，剩下的字会落进另一段。删别的段不受影响。 */
     if (SESS.cur === id && !canLeave()) return;
-    /* 有内容的那一段要二次确认：删掉就找不回来了（对话记录跟着云同步出网，
+    /* 有内容的那一段要二次确认：删掉就找不回来了（对话记录跟着 .data 镜像落盘，
        但同步的那一份也不会因为你在这里删了就跟着删）。 */
     if ((s.msgs || []).length && window.Confirm) {
       const yes = await Confirm.ask({

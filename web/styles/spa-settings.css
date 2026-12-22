@@ -98,7 +98,7 @@
 /* 小按钮一档：用公共的 .ghost.mini，这一页不再有第三档（原 .ghost.xs / .ghost.wide 已收进按钮族）。 */
 .settings-page .krow.tight { gap: var(--sp-8); flex-wrap: wrap; }
 /* 卡里的「块」一律用卡片面（浅色档纯白），层次只靠发丝描边。
-   数据行（.krow：数据文件 / 浏览器存储 / 云同步 / 备份）原来铺的是公共那份 --panel2 灰蓝，
+   数据行（.krow：数据文件 / 浏览器存储 / 备份）原来铺的是公共那份 --panel2 灰蓝，
    与卡里的供应商卡、能力子块、型号清单、Skill 预览叠在一起，一页里深浅不一的方块把版面切碎；
    用户在截图里点名的那两行就是它。灰只留给「小控件与状态牌」（按钮 / 芯片 / 输入框 / 停用态），
    让可点的东西与容器分开。 */
@@ -561,14 +561,14 @@
 .settings-page .ref .ref-body { margin-top: var(--sp-8); }
 .settings-page .ref code { background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-4); padding: 0 var(--sp-4); }
 
-/* 云同步面板里那两排（冲突 / 备份）：原来是用行内 style 拼的，原样搬成类 */
-.settings-page .cloud-box { margin-top: var(--sp-8); border: var(--hair) solid var(--line); border-radius: var(--radius-10); padding: var(--sp-8) var(--sp-12); background: var(--panel); }
-.settings-page .cloud-box .cb-title { font-size: var(--fs-13); font-weight: 600; margin-bottom: var(--sp-4); }
-.settings-page .cloud-box .cb-hint { font-size: var(--fs-12); color: var(--sub); margin-bottom: var(--sp-8); }
-.settings-page .cloud-row { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-4) 0; }
-.settings-page .cloud-row .cloud-key { flex: 0 0 auto; font-family: monospace; font-size: var(--fs-12); }
-.settings-page .cloud-row .cloud-meta { font-size: var(--fs-12); color: var(--sub); flex: 1; }
-.settings-page .cloud-more { font-size: var(--fs-12); color: var(--sub); }
+/* 快照列表那几排：原来是用行内 style 拼的，原样搬成类 */
+.settings-page .snap-box { margin-top: var(--sp-8); border: var(--hair) solid var(--line); border-radius: var(--radius-10); padding: var(--sp-8) var(--sp-12); background: var(--panel); }
+.settings-page .snap-box .cb-title { font-size: var(--fs-13); font-weight: 600; margin-bottom: var(--sp-4); }
+.settings-page .snap-box .cb-hint { font-size: var(--fs-12); color: var(--sub); margin-bottom: var(--sp-8); }
+.settings-page .snap-row { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-4) 0; }
+.settings-page .snap-row .snap-key { flex: 0 0 auto; font-family: monospace; font-size: var(--fs-12); }
+.settings-page .snap-row .snap-meta { font-size: var(--fs-12); color: var(--sub); flex: 1; }
+.settings-page .snap-more { font-size: var(--fs-12); color: var(--sub); }
 
 /* 语音识别 / 联网搜索：结果列表与只读正文 */
 .settings-page .search-hits { margin-top: var(--sp-8); display: flex; flex-direction: column; gap: var(--sp-8); }

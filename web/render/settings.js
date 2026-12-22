@@ -454,112 +454,88 @@ const _hoisted_276 = ["onClick"]
 const _hoisted_277 = ["onClick"]
 const _hoisted_278 = ["onClick"]
 const _hoisted_279 = ["onChange"]
-const _hoisted_280 = { class: "krow" }
-const _hoisted_281 = { class: "kicon" }
-const _hoisted_282 = ["innerHTML"]
-const _hoisted_283 = ["onUpdate:modelValue", "onChange", "placeholder", "title"]
-const _hoisted_284 = { class: "krow" }
-const _hoisted_285 = { class: "kicon" }
-const _hoisted_286 = ["innerHTML"]
-const _hoisted_287 = ["onUpdate:modelValue", "onChange"]
-const _hoisted_288 = ["onUpdate:modelValue", "onChange"]
-const _hoisted_289 = { class: "krow tight" }
-const _hoisted_290 = ["onClick"]
-const _hoisted_291 = ["onClick"]
-const _hoisted_292 = ["onClick"]
-const _hoisted_293 = ["onClick"]
-const _hoisted_294 = { class: "crow" }
-const _hoisted_295 = ["onUpdate:modelValue", "onChange"]
-const _hoisted_296 = {
-class: "crow",
-title: "只推不删"
-}
-const _hoisted_297 = ["onUpdate:modelValue", "onChange"]
-const _hoisted_298 = { class: "krow tight" }
-const _hoisted_299 = { class: "hint sm" }
-const _hoisted_300 = { ref: "cloudConflictsEl" }
-const _hoisted_301 = {
+const _hoisted_280 = {
 class: "card card-surface",
 "data-nav": "prompts"
 }
-const _hoisted_302 = { class: "krow" }
-const _hoisted_303 = { class: "kicon" }
-const _hoisted_304 = ["innerHTML"]
-const _hoisted_305 = ["title"]
-const _hoisted_306 = { style: {"flex":"0 0 auto"} }
-const _hoisted_307 = { class: "krow tight" }
-const _hoisted_308 = ["disabled", "onClick"]
-const _hoisted_309 = ["onClick"]
-const _hoisted_310 = {
+const _hoisted_281 = { class: "krow" }
+const _hoisted_282 = { class: "kicon" }
+const _hoisted_283 = ["innerHTML"]
+const _hoisted_284 = ["title"]
+const _hoisted_285 = { style: {"flex":"0 0 auto"} }
+const _hoisted_286 = { class: "krow tight" }
+const _hoisted_287 = ["disabled", "onClick"]
+const _hoisted_288 = ["onClick"]
+const _hoisted_289 = {
 ref: "promptRecentEl",
 class: "prompt-recent"
 }
-const _hoisted_311 = {
+const _hoisted_290 = {
 class: "set-group foldable",
 "data-group": "maint",
 "data-fold-key": "set_fold_maint"
 }
-const _hoisted_312 = { class: "fold-body" }
-const _hoisted_313 = {
+const _hoisted_291 = { class: "fold-body" }
+const _hoisted_292 = {
 class: "card card-surface",
 "data-nav": "env"
 }
-const _hoisted_314 = { class: "card-h" }
-const _hoisted_315 = ["innerHTML"]
-const _hoisted_316 = { ref: "sysRowsEl" }
-const _hoisted_317 = { class: "krow tight" }
-const _hoisted_318 = ["disabled", "onClick"]
-const _hoisted_319 = ["disabled", "onClick", "title"]
-const _hoisted_320 = { class: "hint sm" }
-const _hoisted_321 = {
+const _hoisted_293 = { class: "card-h" }
+const _hoisted_294 = ["innerHTML"]
+const _hoisted_295 = { ref: "sysRowsEl" }
+const _hoisted_296 = { class: "krow tight" }
+const _hoisted_297 = ["disabled", "onClick"]
+const _hoisted_298 = ["disabled", "onClick", "title"]
+const _hoisted_299 = { class: "hint sm" }
+const _hoisted_300 = {
 class: "card card-surface",
 "data-nav": "update"
 }
-const _hoisted_322 = { class: "card-h" }
-const _hoisted_323 = ["innerHTML"]
-const _hoisted_324 = { ref: "updRowsEl" }
-const _hoisted_325 = { class: "krow tight" }
-const _hoisted_326 = ["disabled", "onClick"]
-const _hoisted_327 = { class: "hint sm" }
-const _hoisted_328 = {
+const _hoisted_301 = { class: "card-h" }
+const _hoisted_302 = ["innerHTML"]
+const _hoisted_303 = { ref: "updRowsEl" }
+const _hoisted_304 = { class: "krow tight" }
+const _hoisted_305 = ["disabled", "onClick"]
+const _hoisted_306 = { class: "hint sm" }
+const _hoisted_307 = {
 class: "card card-surface",
 "data-nav": "disk"
 }
-const _hoisted_329 = { class: "card-h" }
-const _hoisted_330 = ["innerHTML"]
-const _hoisted_331 = { ref: "usageRowsEl" }
-const _hoisted_332 = { class: "krow tight" }
-const _hoisted_333 = ["disabled", "onClick"]
-const _hoisted_334 = ["disabled", "onClick", "title"]
-const _hoisted_335 = { ref: "usageGoSlotEl" }
-const _hoisted_336 = { class: "hint sm" }
-const _hoisted_337 = {
+const _hoisted_308 = { class: "card-h" }
+const _hoisted_309 = ["innerHTML"]
+const _hoisted_310 = { ref: "usageRowsEl" }
+const _hoisted_311 = { class: "krow tight" }
+const _hoisted_312 = ["disabled", "onClick"]
+const _hoisted_313 = ["disabled", "onClick", "title"]
+const _hoisted_314 = { ref: "usageGoSlotEl" }
+const _hoisted_315 = { class: "hint sm" }
+const _hoisted_316 = {
 class: "card card-surface",
 "data-nav": "cache"
 }
-const _hoisted_338 = { class: "card-h" }
-const _hoisted_339 = ["innerHTML"]
-const _hoisted_340 = { class: "kcols" }
-const _hoisted_341 = { class: "krow tight" }
-const _hoisted_342 = ["disabled", "onClick"]
-const _hoisted_343 = { class: "krow tight" }
-const _hoisted_344 = ["disabled", "onClick"]
-const _hoisted_345 = { class: "krow tight" }
-const _hoisted_346 = ["disabled", "onClick"]
-const _hoisted_347 = { class: "krow tight" }
-const _hoisted_348 = ["disabled", "onClick"]
-const _hoisted_349 = { ref: "histBoxEl" }
-const _hoisted_350 = {
+const _hoisted_317 = { class: "card-h" }
+const _hoisted_318 = ["innerHTML"]
+const _hoisted_319 = { class: "kcols" }
+const _hoisted_320 = { class: "krow tight" }
+const _hoisted_321 = ["disabled", "onClick"]
+const _hoisted_322 = { class: "krow tight" }
+const _hoisted_323 = ["disabled", "onClick"]
+const _hoisted_324 = { class: "krow tight" }
+const _hoisted_325 = ["disabled", "onClick"]
+const _hoisted_326 = { class: "krow tight" }
+const _hoisted_327 = ["disabled", "onClick"]
+const _hoisted_328 = { ref: "histBoxEl" }
+const _hoisted_329 = {
 class: "hint sm cache-line",
 id: "cacheUsage"
 }
-const _hoisted_351 = { class: "set-status" }
-const _hoisted_352 = { class: "set-pos" }
+const _hoisted_330 = { class: "set-status" }
+const _hoisted_331 = { class: "set-pos" }
 
 export function render(_ctx, _cache) {
 return (_openBlock(), _createElementBlock("div", _hoisted_1, [
 _createCommentVNode(" 统一页头（全站唯一一份 .phead）：以前标题在右栏那条连续文档的最上面，\n           往下一滚名字就没了。现在提到通栏顶部钉住；左边的目录轨与右边的文档各滚各的。 "),
-_cache[85] || (_cache[85] = _createStaticVNode("<header class=\"phead\"><div class=\"phead-id\"><h1 class=\"phead-h1\">设置</h1></div><p class=\"phead-sub\"></p><div class=\"phead-acts\"></div></header>", 1)),
+_cache[82] || (_cache[82] = _createStaticVNode("<header class=\"phead\"><div class=\"phead-id\"><h1 class=\"phead-h1\">设置</h1></div><p class=\"phead-sub\"></p><div class=\"phead-acts\"></div></header>", 1)),
 _createCommentVNode(" 左：目录轨（索引，不是另一套页面）。\n           点哪一行 → 右栏平滑滚到那一栏；右栏滚到哪一栏 → 轨上那一行亮起来。\n           轨上只放栏目标题，不摆当前值（值在右边那张卡里看）。 "),
 _createElementVNode("aside", _hoisted_2, [
 _cache[1] || (_cache[1] = _createElementVNode("div", { class: "set-rail-h" }, "目录", -1 /* CACHED */)),
@@ -1550,8 +1526,8 @@ onChange: _ctx.onImportSkillFile
 ])
 ]),
 _createElementVNode("section", _hoisted_244, [
-_cache[70] || (_cache[70] = _createElementVNode("h2", { class: "set-group-h" }, "数据与备份", -1 /* CACHED */)),
-_createCommentVNode(" 数据、快照恢复、设置导出与云同步收在同一张卡里：\n                  它们共用同一份状态和同一个撤销点，分三张卡只会让人找不到「刚才那份备份」。 "),
+_cache[67] || (_cache[67] = _createElementVNode("h2", { class: "set-group-h" }, "数据与备份", -1 /* CACHED */)),
+_createCommentVNode(" 数据、快照恢复与设置导出收在同一张卡里：\n                  它们共用同一份状态和同一个撤销点，分三张卡只会让人找不到「刚才那份备份」。 "),
 _createElementVNode("div", _hoisted_245, [
 _createElementVNode("h2", _hoisted_246, [
 _createElementVNode("span", {
@@ -1663,7 +1639,7 @@ onClick: _ctx.verifyBackup
 ]),
 _createCommentVNode(" 快照列表来自 /backup/status：预览差异与一键恢复都在这里，不再往下载目录丢 JSON "),
 _createElementVNode("div", _hoisted_274, null, 512 /* NEED_PATCH */),
-_cache[66] || (_cache[66] = _createElementVNode("label", {
+_cache[64] || (_cache[64] = _createElementVNode("label", {
 class: "plabel",
 style: {"margin-top":"var(--sp-16)"}
 }, "设置", -1 /* CACHED */)),
@@ -1702,130 +1678,41 @@ accept: ".json,application/json",
 style: {"display":"none"},
 onChange: _ctx.onImportSetupFile
 }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_279)
+])
 ]),
-_cache[67] || (_cache[67] = _createElementVNode("label", {
-class: "plabel",
-style: {"margin-top":"var(--sp-16)"}
-}, "云同步（WebDAV）", -1 /* CACHED */)),
 _createElementVNode("div", _hoisted_280, [
-_createElementVNode("span", _hoisted_281, [
-_createElementVNode("span", { innerHTML: _ctx.icLink }, null, 8 /* PROPS */, _hoisted_282)
-]),
-_withDirectives(_createElementVNode("input", {
-id: "cloudUrl",
-"onUpdate:modelValue": $event => ((_ctx.cloudUrl) = $event),
-onChange: _ctx.saveCloud,
-placeholder: _ctx.cloudUrlHint,
-title: _ctx.cloudUrlHint,
-style: {"flex":"1"}
-}, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_283), [
-[_vModelText, _ctx.cloudUrl]
-])
-]),
-_createElementVNode("div", _hoisted_284, [
-_createElementVNode("span", _hoisted_285, [
-_createElementVNode("span", { innerHTML: _ctx.icKey }, null, 8 /* PROPS */, _hoisted_286)
-]),
-_withDirectives(_createElementVNode("input", {
-id: "cloudUser",
-"onUpdate:modelValue": $event => ((_ctx.cloudUser) = $event),
-onChange: _ctx.saveCloud,
-placeholder: "账号 / 邮箱（留空用 .env）",
-style: {"flex":"1"}
-}, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_287), [
-[_vModelText, _ctx.cloudUser]
-]),
-_withDirectives(_createElementVNode("input", {
-id: "cloudPass",
-type: "password",
-"onUpdate:modelValue": $event => ((_ctx.cloudPass) = $event),
-onChange: _ctx.saveCloud,
-placeholder: "应用密码（留空用 .env）",
-style: {"flex":"1"}
-}, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_288), [
-[_vModelText, _ctx.cloudPass]
-])
-]),
-_createElementVNode("div", _hoisted_289, [
-_createElementVNode("button", {
-class: "ghost",
-onClick: $event => (_ctx.cloudBusy.test ? _ctx.cloudAbort('test') : _ctx.cloudCall('test'))
-}, _toDisplayString(_ctx.cloudBusy.test ? '中止这次' : '测试连接'), 9 /* TEXT, PROPS */, _hoisted_290),
-_createElementVNode("button", {
-class: "ghost",
-onClick: $event => (_ctx.cloudBusy.push ? _ctx.cloudAbort('push') : _ctx.cloudPush())
-}, _toDisplayString(_ctx.cloudBusy.push ? '中止这次' : '↑ 上传到云端'), 9 /* TEXT, PROPS */, _hoisted_291),
-_createElementVNode("button", {
-class: "ghost",
-onClick: $event => (_ctx.cloudBusy.pull ? _ctx.cloudAbort('pull') : _ctx.cloudPull())
-}, _toDisplayString(_ctx.cloudBusy.pull ? '中止这次' : '↓ 从云端下载'), 9 /* TEXT, PROPS */, _hoisted_292),
-_createElementVNode("button", {
-class: "ghost",
-onClick: $event => (_ctx.cloudBusy.sync ? _ctx.cloudAbort('sync') : _ctx.cloudSync()),
-title: "冲突由你选一边"
-}, _toDisplayString(_ctx.cloudBusy.sync ? '中止这次' : '⇅ 一键双向同步'), 9 /* TEXT, PROPS */, _hoisted_293),
-_createElementVNode("label", _hoisted_294, [
-_withDirectives(_createElementVNode("input", {
-type: "checkbox",
-id: "cloudKeys",
-"onUpdate:modelValue": $event => ((_ctx.cloudKeys) = $event),
-onChange: _ctx.saveCloud
-}, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_295), [
-[_vModelCheckbox, _ctx.cloudKeys]
-]),
-_cache[64] || (_cache[64] = _createTextVNode(" 连密钥一起同步", -1 /* CACHED */))
-]),
-_createElementVNode("label", _hoisted_296, [
-_withDirectives(_createElementVNode("input", {
-type: "checkbox",
-id: "cloudPrompts",
-"onUpdate:modelValue": $event => ((_ctx.cloudPrompts) = $event),
-onChange: _ctx.saveCloud
-}, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_297), [
-[_vModelCheckbox, _ctx.cloudPrompts]
-]),
-_cache[65] || (_cache[65] = _createTextVNode(" 连提示词归档一起", -1 /* CACHED */))
-])
-]),
-_createElementVNode("div", _hoisted_298, [
-_createElementVNode("span", _hoisted_299, _toDisplayString(_ctx.cloudState), 1 /* TEXT */)
-]),
-_createCommentVNode(" 冲突：两边都改过的键。不自动覆盖，由用户在两条里选一边 "),
-_createElementVNode("div", _hoisted_300, null, 512 /* NEED_PATCH */)
-]),
-_createElementVNode("div", _hoisted_301, [
-_cache[68] || (_cache[68] = _createElementVNode("h2", { class: "card-h" }, [
+_cache[65] || (_cache[65] = _createElementVNode("h2", { class: "card-h" }, [
 _createElementVNode("span", { class: "card-ic empty" }),
 _createTextVNode("提示词归档")
 ], -1 /* CACHED */)),
-_cache[69] || (_cache[69] = _createElementVNode("label", { class: "plabel" }, "归档目录", -1 /* CACHED */)),
-_createElementVNode("div", _hoisted_302, [
-_createElementVNode("span", _hoisted_303, [
-_createElementVNode("span", { innerHTML: _ctx.icFolderDoc }, null, 8 /* PROPS */, _hoisted_304)
+_cache[66] || (_cache[66] = _createElementVNode("label", { class: "plabel" }, "归档目录", -1 /* CACHED */)),
+_createElementVNode("div", _hoisted_281, [
+_createElementVNode("span", _hoisted_282, [
+_createElementVNode("span", { innerHTML: _ctx.icFolderDoc }, null, 8 /* PROPS */, _hoisted_283)
 ]),
 _createElementVNode("span", {
 class: "set-path",
 title: _ctx.promptDir
-}, _toDisplayString(_ctx.promptDir), 9 /* TEXT, PROPS */, _hoisted_305),
-_createElementVNode("span", _hoisted_306, _toDisplayString(_ctx.promptInfo), 1 /* TEXT */)
+}, _toDisplayString(_ctx.promptDir), 9 /* TEXT, PROPS */, _hoisted_284),
+_createElementVNode("span", _hoisted_285, _toDisplayString(_ctx.promptInfo), 1 /* TEXT */)
 ]),
-_createElementVNode("div", _hoisted_307, [
+_createElementVNode("div", _hoisted_286, [
 _createElementVNode("button", {
 class: "ghost",
 disabled: _ctx.promptOpenBusy,
 onClick: _ctx.openPromptDir
-}, "打开目录", 8 /* PROPS */, _hoisted_308),
+}, "打开目录", 8 /* PROPS */, _hoisted_287),
 _createElementVNode("button", {
 class: "ghost",
 onClick: _ctx.promptRefresh
-}, "刷新清单", 8 /* PROPS */, _hoisted_309)
+}, "刷新清单", 8 /* PROPS */, _hoisted_288)
 ]),
-_createElementVNode("div", _hoisted_310, null, 512 /* NEED_PATCH */)
+_createElementVNode("div", _hoisted_289, null, 512 /* NEED_PATCH */)
 ])
 ]),
 _createCommentVNode(" 低频那一组默认收着：折叠状态走的是这一页已有的 fold-key 机制，\n                 键没存过 = 收起，所以第一次打开这一页就只有四组摊开。 "),
-_createElementVNode("section", _hoisted_311, [
-_cache[83] || (_cache[83] = _createElementVNode("h2", { class: "set-group-h" }, [
+_createElementVNode("section", _hoisted_290, [
+_cache[80] || (_cache[80] = _createElementVNode("h2", { class: "set-group-h" }, [
 _createElementVNode("button", {
 class: "tool fold-toggle",
 type: "button",
@@ -1835,133 +1722,133 @@ _createElementVNode("span", { class: "fold-title" }, "本机维护"),
 _createElementVNode("span", { class: "fold-txt" }, "展开")
 ])
 ], -1 /* CACHED */)),
-_createElementVNode("div", _hoisted_312, [
-_createElementVNode("div", _hoisted_313, [
-_createElementVNode("h2", _hoisted_314, [
+_createElementVNode("div", _hoisted_291, [
+_createElementVNode("div", _hoisted_292, [
+_createElementVNode("h2", _hoisted_293, [
 _createElementVNode("span", {
 class: "card-ic",
 innerHTML: _ctx.icGear
-}, null, 8 /* PROPS */, _hoisted_315),
-_cache[71] || (_cache[71] = _createTextVNode("本机环境", -1 /* CACHED */))
+}, null, 8 /* PROPS */, _hoisted_294),
+_cache[68] || (_cache[68] = _createTextVNode("本机环境", -1 /* CACHED */))
 ]),
-_createElementVNode("div", _hoisted_316, [...(_cache[72] || (_cache[72] = [
+_createElementVNode("div", _hoisted_295, [...(_cache[69] || (_cache[69] = [
 _createElementVNode("span", { class: "hint sm" }, "体检中…", -1 /* CACHED */)
 ]))], 512 /* NEED_PATCH */),
-_createElementVNode("div", _hoisted_317, [
+_createElementVNode("div", _hoisted_296, [
 _createElementVNode("button", {
 class: "ghost",
 disabled: _ctx.sysBusy,
 onClick: _ctx.recheckSys
-}, "重新体检", 8 /* PROPS */, _hoisted_318),
+}, "重新体检", 8 /* PROPS */, _hoisted_297),
 _createElementVNode("button", {
 class: "ghost",
 disabled: _ctx.sysCopyDisabled,
 onClick: _ctx.copySys,
 title: _ctx.sysCopyDisabled ? '还没读到结果' : ''
-}, "复制体检结果", 8 /* PROPS */, _hoisted_319),
-_createElementVNode("span", _hoisted_320, _toDisplayString(_ctx.sysInfo), 1 /* TEXT */)
+}, "复制体检结果", 8 /* PROPS */, _hoisted_298),
+_createElementVNode("span", _hoisted_299, _toDisplayString(_ctx.sysInfo), 1 /* TEXT */)
 ])
 ]),
-_createElementVNode("div", _hoisted_321, [
-_createElementVNode("h2", _hoisted_322, [
+_createElementVNode("div", _hoisted_300, [
+_createElementVNode("h2", _hoisted_301, [
 _createElementVNode("span", {
 class: "card-ic",
 innerHTML: _ctx.icRefresh
-}, null, 8 /* PROPS */, _hoisted_323),
-_cache[73] || (_cache[73] = _createTextVNode("仓库更新", -1 /* CACHED */))
+}, null, 8 /* PROPS */, _hoisted_302),
+_cache[70] || (_cache[70] = _createTextVNode("仓库更新", -1 /* CACHED */))
 ]),
-_createElementVNode("div", _hoisted_324, [...(_cache[74] || (_cache[74] = [
+_createElementVNode("div", _hoisted_303, [...(_cache[71] || (_cache[71] = [
 _createElementVNode("span", { class: "hint sm" }, "还没检查 · 点下面「检查更新」看看有没有新版本", -1 /* CACHED */)
 ]))], 512 /* NEED_PATCH */),
-_createElementVNode("div", _hoisted_325, [
+_createElementVNode("div", _hoisted_304, [
 _createElementVNode("button", {
 class: "ghost",
 disabled: _ctx.updBusy,
 onClick: _ctx.checkUpdate
-}, _toDisplayString(_ctx.updBusy ? '检查中…' : '检查更新'), 9 /* TEXT, PROPS */, _hoisted_326),
-_createElementVNode("span", _hoisted_327, _toDisplayString(_ctx.updInfo), 1 /* TEXT */)
+}, _toDisplayString(_ctx.updBusy ? '检查中…' : '检查更新'), 9 /* TEXT, PROPS */, _hoisted_305),
+_createElementVNode("span", _hoisted_306, _toDisplayString(_ctx.updInfo), 1 /* TEXT */)
 ]),
-_cache[75] || (_cache[75] = _createElementVNode("p", { class: "hint sm" }, "只检测本地与远端仓库差了几个提交，不会自动拉取代码；要更新请自己用 git 或你习惯的工具操作。", -1 /* CACHED */))
+_cache[72] || (_cache[72] = _createElementVNode("p", { class: "hint sm" }, "只检测本地与远端仓库差了几个提交，不会自动拉取代码；要更新请自己用 git 或你习惯的工具操作。", -1 /* CACHED */))
 ]),
-_createElementVNode("div", _hoisted_328, [
-_createElementVNode("h2", _hoisted_329, [
+_createElementVNode("div", _hoisted_307, [
+_createElementVNode("h2", _hoisted_308, [
 _createElementVNode("span", {
 class: "card-ic",
 innerHTML: _ctx.icLayers
-}, null, 8 /* PROPS */, _hoisted_330),
-_cache[76] || (_cache[76] = _createTextVNode("资产库磁盘用量", -1 /* CACHED */))
+}, null, 8 /* PROPS */, _hoisted_309),
+_cache[73] || (_cache[73] = _createTextVNode("资产库磁盘用量", -1 /* CACHED */))
 ]),
-_createElementVNode("div", _hoisted_331, [...(_cache[77] || (_cache[77] = [
+_createElementVNode("div", _hoisted_310, [...(_cache[74] || (_cache[74] = [
 _createElementVNode("span", { class: "hint sm" }, "数盘中…", -1 /* CACHED */)
 ]))], 512 /* NEED_PATCH */),
-_createElementVNode("div", _hoisted_332, [
+_createElementVNode("div", _hoisted_311, [
 _createElementVNode("button", {
 class: "ghost",
 disabled: _ctx.usageBusy,
 onClick: _ctx.recountUsage
-}, "重新数一遍", 8 /* PROPS */, _hoisted_333),
+}, "重新数一遍", 8 /* PROPS */, _hoisted_312),
 _createElementVNode("button", {
 class: "ghost",
 disabled: _ctx.usageCopyDisabled,
 onClick: _ctx.copyUsage,
 title: _ctx.usageCopyDisabled ? '还没读到结果' : ''
-}, "复制这份读数", 8 /* PROPS */, _hoisted_334),
-_createElementVNode("span", _hoisted_335, null, 512 /* NEED_PATCH */),
-_createElementVNode("span", _hoisted_336, _toDisplayString(_ctx.usageInfo), 1 /* TEXT */)
+}, "复制这份读数", 8 /* PROPS */, _hoisted_313),
+_createElementVNode("span", _hoisted_314, null, 512 /* NEED_PATCH */),
+_createElementVNode("span", _hoisted_315, _toDisplayString(_ctx.usageInfo), 1 /* TEXT */)
 ])
 ]),
-_createElementVNode("div", _hoisted_337, [
-_createElementVNode("h2", _hoisted_338, [
+_createElementVNode("div", _hoisted_316, [
+_createElementVNode("h2", _hoisted_317, [
 _createElementVNode("span", {
 class: "card-ic",
 innerHTML: _ctx.icTrash
-}, null, 8 /* PROPS */, _hoisted_339),
-_cache[78] || (_cache[78] = _createTextVNode("清理缓存", -1 /* CACHED */))
+}, null, 8 /* PROPS */, _hoisted_318),
+_cache[75] || (_cache[75] = _createTextVNode("清理缓存", -1 /* CACHED */))
 ]),
-_createElementVNode("div", _hoisted_340, [
-_createElementVNode("div", _hoisted_341, [
-_cache[79] || (_cache[79] = _createElementVNode("span", { class: "kn" }, "平台接口应答", -1 /* CACHED */)),
+_createElementVNode("div", _hoisted_319, [
+_createElementVNode("div", _hoisted_320, [
+_cache[76] || (_cache[76] = _createElementVNode("span", { class: "kn" }, "平台接口应答", -1 /* CACHED */)),
 _createElementVNode("button", {
 class: "ghost mini wide",
 disabled: _ctx.cacheBusy.api,
 onClick: _ctx.clearApiCache
-}, _toDisplayString(_ctx.cacheBusy.api ? '清理中…' : '清空'), 9 /* TEXT, PROPS */, _hoisted_342)
+}, _toDisplayString(_ctx.cacheBusy.api ? '清理中…' : '清空'), 9 /* TEXT, PROPS */, _hoisted_321)
 ]),
-_createElementVNode("div", _hoisted_343, [
-_cache[80] || (_cache[80] = _createElementVNode("span", { class: "kn" }, "文字 AI 型号能力", -1 /* CACHED */)),
+_createElementVNode("div", _hoisted_322, [
+_cache[77] || (_cache[77] = _createElementVNode("span", { class: "kn" }, "文字 AI 型号能力", -1 /* CACHED */)),
 _createElementVNode("button", {
 class: "ghost mini wide",
 disabled: _ctx.cacheBusy.meta,
 onClick: _ctx.clearMetaCache
-}, _toDisplayString(_ctx.cacheBusy.meta ? '清理中…' : '清空'), 9 /* TEXT, PROPS */, _hoisted_344)
+}, _toDisplayString(_ctx.cacheBusy.meta ? '清理中…' : '清空'), 9 /* TEXT, PROPS */, _hoisted_323)
 ]),
-_createElementVNode("div", _hoisted_345, [
-_cache[81] || (_cache[81] = _createElementVNode("span", { class: "kn" }, "缩略图与体积探测", -1 /* CACHED */)),
+_createElementVNode("div", _hoisted_324, [
+_cache[78] || (_cache[78] = _createElementVNode("span", { class: "kn" }, "缩略图与体积探测", -1 /* CACHED */)),
 _createElementVNode("button", {
 class: "ghost mini wide",
 disabled: _ctx.cacheBusy.thumb,
 onClick: _ctx.clearThumbCache
-}, _toDisplayString(_ctx.cacheBusy.thumb ? '清理中…' : '清空'), 9 /* TEXT, PROPS */, _hoisted_346)
+}, _toDisplayString(_ctx.cacheBusy.thumb ? '清理中…' : '清空'), 9 /* TEXT, PROPS */, _hoisted_325)
 ]),
-_createElementVNode("div", _hoisted_347, [
-_cache[82] || (_cache[82] = _createElementVNode("span", { class: "kn" }, "「没归档到」标记", -1 /* CACHED */)),
+_createElementVNode("div", _hoisted_326, [
+_cache[79] || (_cache[79] = _createElementVNode("span", { class: "kn" }, "「没归档到」标记", -1 /* CACHED */)),
 _createElementVNode("button", {
 class: "ghost mini wide",
 disabled: _ctx.cacheBusy.missed,
 onClick: _ctx.clearMissedCache
-}, _toDisplayString(_ctx.cacheBusy.missed ? '清理中…' : '清空'), 9 /* TEXT, PROPS */, _hoisted_348)
+}, _toDisplayString(_ctx.cacheBusy.missed ? '清理中…' : '清空'), 9 /* TEXT, PROPS */, _hoisted_327)
 ])
 ]),
-_createElementVNode("div", _hoisted_349, null, 512 /* NEED_PATCH */),
-_createElementVNode("div", _hoisted_350, _toDisplayString(_ctx.cacheUsage), 1 /* TEXT */)
+_createElementVNode("div", _hoisted_328, null, 512 /* NEED_PATCH */),
+_createElementVNode("div", _hoisted_329, _toDisplayString(_ctx.cacheUsage), 1 /* TEXT */)
 ])
 ])
 ])
 ], 512 /* NEED_PATCH */),
 _createCommentVNode(" 钉在底下的一行：现在在第几项 + 改没改（自动保存的回执只在这一格说话） "),
-_createElementVNode("div", _hoisted_351, [
-_createElementVNode("span", _hoisted_352, _toDisplayString(_ctx.navPos), 1 /* TEXT */),
-_cache[84] || (_cache[84] = _createElementVNode("span", { class: "sp" }, null, -1 /* CACHED */)),
+_createElementVNode("div", _hoisted_330, [
+_createElementVNode("span", _hoisted_331, _toDisplayString(_ctx.navPos), 1 /* TEXT */),
+_cache[81] || (_cache[81] = _createElementVNode("span", { class: "sp" }, null, -1 /* CACHED */)),
 _createElementVNode("span", {
 class: _normalizeClass(["set-save", _ctx.saveKind])
 }, _toDisplayString(_ctx.saveText), 3 /* TEXT, CLASS */)

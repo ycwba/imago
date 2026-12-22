@@ -157,7 +157,7 @@ ok(nVis === 44, '视觉画面应为 44 档，实际 ' + nVis);
    新增一条判据要在这里改数字 ——「文档不许说谎」。 */
 const { ENTRIES } = require('./registry.cjs');
 const nE2e = ENTRIES.filter(e => e.tier === 'browser').length;
-ok(nE2e === 71, '浏览器档登记应为 71 条，实际 ' + nE2e);
+ok(nE2e === 70, '浏览器档登记应为 70 条，实际 ' + nE2e);
 
 /* ---------- 版本与清单：README / CHANGELOG 不许与代码漂移 ----------
    和上面那几档同一个立场：只盯「能对着代码数出来」的陈述。 */

@@ -21,7 +21,7 @@ function createCustomProviders(deps) {
 
      清单从哪来：设置页把表单写进 localStorage 的 `sk_custom`（一份 JSON 数组），
      ui.js 的 DataSync 顺手镜像成 `.data/sk_custom.json` —— 这一节读的就是那个文件。
-     于是自定义平台自动跟着数据文件走（换机器、云同步、整包备份都不用另外登记一次）。
+     于是自定义平台自动跟着数据文件走（换机器、整包备份都不用另外登记一次）。
      条目形状：`{ id, name, base, caps:[{ kind, shape:<内置 provider id>, shapeId, models:[{id,name}] }] }`
       （旧版 `kind + shape + models` 与 `keyId + extras[]` 仍按只读兼容搬成 caps）。
 

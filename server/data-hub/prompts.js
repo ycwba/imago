@@ -8,7 +8,7 @@ const { atomicWrite } = require('./fs-atomic.js');
 
 /* ===== 提示词归档 ===== */
 
-/* 提示词归档：目录校验、front matter、索引重建、/prompts 路由、云端文件清单。
+/* 提示词归档：目录校验、front matter、索引重建、/prompts 路由、本机文件清单。
    目录 root 与库根 localRoot 注入；fileSafe / dirStamp / timeText / readBody / localAssetEntry 由 app 注入。 */
 
 function createPromptsStore(opts) {
@@ -217,10 +217,6 @@ function createPromptsStore(opts) {
       .map(n => { try { const st = fs.statSync(path.join(dir, n)); return { name: n, size: st.size, mtime: st.mtimeMs }; } catch { return null; } })
       .filter(Boolean).sort((a, b) => a.mtime - b.mtime);
   }
-  function promptCloudDir(raw) {
-    try { return promptsDir(String(raw == null ? '' : raw)); }
-    catch (e) { throw new Error('提示词目录不合法：' + e.message); }
-  }
   function handlePrompts(req, res, urlObj) {
     const json = (code, obj) => {
       res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -406,7 +402,7 @@ function createPromptsStore(opts) {
     try { rebuildPromptIndex(dir); } catch (e) { log('[prompts] 恢复后索引重建失败：' + e.message); }
     return { restored, dup, bad };
   }
-  return { promptsDefaultDir, promptsDir, promptCloudDir, promptFileList, promptRows,
+  return { promptsDefaultDir, promptsDir, promptFileList, promptRows,
     handlePrompts, parseFrontMatter, restorePromptFiles };
 }
 

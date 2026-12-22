@@ -1,4 +1,4 @@
-/* 启动收尾与退出：云同步结果读回、注册表声明校验、单实例锁、系统代理后台读、
+/* 启动收尾与退出：注册表声明校验、单实例锁、系统代理后台读、
    静态预热、监听与启动信息、退出与顶层兜底。装配在 server/app.js，
    这一份只在组合根装配全部完成后调用一次。 */
 'use strict';
@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 
 function startAppBoot(deps) {
-  const { cloudStateLoad, cloudState, log, REGISTRY,
+  const { log, REGISTRY,
     validateProviders, validateAssetStore, validateInterfaceShapes,
     acquireInstanceLock, dataDirPath, PORT, cacheRoutes, startProxyWatcher,
     ROOT, server, BIND, BIND_LAN, bindAddrText, isLoopbackAddr, keyOf,
@@ -16,17 +16,6 @@ function startAppBoot(deps) {
     warmStatic, afterFirstResponse, dataHub, sweepStaleTmp, rebuildBodiesOnce,
     localAdopt, localRoot, BOOT_T0, BOOT_T_REQ, runBootHeavy, outboundProxy,
     SERVERS, destroyAgents, asrRoutes, noteFault, makeServer } = deps;
-
-  /* 把上一次的云同步结果读回来。
-     以前这块只在进程内存里，重启代理就归零 —— 设置页从「3 份冲突待选择」变回「还没同步过」，
-     用户以为冲突没了，按一下又跑出同样的冲突，整个过程在界面上无法解释。
-     结果状态单独一份文件（.data/.cloud-state.json），同步基线另存一份（.cloud-baseline.json），
-     谁写谁的，不用再 read-modify-write 把对方那一半读回来。 */
-  cloudStateLoad();
-  if (cloudState.lastAt) {
-    log('[cloud] 上次同步结果（从盘上读回）：' + (cloudState.lastResult || '（无记录）')
-      + (cloudState.conflicts.length ? '，其中 ' + cloudState.conflicts.length + ' 份冲突待选择' : ''));
-  }
 
   /* 同一个 DATA_DIR 只允许一个代理写 journal / index / .data；第二个实例直接拒绝启动。 */
   const registryCheck = validateProviders(REGISTRY.providers);

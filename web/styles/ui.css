@@ -2140,7 +2140,7 @@ html dialog.ui-dlg { box-shadow: var(--shadow-4); }
 .adv .adv-head .sum > span { white-space: nowrap; }
 /* 目录滚动条（左栏收起、目录回到页面内时也一样）：细、平时淡 */
 :is(.settings-page .set-rail-scroll, .settings-page .set-doc-scroll, .chars-page .rail-scroll, .chars-page .mat-scroll) { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--line) var(--a-72), transparent) transparent; }
-.settings-page :is(.krow, .incard, .sk-item, .polish-block, .cloud-box, .set-status, .fsum),
+.settings-page :is(.krow, .incard, .sk-item, .polish-block, .snap-box, .set-status, .fsum),
 .chars-page :is(.gen-bar, .mat-pane .incard) { border-radius: var(--radius-6); }
 .studio-page.wb .col-right #result,
 .assets-page #grid.view-compact {

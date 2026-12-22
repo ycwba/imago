@@ -233,8 +233,8 @@ function failUpstream(res, msg, tag) {
 function anyRequest(url, opts, cb) {
   const o = { ...(opts || {}) };
   if (!o.agent && /^https:\/\//i.test(url)) o.agent = agentFor(url, false);
-  /* 与 upRequest 同一条 DNS 闸：以前 anyRequest 不传 lookup，云同步的 https 地址
-     解析到内网也照样带着凭据去连。本机回环（自建 WebDAV 调试、渲染取自己的 /asset）
+  /* 与 upRequest 同一条 DNS 闸：以前 anyRequest 不传 lookup，出站 https 地址
+     解析到内网也照样带着凭据去连。本机回环（自建服务调试、渲染取自己的 /asset）
      按字面量放行 —— 那是明确的本机目标，不是「公网域名解析到内网」那类绕过。
      与 upRequest 同一个例外：选出的 agent 是 ProxyTunnelAgent（走 CONNECT 隧道）
      时不注入 —— 目标域名由代理端解析，本机 dns.lookup 在 fake-ip 模式下只会

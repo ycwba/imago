@@ -1,4 +1,4 @@
-/* 整包备份的格式判据（v2）：版本闸门、服务端快照、导入前摘要、零写入与失败报数。
+/* 整包备份的格式判据（v2）：版本闸门、服务端快照、导入前摘要、零写入、失败报数、导出去密钥与旧包忽略密钥。
    用 vm 把 web/ui/datasync.js 当经典脚本跑起来（它是 IIFE，挂 window.DataSync），
    依赖全给最小替身：不开网络、不碰真实 localStorage / IndexedDB。 */
 'use strict';
@@ -14,10 +14,10 @@ const ok = (cond, msg) => { n++; if (!cond) { bad++; console.log('  ✗ ' + msg)
    state / checksum 这些字段是闸门认的，prompts.files 是摘要数的。 */
 const srvPack = (over = {}) => Object.assign({
   version: 2, ts: '2026-11-07T00:00:00.000Z', checksum: 'sha256-probe',
-  state: { sk_theme: { body: 'dark', size: 4, mtime: 1 }, sk_key_p1: { body: 'x', size: 1, mtime: 2 } },
+  state: { sk_theme: { body: 'dark', size: 4, mtime: 1 }, sk_model_a: { body: 'x', size: 1, mtime: 2 } },
   assetsIndex: null,
   prompts: { files: [{ name: 'a.md', text: 'A' }, { name: 'b.md', text: 'B' }], skipped: 0, bytes: 2 },
-  cloud: { state: null, baseline: null }, legacyBaks: null, key: '',
+  legacyBaks: null, key: '',
 }, over);
 const packOf = (over = {}) => Object.assign({
   type: 'ai-workbench-backup', version: 2, ts: '2026-11-07T00:00:00.000Z',
@@ -46,7 +46,7 @@ function load(opts = {}) {
       ops.push('net:' + url);
       if (url === '/backup/export') {
         if (opts.serverFail) throw new Error('代理没在运行');
-        return { ok: true, pack: srvPack() };
+        return { ok: true, containsSecrets: false, pack: srvPack() };
       }
       if (url === '/backup/import') {
         const body = rq && rq.body ? JSON.parse(rq.body) : {};
@@ -60,7 +60,8 @@ function load(opts = {}) {
   };
   const ctx = {
     window: {
-      UI_PREFS: { syncOf: k => k === 'sk_theme' || k.startsWith('sk_model_') },
+      UI_PREFS: { syncOf: k => k === 'sk_theme' || k.startsWith('sk_model_') || k.startsWith('sk_key_') || k.startsWith('sk_cloud_'),
+        secretOf: k => k.startsWith('sk_key_') },
       LS: { get: k => localStorage.getItem(k) },
       Kv, Net, Toast: {}, Store: {}, PromptLog: null,
       b64Bytes: () => new Uint8Array(),
@@ -141,14 +142,17 @@ function load(opts = {}) {
   }
   ok(!/undefined|NaN/.test(d.text), '差异摘要里混进了 undefined / NaN');
 
-  /* ---------- ④ 导出包带 v2 版本 + 服务端快照 ---------- */
-  const e = load();
+  /* ---------- ④ 导出包带 v2 版本 + 服务端快照，且不含密钥 ---------- */
+  const e = load({ local: { sk_theme: 'dark', sk_key_p1: 'sk-secret', sk_cloud_pass: 'old-pass' } });
   const out = await e.DS.exportAll(false);
   ok(out.type === 'ai-workbench-backup' && out.version === 2, '导出的包没带正确的 type / version');
   ok(out.server && out.server.version === 2 && out.server.state && out.server.checksum,
     '导出的包没带服务端快照（不是完整整包）');
   ok(e.ops[0] === 'net:/backup/export', '导出没有先取服务端快照');
   ok(e.DS.assertPack(out) === undefined, '自己导出的包过不了自己的闸门');
+  ok(out.localStorage.sk_theme === 'dark' && !('sk_key_p1' in out.localStorage)
+    && !('sk_cloud_pass' in out.localStorage) && !JSON.stringify(out).includes('sk-secret'),
+    '整包导出浏览器段带了密钥或已删功能的存量配置');
   /* 服务端取不到时宁可导出失败，也不吐一个少一半的包 */
   const e2 = load({ serverFail: true });
   let expErr = '';
@@ -165,6 +169,15 @@ function load(opts = {}) {
   ok(r.failed === 1, 'IndexedDB 写失败被吞了（failed=' + r.failed + '）');
   ok(typeof r.failed === 'number', 'importAll 回执里没有 failed');
   ok(r.server && r.server.written === 2 && r.server.ok === true, '回执没把服务端恢复的条数带出来');
+
+  /* 旧包（含密钥与存量配置）兼容读入、忽略密钥部分：本机密钥不被覆盖 */
+  const g = load({ local: { sk_key_p1: 'mine' } });
+  const gr = await g.DS.importAll(packOf({
+    localStorage: { sk_theme: 'light', sk_key_p1: 'from-old-pack', sk_cloud_pass: 'old-pass' },
+  }));
+  ok(gr.localStorage === 1 && g.store.get('sk_theme') === 'light', '旧包普通键没兼容读入');
+  ok(g.store.get('sk_key_p1') === 'mine' && !g.store.has('sk_cloud_pass'),
+    '旧包密钥/存量配置被写回本机（应忽略）');
 
   /* ---------- ⑥ 设置页接线：确认框之前先过闸门，回执要说失败 ---------- */
   const set = fs.readFileSync(path.join(root, 'web/pages/settings/data.js'), 'utf8');

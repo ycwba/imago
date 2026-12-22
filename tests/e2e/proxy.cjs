@@ -52,12 +52,10 @@ const h = require('./harness.cjs');
     const cross2 = await call('/data', { cookie: null, headers: { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' } });
     if (cross2.status !== 403) throw new Error('跨站（无 Cookie）也应 403，实际 ' + cross2.status);
 
-    const getSync = await call('/cloud/sync');
-    if (getSync.status !== 405) throw new Error('GET /cloud/sync 应 405，实际 ' + getSync.status);
-
-    const cs = await call('/cloud/status');
-    if (cs.status !== 200) throw new Error('GET /cloud/status 应 200，实际 ' + cs.status);
-    /* 备份恢复统一走 /backup/*：旧的 /cloud/backups 与 /cloud/restore 已删除。 */
+    /* 已删除的远端同步路由不再存在：落到静态兜底 404，不许半死不活地回状态。 */
+    const gone = await call('/cloud/status');
+    if (gone.status !== 404) throw new Error('已删路由 /cloud/status 应 404，实际 ' + gone.status);
+    /* 备份恢复统一走 /backup/*。 */
     const bs = await call('/backup/status');
     if (bs.status !== 200) throw new Error('GET /backup/status 应 200，实际 ' + bs.status);
     const bsJson = await bs.json();
@@ -68,13 +66,11 @@ const h = require('./harness.cjs');
     if (be.status !== 200) throw new Error('GET /backup/export 应 200，实际 ' + be.status);
     const beJson = await be.json();
     if (!beJson.pack || beJson.pack.version !== 2) throw new Error('GET /backup/export 没回 v2 整包');
+    if (beJson.containsSecrets !== false) throw new Error('GET /backup/export 标注不是不含密钥');
     const bv = await call('/backup/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
     if (bv.status !== 200) throw new Error('POST /backup/verify 应 200，实际 ' + bv.status);
     const bvJson = await bv.json();
     if (typeof bvJson.ok !== 'boolean') throw new Error('POST /backup/verify 没回校验结果');
-    const ct = await call('/cloud/test', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
-    if (ct.status !== 400) throw new Error('没配云端时 /cloud/test 应 400，实际 ' + ct.status);
-
     /* deepseek 自 v19 起声明了 endpoints.models（端点只活在注册表那一份）——
        /capabilities 会照声明去问上游。密钥取「请求头 > 环境变量 > 设置页」三顺位，
        而探针实例继承跑判据这台机器的 `.env`：这里要是有一把真能用的钥匙，上游就会正常答话
@@ -178,7 +174,7 @@ const h = require('./harness.cjs');
     const faults = h.logFaults(proxy.log);
     if (faults.length) throw new Error('代理日志里有未处理的异常（' + faults.length + ' 行）：\n  ' + faults.join('\n  '));
 
-    console.log('✓ 代理边界通过（Cookie / 同源 / POST 闸 / 系统、云同步、能力、本机资产、渲染端点已撤销、relay、出站通道与清缓存路由）');
+    console.log('✓ 代理边界通过（Cookie / 同源 / POST 闸 / 系统、能力、本机资产、渲染端点已撤销、relay、出站通道与清缓存路由）');
   } catch (e) {
     console.error('✗ ' + (e && e.stack || e));
     process.exitCode = 1;

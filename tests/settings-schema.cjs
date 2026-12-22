@@ -7,8 +7,8 @@
    不再各抄一份字面量名单 —— 所以这份判据不扫名单，而是**用 vm 求值真实的 UI_PREFS，
    直接调用真方法**断言待遇；名单本身没了，就没有「名单与表漂移」这类问题可判。
    另外判两件接线的事：加载顺序（datasync 取同步口径时 ui.js 必须已求值完）、
-   云同步三格与 .env 的「填写 / 留空 / 内置默认」三档口径。
-   云同步与「恢复默认」都是会动用户数据的路径，所以这里只做只读判据，不真去 sweep 或发请求。 */
+   已删除的远端同步配置在设置页与声明表里都不再出现。
+   「恢复默认」是会动用户数据的路径，所以这里只做只读判据，不真去 sweep 或发请求。 */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -122,7 +122,7 @@ ok('分页 / 素材库 / 型号三族是动态档（声明在才去取清单）'
 const ASSIST = ['ai_chat_auto', 'ai_chat_off', 'ai_chat_snap', 'ai_chat_notice', 'ai_chat_dock', 'ai_chat_ref_send'];
 ok('助手那六颗开关进导出（notice/snap 漂移的收口）', ASSIST.every(k => UP.exportOf(k)),
   ASSIST.filter(k => !UP.exportOf(k)).join(','));
-ok('除「固定右栏」外都是本机的事：不跟云同步', ASSIST.filter(k => k !== 'ai_chat_dock').every(k => UP.syncOf(k) === false)
+ok('除「固定右栏」外都是本机的事：不进 .data 镜像', ASSIST.filter(k => k !== 'ai_chat_dock').every(k => UP.syncOf(k) === false)
   && UP.syncOf('ai_chat_dock') === true,
   ASSIST.filter(k => k !== 'ai_chat_dock' && UP.syncOf(k) !== false).join(','));
 
@@ -184,36 +184,16 @@ ok('ui.js 先于 datasync.js 求值（壳里排在前面，或 datasync 走路�
   iUi >= 0 && (iDs > iUi || lazyDs),
   'ui.js=' + iUi + ' datasync.js=' + iDs + ' 按页补载=' + lazyDs);
 
-/* ---------- 云同步三格与 .env 的「填写 / 留空 / 内置默认」三档口径 ----------
-   服务端 cloudCfg 的三档由 data-hub 判据守；这里守页面这一侧：默认地址只能由代理下发，
-   页面既不能预填、也不能把空串顶回默认地址，三格空值更不能当成「填了」带进请求头 ——
-   任何一样漏了，.env 里的值就永远用不上。 */
+/* ---------- 已删除的远端同步：设置页与声明表零残留，存量键只在旧键清理名单 ---------- */
 const tpl = read('tools/vue-templates/settings.html');
-const hubSrc = read('server/data-hub/cloud.js');
-const cloudSrc = st.slice(st.indexOf('/* ---------- 云同步（WebDAV） ---------- */'),
-  st.indexOf('/* 归档目录不在正文里'));
-ok('云同步地址：本机没存过 / 存了空串都保持空（不预填默认地址）',
-  /const cloudUrl = ref\(''\);/.test(cloudSrc)
-  && /cloudUrl\.value = g\('url'\) \|\| '';/.test(cloudSrc)
-  && !/https:\/\/dav\.jianguoyun\.com/.test(cloudSrc),
-  '地址栏又自己预填了一份默认地址');
-ok('默认地址只有代理侧一份，且从 /cloud/status 下发',
-  (hubSrc.match(/const CLOUD_DEFAULT_URL = 'https:\/\/dav\.jianguoyun\.com\/dav\/imago\/';/g) || []).length === 1
-  && /defaultUrl: CLOUD_DEFAULT_URL/.test(hubSrc)
-  && /cloudDefaultUrl\.value = String\(d\.defaultUrl \|\| ''\)/.test(st),
-  '默认地址在页面里又写了一遍 / 状态接口没下发 / 页面没接');
-ok('地址格的点明三档语义（留空用 .env，都没填用默认）',
-  /const cloudUrlHint = computed\(/.test(cloudSrc) && /留空 = 用 \.env；都没填就用/.test(cloudSrc),
-  '输入提示没说明第三档，或写死在模板里');
-ok('云同步三格都只在非空时才带请求头（留空 = 用 .env）',
-  ["if (u) h['x-cloud-url']", "if (n) h['x-cloud-user']", "if (p) h['x-cloud-pass']"]
-    .every(s => cloudSrc.includes(s)),
-  '有哪一格空值也被当成填写发了出去');
-const cloudTpl = tpl.slice(tpl.indexOf('<input id="cloudUrl"'), tpl.indexOf('id="cloudKeys"'));
-ok('地址格 placeholder 绑到页面提示，另两格也点明「留空用 .env」',
-  /<input id="cloudUrl"[^>]*:placeholder="cloudUrlHint"/.test(cloudTpl)
-  && ['cloudUser', 'cloudPass'].every(id =>
-    /留空/.test((cloudTpl.match(new RegExp('<input id="' + id + '"[^>]*>')) || [''])[0])));
+ok('设置模板没有已删功能的输入格与按钮',
+  !/cloudUrl|cloudUser|cloudPass|cloudKeys|cloudPrompts|WebDAV/.test(tpl));
+ok('设置页数据域没有已删功能的调用',
+  !/\/cloud\/|saveCloud|cloudCall|refreshCloudPanel/.test(st));
+ok('UI_PREFS 不再声明存量配置键（syncOf/secretOf 判 false，靠旧键清理收尾）',
+  ['sk_cloud_url', 'sk_cloud_user', 'sk_cloud_pass', 'sk_cloud_keys', 'sk_cloud_prompts']
+    .every(k => UP.syncOf(k) === false && UP.exportOf(k) === false)
+  && /'sk_cloud_url', 'sk_cloud_user', 'sk_cloud_pass', 'sk_cloud_keys', 'sk_cloud_prompts'/.test(src));
 
 console.log((fails ? '✗ ' : '✓ ') + total + ' 项，' + fails + ' 项未通过');
 process.exit(fails ? 1 : 0);

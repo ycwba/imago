@@ -39,6 +39,9 @@ const rel = p => path.relative(root, p).replace(/\\/g, '/');
 /* ① 已删的说明行 / 点按指引：整个 web 层（含注释）都不该再出现 —— 注释只写当前事实。 */
 const BANNED = [
   'comboScopeNote', 'modeHead', 'CommandPalette', '命令面板',
+  /* 已删除的远端同步不恢复（批次 9）：文案与调用一律不许回归；
+     存量键名只许留在 ui.js 旧键清理名单与 datasync 导入忽略判据里（不在此列）。 */
+  '云同步', 'WebDAV', '/cloud/',
   /* 已删快捷键不恢复（必要快捷键清单唯一口径）：命令面板唤起、侧栏/助手开合、导演台工具组合键的键名标注不许回归。 */
   'Ctrl/Cmd+K', 'Ctrl/⌘+K', 'Ctrl/⌘+\\', 'Ctrl/⌘+/', 'Ctrl/⌘+B', 'Ctrl/⌘+D', 'Ctrl/⌘+M',
   '放哪一批素材就是哪一种请求', '这一档收：', '换模式只改', '点这里', '点击选择',

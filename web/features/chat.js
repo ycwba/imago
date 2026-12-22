@@ -45,7 +45,7 @@ if (window.Api && window.TextAI && window.Store && window.Toast && window.esc &&
   /* 设置页把 AI 助手关掉了就不装：球不画、抽屉不挂，对话记录一条都不碰。
      和「执行前不用我点确认」同一套「默认开 = 不存键」的写法 —— 只有明确存了 '1' 才算关，
      所以老用户升级后不用做任何事，助手照旧在。
-     这一项是本机窗口的事，不跟着云同步（`UI_PREFS` 的同步名单判它 false）：
+     这一项是本机窗口的事，不进 .data 镜像（`UI_PREFS` 的同步名单判它 false）：
      在一台机器上关掉它，不该顺手把另一台也关了。boot-assistant.js 在下载前判同一条键。 */
   && window.LS.get('ai_chat_off') !== '1') {
   /* 装配表 g：先给每个跨域名字一枚转发（调用时现取），逐域建好后换成真身。

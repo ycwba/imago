@@ -177,7 +177,6 @@ const ENTRIES = [
   { file: 'tests/e2e/ref-view.cjs', tier: 'browser' },
   /* 静态预压缩的线上那一半（同一份判据文件，`--live` 才起隔离实例）：响应头与三档体积真的到了线上。 */
   { file: 'tests/static-encoding.cjs', tier: 'browser', args: ['--live'] },
-  { file: 'tests/e2e/cloud-sync.cjs', tier: 'browser' },
   /* 本机资产一条链：落点/双身份（fid + 采样签名）/改名挪目录认回/重复下载并成一张卡/删一张卡带走 altPaths
    /磁盘对账只补一次。两条都不开 Chrome，只起隔离实例。 */
   { file: 'tests/e2e/local-chain.cjs', tier: 'browser' },

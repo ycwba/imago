@@ -10,7 +10,7 @@ function createAppGuard(deps) {
 
   /* ---------- 同源保护 ----------
      /data 里存着设置（含 API 密钥）与工作区，/env-status 暴露密钥尾号，
-     /local-assets 是本机生成的素材清单，/cloud 会带着账号密码出网，/fcpxml 会写盘到渲染目录与本机资产库。
+     /local-assets 是本机生成的素材清单，/fcpxml 会写盘到渲染目录与本机资产库。
      代理的 CORS 是全站放开的（Access-Control-Allow-Origin: *），不加这一层的话
      任何网页都能跨域把这些读走 —— 和之前 .env 能直接下载是同一类问题。
      判定规则（比"固定 localhost"更准，也不牺牲局域网访问）：
@@ -65,8 +65,8 @@ function createAppGuard(deps) {
      · same-origin → 我们自己的页面，放行
      · none        → 用户自己在地址栏输入/书签跳转（网页做不到），只放行 GET
      · cross-site / same-site → 拦。以前只看 Origin，而「无 Origin 的 GET」一律放行 ——
-       于是 <img src="http://localhost:5175/cloud/sync"> 这种不带 Origin 的跨站请求
-       能直接触发状态变更（云同步、杀渲染进程、删成片）。
+       于是 <img src="http://localhost:5175/clear-cache"> 这种不带 Origin 的跨站请求
+       能直接触发状态变更（清缓存、杀渲染进程、删成片）。
      · 没有这个头 = curl / node / 启动脚本，退回按 Origin 判（Origin 也没有就当本机工具）。
      localhost:3000 和 localhost:5175 是「同站不同源」，所以 same-site 也要拦：
     本机别的网页同样不该能用你的密钥建任务、读 .data/。 */
@@ -100,7 +100,7 @@ function createAppGuard(deps) {
      `/client-error` 在里面是「写得进本机那本账」那一类：不要同源 + 会话 Cookie 的话，
      任意网页都能往「设置 → 代理健康」里塞自己编的报错，把那八条名额刷满、把真故障挤掉。
      `/repo-update-check` 会去远端 git fetch：不拦的话，任意网页都能替你发网络请求。 */
-  const LOCAL_ONLY = /^\/(?:data|cloud|backup|capabilities|skills|asr|models|search|prompts|local-assets|assets-usage|pick-dir|env-status|sys-status|clear-cache|client-error|repo-update-check|fcpxml|cache|s3put|getv|getfile|fetch|custom|registry)(?:[/?]|$)/;
+  const LOCAL_ONLY = /^\/(?:data|backup|capabilities|skills|asr|models|search|prompts|local-assets|assets-usage|pick-dir|env-status|sys-status|clear-cache|client-error|repo-update-check|fcpxml|cache|s3put|getv|getfile|fetch|custom|registry)(?:[/?]|$)/;
   /* relay 转发前缀（/sparkcine、/vgenv、/textai…）与 /asset/ 同样只服务本工作台页面。
      以前它们不在同源检查里：代理在客户端没带 Authorization 时会**自动注入 .env 里的密钥**，
      于是任意恶意网页只要 fetch('http://localhost:5175/sparkcine/...') 就能用你的密钥建任务、扣费、读余额
@@ -120,12 +120,12 @@ function createAppGuard(deps) {
      搬到 server/relay-gate.js：那四条立场的注释、闸的账本与 429 的说法都在那里，
      五个 RELAY_* 数字仍由这里的 envInt 现读，实例化在下面（要等 timeText 定好）。 */
   /* 会改状态的路由只接受 POST（GET 一律 405）。
-     以前 /cloud/sync、/clear-cache 连 GET 都执行：
-     浏览器里 <img src="http://localhost:5175/cloud/sync"> 这种「不带 Origin 的 GET」
-     既能躲过旧的 Origin 检查，又能真的触发同步 / 杀进程。
+     以前 /clear-cache 连 GET 都执行：
+     浏览器里 <img src="http://localhost:5175/clear-cache"> 这种「不带 Origin 的 GET」
+     既能躲过旧的 Origin 检查，又能真的清缓存 / 杀进程。
      同源检查是第一道，方法检查是第二道 —— 网页要发 POST 就必然带 Origin 与 Sec-Fetch-*，躲不掉。
      页面侧（设置页）本来就是用 POST 调这些命令的，所以这里只是补上约束。 */
-  const POST_ONLY = /^\/(?:cloud\/(?:sync|push|pull|test|resolve|restore)|prompts\/open|clear-cache|custom\/models)$/;
+  const POST_ONLY = /^\/(?:prompts\/open|clear-cache|custom\/models)$/;
   function isPostOnlyUrl(raw) {
     return POST_ONLY.test(String(raw || '').split('?')[0]);
   }

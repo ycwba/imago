@@ -28,7 +28,7 @@ function createDispatch(deps) {
     guardOutboundUrl, safeOutboundUrl, baseKeyOf, upRequest, anyRequest, failUpstream,
     keyOf, dataDirPath, dataFileOf, readKey, fileSafe,
     asrStore, searchStore, skillsStore,
-    handleData, handleCloud, handlePrompts, handleBackup,
+    handleData, handlePrompts, handleBackup,
     allProviders, customNotice, modelPrefsNotice, MODEL_PREFS_KEY,
     resolveSrc, downloadTo, assetInfoOf, assetStore, assetUrlCache,
     listCache, detailCache, listInflight, detailInflight,
@@ -121,24 +121,6 @@ function createDispatch(deps) {
   const cacheRoutes = createCacheRoutes({ readBody, log, dataDirPath });
 
   /* ============================================================================
-     云同步（/cloud）—— 把 .data/ 里的数据同步到你自己的云存储
-     ---------------------------------------------------------------------------
-     当前支持 WebDAV（坚果云 / Nextcloud / 群晖 都提供），它是个人云盘里最通用的一种；
-     要接别的协议（S3 兼容等）只需再加一个 adapter，路由与冲突策略不用动。
-     认证信息优先用请求头传（页面「设置 → 数据与同步」里填，存浏览器、只发给本地代理），
-     其次读 .env 的 CLOUD_WEBDAV_URL / CLOUD_WEBDAV_USER / CLOUD_WEBDAV_PASS，
-     地址这一格两处都没填时再由 data-hub 用内置默认 CLOUD_DEFAULT_URL（账号密码没有默认值）。
-       POST /cloud/test    测连接（PROPFIND 根目录，顺带自动建目录）
-       POST /cloud/push    本地 → 云端（只上传「比远端新」的文件）
-       POST /cloud/pull    云端 → 本地（只下载「比本地新」的文件）
-       GET  /cloud/status  配置来源与上次同步结果
-     四条都吃请求体 { prompts:1, promptDir }：勾了「连提示词归档一起」才带上 prompt_dir 这个
-     本机归档目录（代理自己不知道，目录仍要过 promptsDir 的校验），归档会跟着走云端的 prompts/ 子集合。
-     冲突策略：个人单机多端场景，按修改时间取新的一份；两边都改过时以更新的为准，
-     被覆盖的那份在本地留一份 .bak（在 /data 清单里能看到）。
-     ========================================================================== */
-
-  /* ============================================================================
      分发表（`handleRequest` 的 if 链 → `[match, handler]` 表）
      ----------------------------------------------------------------------------
      一行一条路由。`match(a)` 只判地址与方法，`run(a)` 只管交给那个路由模块，
@@ -206,7 +188,6 @@ function createDispatch(deps) {
        —— 在这儿再写一份匹配就是第二套实现，两份漂开就变成
        「某条路由时好时坏」那种最难查的 bug。表在这里管的是**顺序**：谁先问、谁兜底。 */
     { name: 'data', match: ANY, stop: 'ifTrue', run: a => handleData(a.req, a.res, a.urlObj) },
-    { name: 'cloud', match: ANY, stop: 'ifTrue', run: a => handleCloud(a.req, a.res, a.urlObj) },
     { name: 'system', match: ANY, stop: 'ifTrue', run: a => systemRoutes.handleSystem(a.req, a.res, a.urlObj) },
     { name: 'registry', match: ANY, stop: 'ifNotFalse', run: a => registryRoutes.handleRegistry(a.req, a.res, a.urlObj) },
     { name: 'pick-dir', match: ANY, stop: 'ifNotFalse', run: a => pickDirRoutes.handlePickDir(a.req, a.res, a.path) },

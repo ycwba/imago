@@ -2,12 +2,12 @@
    vue.runtime.esm-browser.prod.js 提供）。行为一律照旧：
    · 改完一项就自动存本机（400ms 合并），顶栏那一格是唯一的回执出口；没有「保存全部」按钮；
    · 供应商 / 密钥 / 自定义供应商 / 文字 AI 型号与识图 / 导出目录 / 本机资产库位置 /
-     数据与云同步 / 本机体检 / 磁盘用量 / 清理缓存 / 提示词归档 / 整份设置的导出导入与恢复默认；
+     数据与备份 / 本机体检 / 磁盘用量 / 清理缓存 / 提示词归档 / 整份设置的导出导入与恢复默认；
    · 下拉、弹窗、提示、数据同步、注册表、素材库设置全部仍走公共层那一份实现
      （Dropdowns / UiDialog / Confirm / Toast / DataSync / Api / TextAI / ModelPrefs /
       AssetLocal / PromptLog / Chars.SET / Wb.History），页面不复制第二份判据。
    组件只负责「这一屏长什么样」；需要逐块重画的几处（供应商卡、型号清单、分页表、
-   外观偏好、本机资产库、体检 / 用量行、云同步面板）沿用原来的 renderXxx 形状，
+   外观偏好、本机资产库、体检 / 用量行、快照列表）沿用原来的 renderXxx 形状，
    容器由 Vue 的 ref 持有 —— 这样 Dropdowns 重包下拉、initFolds 绑折叠、
    Confirm.arm 的武装态都与原来完全一致。
 
@@ -42,7 +42,7 @@ const SAVE_DEBOUNCE_MS = 400;
    渲染、自动保存写盘、设置导出、恢复默认、助手可改白名单都从那一份现取。
    **新增一项普通设置 = 在 UI_PREFS.setRows 里加一行**，模板里只留对应的容器
    `<div class="kcols" ref="…BoxEl">`。
-   特殊控件（供应商卡 / ASR / 联网搜索 / Skill / 云同步 / 体检 / 用量 / 清理缓存）
+   特殊控件（供应商卡 / ASR / 联网搜索 / Skill / 体检 / 用量 / 清理缓存）
    不是「一行一个键」的形状，仍由各自的 renderXxx 画，只在分组里占一个栏位。 */
 const SET_ROWS = (window.UI_PREFS && window.UI_PREFS.setRows) || [];
 
@@ -86,7 +86,6 @@ const SettingsView = {
     const promptRecentEl = ref(null);
     const impAllFileEl = ref(null);
     const impSetFileEl = ref(null);
-    const cloudConflictsEl = ref(null);
     const backupListEl = ref(null);
 
     /* ---------- 公共层（求值期不抓，用到时现取） ---------- */
@@ -174,7 +173,7 @@ const SettingsView = {
       saveStateOf: g.saveStateOf, setSkLeaving: g.setSkLeaving,
     }));
     Object.assign(g, createSettingsData({
-      backupListEl, cloudConflictsEl, impAllFileEl, mbOf, setDocEl,
+      backupListEl, impAllFileEl, mbOf,
       stopPendingSave: g.stopPendingSave, reloadAfter: g.reloadAfter,
       snapshotBefore: g.snapshotBefore, undoNote: g.undoNote,
     }));
@@ -185,7 +184,7 @@ const SettingsView = {
     Object.assign(g, createSettingsNav({
       ic, qa, rootEl, setDocEl, setQ, setQEl, setRailEl,
       navHasFilter, navPos, navSum, navSumErr, navSumShort,
-      dataMsg: g.dataMsg, backupMsg: g.backupMsg, cloudMsg: g.cloudMsg,
+      dataMsg: g.dataMsg, backupMsg: g.backupMsg,
       cacheMsg: g.cacheMsg, promptMsg: g.promptMsg, skillMsg: g.skillMsg,
       asrMsg: g.asrMsg, searchMsg: g.searchMsg,
     }));
@@ -201,9 +200,7 @@ const SettingsView = {
       copyDataDir, reloadDataInfo, askPersist, pushData, pullData, exportAll,
       pickImportAll, onImportAllFile,
       backupInfo, backupRows, backupBusy, refreshBackupCenter, createBackup, verifyBackup,
-      cloudUrl, cloudUrlHint, cloudUser, cloudPass, cloudKeys, cloudPrompts,
-      saveCloud, cloudState, cloudBusy, cloudCall, cloudAbort, cloudPush, cloudSync,
-      cloudPull, initCloud, refreshCloudPanel, refreshDataInfo, refreshPersistInfo,
+      refreshDataInfo, refreshPersistInfo,
       sysInfo, sysCopyDisabled, sysBusy, recheckSys, copySys, refreshSys,
       updInfo, updBusy, checkUpdate, usageInfo, usageCopyDisabled, usageBusy,
       recountUsage, copyUsage, refreshUsage, cacheBusy, cacheUsage, paintCacheUsage,
@@ -268,7 +265,6 @@ const SettingsView = {
          再把这一页已有的折叠绑上（本机维护那一组默认收着 —— 键没存过就是收起，见 initFolds）。 */
       renderManifestRows();
       initFolds(rootEl.value);
-      initCloud();
       renderPageSettings();
       renderUiPrefs();
       /* 主题解析发生在 shell-boot / 侧栏按钮里；每次解析完成都把两排分段的高亮对回来。 */
@@ -289,7 +285,6 @@ const SettingsView = {
       refreshUsage();
       renderHistRows();
       paintCacheUsage();
-      refreshCloudPanel();
       refreshBackupCenter();
       setupNav();
       /* P1.3：TextAI.warm 与 loadReg() 的注册表请求并发而不是串行——两者互不依赖，
@@ -335,9 +330,6 @@ const SettingsView = {
       copyDataDir, reloadDataInfo, askPersist, pushData, pullData, exportAll, pickImportAll, onImportAllFile,
       backupInfo, backupRows, backupBusy, backupListEl, refreshBackupCenter, createBackup, verifyBackup,
       impAllFileEl,
-      cloudUrl, cloudUrlHint, cloudUser, cloudPass, cloudKeys, cloudPrompts,
-      saveCloud, cloudState,
-      cloudBusy, cloudCall, cloudAbort, cloudPush, cloudSync, cloudPull, cloudConflictsEl,
       sysRowsEl, sysInfo, sysCopyDisabled, sysBusy, recheckSys, copySys,
       updRowsEl, updInfo, updBusy, checkUpdate,
       usageRowsEl, usageInfo, usageCopyDisabled, usageBusy, recountUsage, copyUsage, usageGoSlotEl,
@@ -361,7 +353,7 @@ const SettingsView = {
       exportSetup, pickImportSetup, onImportSetupFile, resetSetup, impSetFileEl,
       icGear: ic('gear', 18), icKey: ic('key', 15), icRefresh: ic('refresh', 15), icList: ic('list', 15),
       icSun: ic('sun', 15), icFolder: ic('folder', 15), icUsers: ic('users', 15), icBrain: ic('brain', 15),
-      icPencil: ic('pencil', 15), icUpload: ic('upload', 15), icClock: ic('clock', 15), icLink: ic('link', 15),
+      icPencil: ic('pencil', 15), icUpload: ic('upload', 15), icClock: ic('clock', 15),
       icLayers: ic('layers', 15), icTrash: ic('trash', 15), icFolderDoc: ic('folderDoc', 15),
       icEye: ic('eye', 13), icEyeOff: ic('eyeOff', 13),
     };

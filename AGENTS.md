@@ -24,7 +24,7 @@
 
 - 本地优先的 AI 创作工作台：Vue 3 SPA + 本地 Node 代理（`proxy.js` → `server/app.js`，默认 `http://localhost:5175`）。
 - 页面只与同源地址通信；平台密钥只保存在代理侧；数据默认留本机。
-- 业务数据只有两份文件：`.data/state.json`（设置、密钥、云同步状态、ASR / 搜索 / Skill 状态）与 `.data/backup.json`（最多 5 份带 sha256 的快照）。
+- 业务数据只有两份文件：`.data/state.json`（设置、密钥、ASR / 搜索 / Skill 状态）与 `.data/backup.json`（最多 5 份带 sha256 的快照）。
 - 另有本机资产账 `.data/local-assets/`、模型缓存 `.data/models/`、用户 Skill `.skills/`。
 - 用户产物落在库根 `下载\成像\`：`图片/` `视频/` `音频/` `其他/`，提示词归档 `提示词/`。库根算法只有 `server/local-root.js`：`ASSETS_DIR` > `sk_local_dir` > `下载\成像`。
 - 七个页面（侧栏 6 + 设置）：导演台、工作台、素材库、收藏、资产库、用量、设置。路由表只有 `web/core/routes.js`。
@@ -52,7 +52,7 @@ server/
   user-dirs.js / open-dir.js / win-fg.js   用户目录、打开目录、前台锚定
   data-hub.js             唯一数据层组合根：装配各域、对外接口（调用方只认这一处）
   data-hub/               fs-atomic 原子写 / state 状态仓 / backup 快照 / asr / search /
-                          skills / prompts 归档 / cloud 云同步
+                          skills / prompts 归档
   channel-cred.js         识别 / 搜索两条通道共用取数件
   static.js               静态文件（ETag / brotli / gzip / CSP / warmStatic）
   security.js / outbound.js   同源、Cookie、出站护栏 / 出站 HTTP
@@ -170,7 +170,7 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 - **代次（opId）**：每次开新一趟领一枚递增序号，await 回来先查序号仍是当前趟。
   导演台用 `web/director/op-identity.js` 的 `createOpSeq`（`next / isCurrent / invalidate`）；
   前端各页同口径：开新一轮先把代次号 +1 并快照参数，旧响应回来代次对不上直接丢
-  （用量页账单 / 余额、云面板、联网搜图等都吃这一套，不许旧响应盖新一轮）。
+  （用量页账单 / 余额、联网搜图等都吃这一套，不许旧响应盖新一轮）。
 - **in-flight 防重**：计费与不可重入入口同一目标同时只跑一趟，重复触发拿到同一份 Promise，
   不重复计费。导演台用 `createInFlight`，键由调用方按目标身份拼（工程 / 镜头 / 候选 / 台词指纹），
   不拼键等于没挡。无任务号 / 结果未知时按「结果未知」处理，不自动重发（见已知平台事实的幂等条）。
@@ -196,8 +196,11 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 - **本机资产索引**：`server/index-store.js` 串行 update 队列唯一入口；journal 改 append + fsync
   成功才提交 persisted / touched / cache（失败下次可补写）；快照带 seq、journal 行带 seq + 位置，
   重放只认 seq 大于快照的记录（崩溃窗口不复活已删条目）；compact 失败不算 flush 失败。
-- **云同步键闸**：允许判据只有一份（内部键永禁、服务端键禁、`sk_key_*` 只在显式勾选时放行），
-  plan / resolve / pull 共用，不许某条出口单独放宽。新增 secret 类键必须同步登记这道闸。
+- **整包去密钥闸**：整包导出不含密钥——服务端 `stripSecretsFromPackBody`
+  （`server/data-hub/backup.js`：剥 `sk_key_*`、清空 asr `service.key` 与 search `key`）与
+  前端 `DataSync.exportAll`（滤 `UI_PREFS.secretOf`）两半同口径，标注 `containsSecrets: false`；
+  导入旧包先按原样验 checksum 再忽略密钥部分。新增 secret 类键必须同步登记这两处。
+  本机 `backup.json` 快照不走这道闸（含密钥，恢复不用重填）。
 - **前端保存真值**：保存类函数回真值（ok / skipped / failed 三态或 `{ok, why}`），
   调用方按真值计数与提示，不许假成功；草稿只清真落盘的。弹窗关闭走 `DialogSettle` 同一出口兑现 Promise。
 - 任务号一落盘就等于已付的钱：拿到 `taskId` 就写盘；删 / 放弃前先看是否还在跑。
@@ -251,7 +254,7 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 - 允许的非外部地址：同源相对路径、`data:`、`blob:`。
 
 ### 本机路由与会话
-- `LOCAL_ONLY`：`/data` `/prompts` `/cloud` `/capabilities` `/skills` `/local-assets` `/assets-usage` `/pick-dir` `/env-status` `/sys-status` `/clear-cache` `/repo-update-check` `/cache/*` `/fcpxml` `/models` `/getv` `/getfile` `/fetch` `/s3put` `/custom`。
+- `LOCAL_ONLY`：`/data` `/prompts` `/backup` `/capabilities` `/skills` `/local-assets` `/assets-usage` `/pick-dir` `/env-status` `/sys-status` `/clear-cache` `/repo-update-check` `/cache/*` `/fcpxml` `/models` `/getv` `/getfile` `/fetch` `/s3put` `/custom`。
 - 会话 Cookie `wb_session`（HttpOnly + SameSite=Strict）跨重启不变，落在 `<数据目录>/.session`；本机路由除同源外还要求它。
 - 新探针先 `GET /` 收 `Set-Cookie` 再打本机路由。
 - relay 前缀与 `/asset/<id>` 只接受同源；同一段前缀只允许完全等价的声明共用（`server/providers/validate.js`）。
@@ -296,9 +299,9 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 - 判据：`tests/git-scope.cjs`。
 
 ### 写入可靠性
-- 覆盖 / 删除 / 云端拉取 / 恢复前，`server/data-hub/backup.js` 统一向 `.data/backup.json` 留快照（最多 5 份、带 sha256、同内容不留）。
+- 覆盖 / 删除 / 恢复前，`server/data-hub/backup.js` 统一向 `.data/backup.json` 留快照（最多 5 份、带 sha256、同内容不留）。
 - `state.json` 的 `checksum` 覆盖全部键；对不上判 degraded，**拒绝任何写入**，由 `/backup/status` 报给设置页。
-- 写入口与事务口径见「写入口唯一与事务」（copy-on-write、index journal、云键闸、保存真值）。
+- 写入口与事务口径见「写入口唯一与事务」（copy-on-write、index journal、整包去密钥闸、保存真值）。
 - 关标签前注册 flush / dirty：`window.__spaRegister(flush, dirty)`；导演台另写同步救生包。
 
 ### 本机资产身份
@@ -318,11 +321,12 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 - 云端取不到时由代理按 `localUpKey` / 平台产物号退回本机那一份（`/getv` `/fetch` `/asset`）。
 - 「已丢失」角标按图自己的盒子定位；媒体槽必须 `position: relative`。
 
-### 云同步
-- WebDAV 三格：设置页 > `.env` 的 `CLOUD_WEBDAV_*` > 地址的内置默认（`CLOUD_DEFAULT_URL`，只在 `server/data-hub/cloud.js`）。
-- 设置页不预填默认地址（预填会压掉 `.env`），只把它当 placeholder。
-- `/cloud/sync` / `/cloud/resolve`；备份走 `/backup/*`。
-- 冲突判定靠 `__cloud_baseline`，不看时间；远端读不下来判 `error` 跳过、不 push。
+### 备份与整包
+- 备份走 `/backup/*`（status / export / verify / create / preview / restore / import）；
+  整包导出不含密钥（见「整包去密钥闸」），导入旧包忽略密钥部分、本机密钥不被覆盖。
+- 已删除的远端同步不恢复：存量键判据只有 `server/data-hub/state.js` 的 `isLegacyCloudKey`
+  一份（旧 state / 旧文件 / 旧包读到静默清理或忽略，不报错不降级），前端存量配置走
+  `web/ui/ui.js` 的 `LEGACY_KEYS` 清理；copy-guard 登记防回归。
 
 ### Git 提交
 - 一个批次一次提交 = 一个主题；不相干改动不混。
@@ -652,6 +656,6 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 - 导演台编辑器内部保持命令式；`engine.js` 仍是最大文件，新能力往纯模块与 `engine/<域>.js` 放。
 - `index.js` 的 document / window 代理保留（作用域岛边界）。
 - 镜像队列只有 `AssetLocal` 现有队列；跨刷新待办 `sk_local_pending`；「哪条产物在本机」每次向代理别名表现问。
-- 会话历史仍存 localStorage（要跟整包备份与云同步走）。
+- 会话历史仍存 localStorage（要跟整包备份走）。
 - 撤销仍是项目快照栈。
 - 样式层靠四把尺子守：体检 / 引用完整性 / 静态判据 / 视觉回归；档位已收敛到终表。

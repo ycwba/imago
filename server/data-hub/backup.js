@@ -4,23 +4,22 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { renameWithRetry, atomicWrite, BAK_KEEP_MS } = require('./fs-atomic.js');
-const { BACKUP_VERSION, CLOUD_STATE_KEY, CLOUD_BASE_KEY, absent, sha256 } = require('./state.js');
+const { BACKUP_VERSION, isLegacyCloudKey, absent, sha256 } = require('./state.js');
 const { sendJson, fail } = require('../routes/http.js');
 
 /* ============================================================================
    备份中心：backup.json
    ---------------------------------------------------------------------------
-   一份快照 = 当时全部业务键 + 本机资产索引 + 提示词归档正文 + 云同步状态与基线。
+   一份快照 = 当时全部业务键 + 本机资产索引 + 提示词归档正文。
    轮转 5 份；同内容不新增；自动类快照 10 分钟内最多一份；恢复 / 手动 / 迁移强制留。
    快照带 sha256，恢复前重算一遍；对不上就拒绝恢复，不把半份数据写进本机。
    ========================================================================== */
 const MAX_SNAPSHOTS = 5;
 /* 这些是「撤销点」而不是普通的自动快照：10 分钟去重会把删除前那一刻的状态吃掉，
-   恢复回去就找不回刚删的键（或刚被云端覆盖的值），所以一律强制新增。
+   恢复回去就找不回刚删的键，所以一律强制新增。
    只有逐字输入那类 before-overwrite 才走下面的 10 分钟窗口。 */
 const FORCED_SNAPSHOT_REASONS = new Set([
   'manual', 'migration', 'before-restore', 'before-delete',
-  'before-cloud', 'before-cloud-pull', 'before-cloud-delete',
 ]);
 const PROMPT_PACK_MAX_FILES = 20000, PROMPT_PACK_MAX_BYTES = 64 * 1024 * 1024;
 const AUTO_INTERVAL_MS = 30 * 60 * 1000;
@@ -131,7 +130,6 @@ function createBackupStore(opts) {
     } catch (e) { if (!absent(e)) incomplete.push('归档目录读不出来：' + e.message); }
     return {
       state, assetsIndex, prompts: promptPack, incomplete,
-      cloud: { state: stateStore.readKey(CLOUD_STATE_KEY), baseline: stateStore.readKey(CLOUD_BASE_KEY) },
       legacyBaks: (extra && extra.legacyBaks) || null,
       key: (extra && extra.key) || '',
     };
@@ -277,13 +275,8 @@ function createBackupStore(opts) {
         try { opts.applyAssetsIndex(body.assetsIndex); assetsOk = true; }
         catch (e) { failed++; log('[backup] 恢复资产索引失败：' + e.message); }
       }
-      if (body.cloud) {
-        try {
-          if (body.cloud.state) stateStore.writeKey(CLOUD_STATE_KEY, body.cloud.state);
-          /* 基线作废：下次同步按现状重新判定，不拿旧指纹把刚恢复的数据又判成冲突。 */
-          stateStore.writeKey(CLOUD_BASE_KEY, JSON.stringify({ ts: Date.now(), keys: {} }));
-        } catch (e) { failed++; log('[backup] 恢复云同步状态失败：' + e.message); }
-      }
+      /* 旧快照 / 旧包里的已删功能段（body.cloud 与 __cloud_* / sk_cloud_* 键）一律忽略：
+         restoreKeys 已按 isLegacyCloudKey 滤掉后者，前者这里不再读。 */
     });
     return {
       ok: failed === 0, written, failed, promptsRestored, promptsDup, promptsBad, assetsIndex: assetsOk,
@@ -300,13 +293,43 @@ function createBackupStore(opts) {
     const wanted = input && Array.isArray(input.keys) && input.keys.length ? input.keys : null;
     return restoreBody(snap.body, wanted);
   }
+  /* 整包导出不含密钥：sk_key_* 整键不带，asr / search 的手动密钥就地清空
+     （设置本体照带，导入后重填密钥即可）；已删功能的存量键同样不带。
+     本机 backup.json 快照不走这里，快照机制原样保留（含密钥，恢复不用重填）。 */
+  function stripSecretsFromPackBody(body) {
+    const state = {};
+    for (const [k, val] of Object.entries(body.state || {})) {
+      if (isLegacyCloudKey(k) || k.startsWith('sk_key_')) continue;
+      if ((k === 'asr' || k === 'search') && val && typeof val.body === 'string') {
+        try {
+          const j = JSON.parse(val.body);
+          if (k === 'asr' && j && j.service) j.service.key = '';
+          if (k === 'search' && j) j.key = '';
+          const text = JSON.stringify(j, null, 2);
+          state[k] = { ...val, body: text, size: Buffer.byteLength(text) };
+          continue;
+        } catch { /* 正文不是 JSON：整键不带，宁可少一份设置也不把看不懂的内容当无密钥带出去 */ continue; }
+      }
+      state[k] = val;
+    }
+    const legacyBaks = body.legacyBaks && typeof body.legacyBaks === 'object'
+      ? Object.fromEntries(Object.entries(body.legacyBaks)
+        .filter(([f]) => !isLegacyCloudKey(f.replace(/\.bak\.json$/, '')) && !f.startsWith('sk_key_')))
+      : body.legacyBaks;
+    return { ...body, state, legacyBaks };
+  }
   function restorePack(pack) {
     if (!pack || pack.version !== BACKUP_VERSION) throw new Error('整包备份版本不对，已拒绝导入');
+    /* 旧包（含密钥与已删功能段）兼容读入、忽略密钥部分：校验和先按包的原样重算，
+       对上之后再剥掉密钥与存量键才恢复 —— 本机已有密钥不会被旧包覆盖，缺的也不补。 */
     const body = { state: pack.state, assetsIndex: pack.assetsIndex, prompts: pack.prompts,
       ...(pack.incomplete ? { incomplete: pack.incomplete } : {}),
-      cloud: pack.cloud, legacyBaks: pack.legacyBaks || null, key: '' };
+      ...(pack.cloud !== undefined ? { cloud: pack.cloud } : {}),
+      legacyBaks: pack.legacyBaks || null, key: '' };
     if (pack.checksum !== checksumOfSnapshot(body)) throw new Error('整包备份校验和对不上，已拒绝导入');
-    return restoreBody(body, null);
+    const clean = stripSecretsFromPackBody(body);
+    delete clean.cloud;
+    return restoreBody(clean, null);
   }
   function backupStatus() {
     const c = load();
@@ -323,7 +346,7 @@ function createBackupStore(opts) {
     };
   }
   function exportPack() {
-    const body = collectSnapshotBody({});
+    const body = stripSecretsFromPackBody(collectSnapshotBody({}));
     return { version: BACKUP_VERSION, ts: Date.now(), checksum: checksumOfSnapshot(body), ...body };
   }
   function handleBackup(req, res, urlObj) {
@@ -332,7 +355,7 @@ function createBackupStore(opts) {
     const cmd = pn === '/backup' ? 'status' : pn.slice('/backup/'.length);
     const backupReply = (code, obj) => sendJson(res, code, obj);
     if (cmd === 'status' && req.method === 'GET') { backupReply(200, backupStatus()); return true; }
-    if (cmd === 'export' && req.method === 'GET') { backupReply(200, { ok: true, containsSecrets: true, pack: exportPack() }); return true; }
+    if (cmd === 'export' && req.method === 'GET') { backupReply(200, { ok: true, containsSecrets: false, pack: exportPack() }); return true; }
     if (cmd === 'verify' && req.method === 'POST') { backupReply(200, { ok: true, ...verify() }); return true; }
     if (req.method !== 'POST') { fail(res, 405, '不支持的请求：' + req.method + ' ' + pn); return true; }
     opts.readBody(req, res, cmd === 'import' ? 192 * 1024 * 1024 : 2 * 1024 * 1024).then(raw => {

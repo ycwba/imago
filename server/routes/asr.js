@@ -275,7 +275,7 @@ function createAsrRoutes(ctx) {
 
   /* 出站地址的判据与 /search 相同：除了「必须是 https」，还要真的解析一次域名
      （拦住 `inner.example.com` 这种看着是公网、A/AAAA 指回 127.0.0.1 的地址）。
-     asr.json 会被云同步写进本机，一份被改过的云端设置就等于让别人替我们选了一个出站目标 ——
+     asr 设置可能被整包导入写进本机，一份被改过的设置就等于让别人替我们选了一个出站目标 ——
      而这一跳还带着密钥（Authorization）。明文 http 只允许本机回环（自建 whisper-server 那条路）。 */
   async function checkedUrl(url) {
     if (/^https:/i.test(url)) {
