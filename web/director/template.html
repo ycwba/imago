@@ -996,9 +996,8 @@
   .tl-board .tl-scroll::-webkit-scrollbar { width: 10px; height: 10px; }
   .tl-board .tl-scroll::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: var(--radius-7); }
   .tl-board .tl-scroll::-webkit-scrollbar-track { background: transparent; }
-  .tl-board .tl-content { position: relative; min-height: 100%;
-    background-image: linear-gradient(90deg, color-mix(in srgb, var(--line) var(--a-40), transparent) var(--hair), transparent var(--hair));
-    background-size: var(--tl-grid) 100%; background-repeat: repeat-x; }
+  /* 轨道区不画背景竖条网格（用户 2026-12-22）：时间参照只靠标尺刻度与播放头。 */
+  .tl-board .tl-content { position: relative; min-height: 100%; }
 
   /* ---------------- 播放头 / 吸附线 ---------------- */
   .tl-board .tl-playhead { position: absolute; left: 0; top: 0; bottom: 0; z-index: 8; width: var(--hair-2);
