@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* 界面统一判据（docs/设计规范.md 第 5、6 节）：防止页面样式里再长出第二份组件。
+/* 界面统一判据（docs/设计规范.md 第 3、6 节）：防止页面样式里再长出第二份组件。
    G1 页面样式（web/styles/spa-*.css、sidebar.css、chat.css）不定义「胶囊组件指纹」：
       同一条规则里同时有 radius-999 + 高度 sz-chip —— 那是 .ui-tag / .chip.sm 的活儿。
    G2 圆角 14 只给弹窗与浮动面板（dialog / #acPanel / #apDlg），页面容器一律 10。

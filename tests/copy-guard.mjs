@@ -85,10 +85,10 @@ for (const f of files) {
 /* ⑤ 不防御性描述：根级规范文档的「组件自述」条目直说规矩本身 —— 不列举实现细节、
    不预先辩解。条目里出现「数量 / 大小限制写在…」「档位收哪些素材」这类展开句，
    或「保留项 / 例外」这类防御性措辞，都算违例。 */
-const agents = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8').split(/\r?\n/);
+const agents = fs.readFileSync(path.join(root, 'docs/设计规范.md'), 'utf8').split(/\r?\n/);
 const start = agents.findIndex(l => l.trim() === '- 组件本身应该体现功能；文案只补组件表达不了的。');
 if (start < 0) {
-  bad.push('AGENTS.md 缺「组件本身应该体现功能」那条直说（组件自述条目被改写或搬走）');
+  bad.push('docs/设计规范.md 缺「组件本身应该体现功能」那条直说（组件自述条目被改写或搬走）');
 } else {
   const bullet = [agents[start]];
   for (let i = start + 1; i < agents.length; i++) {
@@ -98,9 +98,9 @@ if (start < 0) {
   const text = bullet.join('\n');
   const HEDGE = ['数量 / 大小限制', '档位收哪些素材', '单位 · 大小', '保留项', '例外',
     'icon-only', '阶段状态句', '对话框后果', '只补后果语义', 'title 只补'];
-  HEDGE.forEach(h => { if (text.includes(h)) bad.push('AGENTS.md 组件自述条目过度防御性描述：「' + h + '」'); });
+  HEDGE.forEach(h => { if (text.includes(h)) bad.push('docs/设计规范.md 组件自述条目过度防御性描述：「' + h + '」'); });
   for (const need of ['tests/copy-guard.mjs']) {
-    if (!text.includes(need)) bad.push('AGENTS.md 组件自述条目缺硬约束指针：' + need);
+    if (!text.includes(need)) bad.push('docs/设计规范.md 组件自述条目缺硬约束指针：' + need);
   }
 }
 assert.deepEqual(bad, [], '文案硬约束违例 ' + bad.length + ' 处：\n' + bad.join('\n'));

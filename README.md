@@ -7,6 +7,7 @@
 - **本机优先**：密钥、任务、素材、成片默认只留在本机；云同步与手动下载都是可选项。
 - **运行时零构建**：浏览器直接加载静态文件，严格 CSP（运行时没有模板编译器，模板在开发期预编译成 render 函数）。
 - **页面切换不刷新**：KeepAlive 页面池保留筛选、滚动、多选与剪辑状态。
+- **日夜与配色**：浅色 / 深色 / 跟随系统三档（设置页「外观与界面」或左下角主题按钮），四套配色（海洋 / 青碧 / 莓果 / 琥珀）只换强调色。
 - **一个供应商 = 一张账号卡**：添加一家平台只填一次地址与密钥，图片 / 视频 / 语音合成 / 文字 AI /
   语音识别 / 联网搜索六档能力按需勾选，代理自动继承能力、上传与端点形状。
 
@@ -101,6 +102,7 @@ npm install
 | `启动.bat log` | 看 `proxy.log` 末尾 25 行 |
 | `启动.bat dir` / `page` | 打开项目目录 / 打开工作台页面 |
 | `启动.bat selftest` / `clean` / `help` | 启动器自检 / 清解析缓存 / 帮助 |
+| `启动.bat theme day\|night\|system` | 控制台主题写回 `.env` 的 `WB_THEME` |
 
 开关：`WB_LAUNCHER_DRYRUN=1` 只检查不启动，`WB_NOCOLOR=1` 关掉彩色输出。
 
@@ -204,7 +206,7 @@ npm run build:check
 npm run test
 ```
 
-改完跑这两条就够（模板一致 + 常驻判据全量，约一分钟）。
+改完跑这两条就够（模板一致 + 常驻判据全量）；动了样式 / 令牌再加 `npm run static`，合并前跑 `npm run ci`。
 浏览器档（`npm run test:e2e`）**不是提交与推送的前置条件**，要跑再手动跑：
 
 ```bash
@@ -222,6 +224,10 @@ npm run test:e2e
 UI_VISUAL_WRITE=1 node tests/e2e/ui-visual.cjs
 ```
 
+已有基线且差异超阈值时，WRITE 会先打印差异并要求再带 `UI_VISUAL_CONFIRM=1` 二次确认。
+判据登记只有 `tests/registry.cjs` 一张表（常驻 + 浏览器档）；浏览器冒烟、视觉回归与启动器自检
+由 CI 慢车道（`.github/workflows/slow-lane.yml`，每周 + 手工）跑，失败只通知、不挡合并。
+
 写入型验证必须起隔离实例：
 
 ```bash
@@ -234,7 +240,8 @@ PORT=6300 DATA_DIR=.data-probe ASSETS_DIR=.assets-probe \
 判据自己起的实例由 `tests/e2e/harness.cjs` 的 `startProxy` 统一带上这一枚，不用每条判据各写一遍。
 
 `node tests/data-snapshot.cjs` 用来确认真实 `.data`、`.renders` 与库根本体没有被测试改动。
-测试细节、公共层唯一实现清单、平台事实与编码规范都在 `AGENTS.md`。
+测试细节、公共层唯一实现清单、平台事实与编码规范都在 `AGENTS.md`；设计规范（令牌 / 主题 / 组件 / 文案）
+在 `docs/设计规范.md`；已完成任务文档归档在 `docs/archive/`（索引 `docs/archive/README.md`）。
 
 ## 编码
 

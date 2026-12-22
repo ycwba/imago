@@ -20,6 +20,7 @@ function ok(cond, msg) {
 }
 
 const doc = read('AGENTS.md');
+const design = read('docs/设计规范.md');
 const tokens = stripComments(read('web/styles/tokens.css'));
 const ui = stripComments(read('web/styles/ui.css'));
 const wb = stripComments(read('web/styles/wb.css'));
@@ -117,14 +118,22 @@ for (const dir of ['web', 'tools']) {
 }
 ok(bps.size === S.BREAKPOINTS.length && S.BREAKPOINTS.every(b => bps.has(b)),
   '断点档位与登记的名单不一致（登记 ' + S.BREAKPOINTS.length + ' 档，代码 ' + bps.size + ' 档：' + [...bps].sort((a, b) => a - b).join(' ') + '）');
-const docBp = /当前登记的 (\d+) 档：([\d \/]+)/.exec(doc) || [];
+const docBp = /当前登记的 (\d+) 档：([\d \/]+)/.exec(design) || [];
 ok(Number(docBp[1]) === S.BREAKPOINTS.length
   && (docBp[2] || '').split('/').map(s => Number(s.trim())).join(' ') === S.BREAKPOINTS.join(' '),
   '设计规范的断点那一行与登记的名单不一致（规范写的是「' + (docBp[2] || '没有那一行') + '」）');
 
+/* ---------- 设计规范单一真相：全文只在一份，根级约定只留指针 ---------- */
+ok(doc.includes('docs/设计规范.md'), 'AGENTS.md 没指向 docs/设计规范.md（设计规范唯一真相）');
+ok(!/^### (令牌|主题|布局|组件|交互)$/m.test(doc) && !/^## 文案$/m.test(doc),
+  'AGENTS.md 又长出了设计段（令牌/主题/布局/组件/交互/文案）——设计条文只许在 docs/设计规范.md 一份');
+for (const t of ['悬浮', '选中', '对比度', '4.5', '.chip', '.hint', '.ui-tag', 'G26', 'G27']) {
+  ok(design.includes(t), 'docs/设计规范.md 缺「' + t + '」（悬浮中性/选中强调/对比度/唯一命名/判据）');
+}
+
 /* ---------- 公共样式类：文档那张表里的类必须真的存在 ---------- */
 for (const c of ['card', 'card-surface', 'task', 'ap-item', 'pri', 'ghost', 'tool', 'ui-linkbtn',
-  'ui-seg', 'chip', 'ui-tag', 'ui-note', 'list-note', 'srcbadge', 'pgroup', 'dd', 'dd-list',
+  'ui-seg', 'chip', 'hint', 'ui-tag', 'ui-note', 'list-note', 'srcbadge', 'pgroup', 'dd', 'dd-list',
   'dd-btn', 'pinl', 'empty', 'ui-wait', 'toolbar', 'viewtoggle', 'pager-row', 'pginfo',
   'ui-vrow', 'ui-voice', 'ui-cands']) {
   ok(new RegExp('(^|[\\s,>+~])\\.' + c + '(?![\\w-])').test(pub), '公共层里没有 .' + c + '（设计规范点名了它）');
@@ -138,7 +147,7 @@ for (const f of ['tools/tokenize-css.cjs', 'tools/token-lib.cjs',
 const guardSrc = read('tests/static-guards.cjs');
 const nGuards = (guardSrc.match(/key: 'G\d+'/g) || []).length;
 ok(nGuards === 27, '静态判据应为 27 条，实际 ' + nGuards);
-for (const g of ['G15', 'G18', 'G19', 'G20', 'G21', 'G22', 'G23', 'G24', 'G25']) {
+for (const g of ['G15', 'G18', 'G19', 'G20', 'G21', 'G22', 'G23', 'G24', 'G25', 'G26', 'G27']) {
   ok(guardSrc.includes("key: '" + g + "'"), '判据 ' + g + ' 不在了（设计规范点名了它）');
 }
 const nVis = Object.keys(JSON.parse(read('tests/fixtures/visual/fingerprints.json')).screens).length;

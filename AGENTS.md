@@ -1,7 +1,8 @@
 # AGENTS.md —— 硬约束与结构
 
 > 唯一约定清单。只写：必须遵守什么、唯一实现在哪、怎么验证。
-> 产品说明见 `README.md`，版本与批次见 `CHANGELOG.md`。与代码冲突时以代码为准，并同步本文件。
+> 产品说明见 `README.md`，版本与批次见 `CHANGELOG.md`，设计规范见 `docs/设计规范.md`（唯一真相）。
+> 与代码冲突时以代码为准，并同步对应文档。
 
 ## 工作方式
 
@@ -10,6 +11,12 @@
 - **边做边记（每个小任务都要立刻回写，不许攒到批次末尾）**：**每完成一个小任务（一个 plan 勾选框、一处改动 + 一次验证），当场就回写文档**——把对应项从 `[~]` 改成 `[✓]`，并在「完成记录」最上面加一条（新记录永远在最上）。记录里写清：时间 `YYYY-MM-DD HH:MM`（精确到分钟）、做了什么、跑了什么验证、结果、遗留。绝不允许「代码全做完 / 全批提交前才集中补状态」——那样文档中途一直停在旧状态，与实现脱节，正是要禁止的。任务结束前文档必须与最终实现一致，计划项不得遗留 `[~]` 或 `[⏸]`。
 - **完成状态在文档最前方**：「完成记录」一节永远放在文档**最前面**（标题之下、目标之前），打开第一眼就是最新进展；新记录加在最上面，不写到文档尾部。
 - **完成即改名**：任务收尾时把文档改名为 `已完成-<主题>-YYYY-MM-DD.md`（状态换成「已完成」前缀、日期留在尾部），再随该批次提交。
+- **文档状态命名**：`docs/` 下任务文档只有两种状态前缀——`进行中-<主题>-YYYY-MM-DD.md` 与
+  `已完成-<主题>-YYYY-MM-DD.md`，日期是立项日、留在尾部不随完成改。`docs/设计规范.md` 是常驻规范，
+  不带状态前缀。已完成文档归档在 `docs/archive/`（索引 `docs/archive/README.md`），内容不删；
+  引用归档文档写全路径 `docs/archive/已完成-…`。进行中的文档不进 archive。
+- **完成记录格式**：每条一行起头 `- YYYY-MM-DD HH:MM <批次/小项>：<做了什么>。验证：<命令与结果>。遗留：<没有就写无/见遗留区>。`
+  时间精确到分钟（本地时区）；新记录加在「完成记录」最上方；遗留逐条进「遗留」区，不埋在记录里。
 - 小改动（单文件、一两处）不必立文档。
 - 一个批次一次提交；提交前跑 `npm run check` + `npm run test`。
 
@@ -101,111 +108,76 @@ frame-ancestors 'none'; worker-src 'self' blob:
 
 ## 设计规范
 
-### 令牌
-- `web/styles/tokens.css` 是主题 / 间距 / 字号 / 圆角 / 描边宽 / 组件尺寸 / 阴影 / 动效令牌的唯一来源，其他样式只引用令牌。
-- **令牌名 = 值**：`--sp-16` 是 16px、`--fs-13` 是 13px、`--radius-10` 是 10px、`--acc-tint-18` 是 18%、`--dur-180` 是 180ms。
-- 每族终表：
-  - 间距 8 档：2 / 4 / 8 / 12 / 16 / 24 / 32 / 64
-  - 字号 9 档：11 / 12 / 13 / 14 / 16 / 20 / 24 / 42 / 54
-  - 行高 3 档：1.3（控件 / 紧凑）/ 1.5（正文默认）/ 1.7（长文说明）；px 行高与图标格 `1 / 0` 是布局事实，不归档
-  - 圆角 5 档：4 / 6 / 10 / 14 / 999
-  - 阴影 6 档：1 / 2 / 3 / 4 / 5 / ctl
-  - 控件高：`--sz-ctl-sm` 28 / `--sz-ctl` 32 / `--sz-ctl-lg` 36 / `--sz-chip` 24 / `--sz-head` 56
-  - 组件尺寸角色名：`--sz-ico` / `--sz-tile` / `--sz-thumb-h` / `--sz-card` / `--sz-scroll`
-  - 时长 5 档：120 / 180 / 280 / 800 / 1200
-  - 断点 6 档：340 / 520 / 760 / 900 / 1100 / 1200
-- 裸值由 `tools/tokenize-css.cjs` 吸附到终档；档名只认终表（G15 + G18）。
-- 字重只认 400 / 500 / 600：UA 默认粗体（b / strong / h* / th）由 ui.css 的 `:where` 一条压到 600；
-  markdown 内容渲染（`.md`）例外，标题与 strong 保持 700。
-- 排版层级六档（ui.css 顶部一份）：页标题 20/600 → 区块标题 14/600 → 小节标题 12/600 `--sub` →
-  正文 13/400 → 次要说明 12 `--sub` → 角注 11 `--sub`；说明行 `.hint` 基样式只在 ui.css。
-- 令牌直接写 `var(--x)`，不写兜底值；`calc()` 里必须写 `var(--x)`（负数写 `calc(-1 * var(--sp-4))`）。
-- 透明度只取 `--a-4` … `--a-90` 的 21 档阶梯；0% 写 `transparent`（G21）。
-- 颜色分两层：主题色段只有别名（`--bg: var(--bg-base)`），浅色真值只写一次，深色档由基色现算。
-  加主题色 = 别名 + 基色 + 深色推导三处；深色档写 `oklch(from var(--x-base) <L> c h)`，只换亮度（G19）。
-- 强调色四种画法：选中 / 在用 = `--acc` 压 `--sel-bg`；软底 = `--acc` 压 `--acc-tint-10`；
-  描边 / 焦点 = `--acc-line-32` / `--focus-shadow`；实心：**页面级主按钮**（`.pri` / `.tool.acc`，一屏一颗）
-  与压在图片 / 视频上的用 `--pri` + `--on-acc`，压在语义实底上的字墨用 `--panel`。
-  卡片动作行不实心（一屏多颗太重）：卡内主操作走 `.card-act-primary`（浅强调底 + 描边）。
-- 状态淡底只有 `--ok-tint` / `--warn-tint` / `--err-tint` 三枚，且必须不透明。
-- 配色块只覆盖 `--acc-base` / `--pri-base`（强调族一族：`--acc` 文字档、`--pri` 实心档同源）；基色就是 `ocean`（缺省），外置配色只有 `teal` / `berry` / `amber`。
-- 固定色只用于品牌砖、媒体底与图表；导演台用主题语义色，没有独立深底配色一族；只保留 `--mark-ready` 一枚标记色（浅深两档成对覆盖）。
-- 页面品牌差异只在该页根类下覆盖一个变量，并写明理由。
+设计规范的唯一真相是 `docs/设计规范.md`（令牌分层 / 名=值 / 终表、两轴主题、对比度下限 4.5 与核对法、
+配色新增流程、悬浮中性与选中强调四画法、五态、组件唯一命名 tag/hint/chip、布局外壳与页头、文案规范、
+G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设计先改那份，判据 `tests/doc-contract.cjs`
+按它核对可数陈述。取值唯一出处 `web/styles/tokens.css`，公共组件 `web/styles/ui.css`，
+样例页 `web/ui-gallery.html` 与真实组件同源。
 
-### 主题
-- 两根轴：`html[data-theme]` 只放 `light` / `dark`；`html[data-palette]` 放配色名。
-- 解析只有 `web/shell-boot.js` 的 `window.__themeApply`（含跟随系统）；直接写 `dataset.theme` 会绕过它。
-- 日夜三档（浅色 / 深色 / 跟随系统）只有设置页「外观与界面」与左下角那颗主题按钮两处入口，写的是同一个键 `dir_theme`；左下角那颗点一下换一档（浅色 → 深色 → 跟随系统），当前档由 `__sbThemePaint` 画成图标与名字。
-- `tokens.css` 按 `data-theme` 轴声明 `color-scheme`（配色轴不影响它）。
+## 异步身份
 
-### 布局
-- 页面外壳只有三种：`.page-shell`（素材库 / 资产库 / 收藏 / 用量 / 设置）、`.wb`（工作台）、`.sidebar`（全站外壳）。
-- 页头只有 `.phead`：四槽 `A 身份 / B 上下文 / C 说明 / D 动作`，按需留空、位置不挪；定高 `--sz-head`（56px），窄窗（≤760）换行才长高。
-- 页头硬规矩：页面名只说一次；筛选与视图切换不进页头；标题只放文字；标题左缘 = 内容列左缘。
-- 内容列离内容区左缘一律 32px（`--shell-px`），760 以下收到 16px；页头分隔线的起止 = 内容列起止。
-- 页面根恒用 `--bg` 平色；主体与页头铺满内容区，不限宽、不居中。
-- 工作台左栏 = `.wb-body`（滚）+ `.wb-dock`（钉底：估价 / 生成 / 状态）；谁在滚用 `Wb.viewport.host(el)` 现问；原始请求归正文。
-- 素材库与工作台整屏不滚；导演台整页不滚；设置页左目录轨（272px，`--setrail-w`）与右 15 卡文档各滚各的，滚动只走 `scrollToEl`。
-- 卡片网格统一走令牌 `--card-w`（248px）作**最小列宽**：同一排的卡等宽拉伸到贴满整行（`minmax(min(100%, --card-w), 1fr)`），右缘不留死空间，最后一行天然留一个卡位；`--sz-card`（268px）与 `--sz-card-sm`（200px）仍是部件尺寸档。竖排卡等高由网格 stretch 得到，不钉动作区行数。
-- 翻页行：普通页在页底；工作台并在右栏结果区上方，与搜索同一排。
-- 页面根元素统一 `class="page-main <id>-page <外壳类>"`；页面差异只在 `web/styles/spa-<id>.css` 且挂在该页根类下。
-- 断点：媒体查询不能引用变量，**当前登记的 6 档：340 / 520 / 760 / 900 / 1100 / 1200**；改档位同步 `tests/support.cjs` 的 `BREAKPOINTS` 与本行（G22 / doc-contract）。
+长操作（生成 / 配音 / 拆分 / 导出 / 导入 / 拉取）回来写回之前，必须先核对「还是不是我这一趟、
+目标还在不在」；对不上丢弃结果，不写回、不报成功。身份三件套，按场景组合：
 
-### 组件
-- 同一个功能只有一份实现；新块先查「公共层唯一实现清单」。
-- 普通控件表面保持浅色；用底色层级与 `--shadow-ctl` 区分；选中态用浅强调底 + 强调文字；品牌砖与侧栏当前项是实心例外。
-- 形状：控件 `--radius-6` + `--sz-ctl` 家族；容器 `--radius-10`；大卡 / 弹窗 `--radius-14`；胶囊 `--radius-999`；页头不画圆角；方正内件 `--radius-4`。
-- 一行混排控件统一取 `--sz-ctl` / `--fs-13`；`--sz-ctl-sm` 只给整行都小的行；`--sz-ctl-lg` 只给单独强调的主控件。
-- 公共类（页面在自己的根类下覆盖差异）：
-  - 页头：`.phead` `.phead-id` `.phead-meta` `.phead-sub` `.phead-acts` `.phead-chip`
-  - 卡片：`.card` `.card-surface` `.task` `.ap-item` `.plate` `.exp` `.why` `.exp-acts` `.band`
-  - 按钮：`.pri` `.ghost` `.tool` `.ui-linkbtn`
-  - 分段 / 芯片：`.ui-seg` `.chip`（小档 `.chip.sm`；原 ui-pill/ui-chipbtn 已并入）
-  - 徽标 / 提示：`.ui-tag` `.ui-note` `.list-note` `.srcbadge`；说明行 `.hint`（原 ui-hint 已并入）；行内彩色文字 `.t-sub` `.t-ok` `.t-warn` `.t-err` `.t-acc`
-  - 表单：`.pgroup` `.dd` `.dd-list` `.dd-btn` `.search` `.ui-inp` `.ui-in` `.pinl` `.split-opts`
-  - 空态 / 加载：`.empty` `.ui-wait`
-  - 工具条 / 视图 / 分页：`.toolbar` `.viewtoggle` `.pager-row` `.pginfo`
-  - 浮层：`.ui-vrow` `.ui-voice` `.ui-cands`
-- 公共类只在公共样式表定义（G20）；页面补丁写 `.chars-page .card` 这种形式。
-- 焦点环由 `ui.css` 末尾的 `:focus-visible` 全站兜底；输入族 `:focus` 时 `border-color: var(--acc)`。
+- **代次（opId）**：每次开新一趟领一枚递增序号，await 回来先查序号仍是当前趟。
+  导演台用 `web/director/op-identity.js` 的 `createOpSeq`（`next / isCurrent / invalidate`）；
+  前端各页同口径：开新一轮先把代次号 +1 并快照参数，旧响应回来代次对不上直接丢
+  （用量页账单 / 余额、云面板、联网搜图等都吃这一套，不许旧响应盖新一轮）。
+- **in-flight 防重**：计费与不可重入入口同一目标同时只跑一趟，重复触发拿到同一份 Promise，
+  不重复计费。导演台用 `createInFlight`，键由调用方按目标身份拼（工程 / 镜头 / 候选 / 台词指纹），
+  不拼键等于没挡。无任务号 / 结果未知时按「结果未知」处理，不自动重发（见已知平台事实的幂等条）。
+- **指纹绑定**：批准类两段式（先 check 预览、后 run 执行）必须绑定规范参数指纹 + 状态指纹，
+  run 时重解析并核对，对不上当场拒；指纹有过期（如助手桥 10 分钟）。规范序列化与指纹只有
+  `op-identity.js` 的 `canonicalOf / fingerprintOf / hashOf` 一份，不许各处自己 `JSON.stringify` 后比字符串。
+- 导出 / 渲染捕获工程与成片快照再跑，取消按 owner id 认领，晚到的终态不覆盖已取消 / 已完成的终态。
+- 缓存类状态有界：`createBoundedMap`（有界 LRU）或等价上限，不裸用无界 Map 攒会话级数据；
+  内存预算按 UTF-8 字节算（`utf8Bytes`），不按 UTF-16 码元。
 
-### 交互
-- 所有可交互元素必须覆盖 hover / focus-visible / active / disabled / busy。
-- 提示弹窗一律**悬浮**（不挤占内容布局）且**可手动关闭**：轻提示走 Toast、全局错误走 ErrBanner、
-  列表的部分失败走 Wb.loadNote 悬浮卡——同一族三份，都住在悬浮层；持续性提示靠关闭钮收，
-  不在内容区插条占位。
-- 程序性 focus 走 `window.focusQuiet(el)`；要让某处进视野另走 `scrollIntoView({ block: 'nearest' })`。
-- 搜索三条出口：回车 / 失焦 = 普通搜索；清空 = 取消筛选；AI 搜索入口与输入框同壳。
-- **加按钮五步**：
-  1. 用 `<button type="button">`，外观只用公共类；图标用 `icon()` 或 `data-icon`。
-  2. 会整片重画含滚动容器的区域 → 用 `Wb.viewport.keep(el, fn)` 包住；整栏换内容加 `opts.absolute`；故意的滚动写在 keep 返回之后。
-  3. 就地展开 → `Wb.viewport.reveal(块, { pin: 行 })`。
-  4. 续光标 → `focusQuiet(el)`。
-  5. 站内跳页只走 `GoPage.go('xxx.html')`。
+## 写入口唯一与事务
 
-### 验证
-| 尺子 | 管什么 | 命令 |
-| --- | --- | --- |
-| 体检 | 样式裸值 | `node tools/tokenize-css.cjs` |
-| 引用完整性 | 未定义令牌 | `node tests/static-guards.cjs`（G15） |
-| 静态判据 | G15 未定义令牌 / G18 裸值 / G19 主题成对 / G20 公共类 / G21 透明度 / G22 断点 / G23 注释引用 / G24 滚动位 / G25 孤儿声明 | `node tests/static-guards.cjs` |
-| 视觉回归 | 画面变化 | `node tests/e2e/ui-visual.cjs` |
-| 一条命令 | 前三行 + 文档契约 | `npm run static` |
+同一份状态只有一个写入口；绕过入口直接改数据 = 撤销 / 落盘 / 索引迟早对不上。
 
-- 静态判据存量表只减不增；`GUARD_WRITE=1` 重打表时每条补原因。
-- 视觉基线只在有意改版后更新：`UI_VISUAL_WRITE=1 node tests/e2e/ui-visual.cjs`；`UI_VISUAL_SAVE=1` 只留底。
+- **导演台 film**：写 `proj.film` 只有 `web/director/engine/edit.js` 的 `commit` / `patchFilm`
+  （都经 `beginEdit` 压快照）；转场拖动、标记、轨道眼睛 / 锁同样走它，live 拖动先开撤销窗再改。
+  工具条动作全走 `Edit.toolAction`。撤销 = 只追加日志 + 当前指针（parentId 祖先链，
+  撤销不穿越已放弃分支），上限 30 条 / 24 MB。
+- **服务端 state**：`server/data-hub.js` 状态仓 copy-on-write——候选表先拼好、落盘成功才提交
+  内存与修订号并通知订阅者；写失败不被下一次成功写带上。逐项 schema 校验，坏形状判 degraded
+  并拒绝写入；恢复是降级下唯一允许的校验后原子替换。子 store（ASR / search / skills）订阅
+  状态仓变更失效缓存，自写不自失效。备份快照同口径：copy-on-write 落盘才提交。
+- **本机资产索引**：`server/index-store.js` 串行 update 队列唯一入口；journal 改 append + fsync
+  成功才提交 persisted / touched / cache（失败下次可补写）；快照带 seq、journal 行带 seq + 位置，
+  重放只认 seq 大于快照的记录（崩溃窗口不复活已删条目）；compact 失败不算 flush 失败。
+- **云同步键闸**：允许判据只有一份（内部键永禁、服务端键禁、`sk_key_*` 只在显式勾选时放行），
+  plan / resolve / pull 共用，不许某条出口单独放宽。新增 secret 类键必须同步登记这道闸。
+- **前端保存真值**：保存类函数回真值（ok / skipped / failed 三态或 `{ok, why}`），
+  调用方按真值计数与提示，不许假成功；草稿只清真落盘的。弹窗关闭走 `DialogSettle` 同一出口兑现 Promise。
+- 任务号一落盘就等于已付的钱：拿到 `taskId` 就写盘；删 / 放弃前先看是否还在跑。
+  异步长任务只碰自己那一份（`const mine = …`）。装配完成之后才落盘（先问 `wsLoaded`）。
 
-## 文案
-- 只写按钮自明之外的信息；说明句 ≤15 字；title 补充动作名之外的信息。
-- 组件本身应该体现功能；文案只补组件表达不了的。
-  硬约束 `tests/copy-guard.mjs`（npm run test）：已删句式（「这一档收：」「放哪一批素材
-  就是哪一种请求」「换模式只改」「点这里」「点击选择」）与 `comboScopeNote` / `modeHead`
-  标识符不回归、点按指引不进文案、磁贴数量不两头写死、磁贴渲染层字符串不写死大小、
-  本条目不做防御性描述。
-- 空状态用名词短语（「还没有产物」）。
-- 加载中统一「加载中…」；错误提示写「原因 + 怎么办」。
-- 同一能力同一词（取消收藏、重试、已选 N 项、型号）；同一句只维护一份。
-- 喂给模型的提示词不是 UI 文案。
+## 快捷键与命令面板（已删除，不恢复）
+
+- **没有命令面板，没有命令式快捷键**：不许新增 Ctrl/Cmd+K 一类全局组合键，也不许给单个动作绑
+  字母 / 方向键 / 空格等命令键（撤销、删选中、标记、缩放、播放暂停都走按钮 / 菜单 / 工具条）。
+  每个动作必须有可见的按钮或菜单出口；title 里不写键名后缀。
+  防回归：`tests/copy-guard.mjs` 的 BANNED 含 `CommandPalette` / 「命令面板」，命中即红。
+- **保留的只是无障碍与编辑键**：Esc 关闭 / 取消 / 退层（弹窗、下拉、灯箱、抽屉、拖拽、浮层）；
+  输入框回车提交与编辑键（含助手 Enter 发送、Shift+Enter 换行）；列表导航（@素材浮层 ↑↓/Enter/Tab/Esc、
+  灯箱 ←/→ 翻页）；`role=button/checkbox` 的 Enter / 空格激活；Tab 焦点序。
+- 鼠标修饰手势（Shift/Ctrl+点选、Ctrl+滚轮缩放）不是快捷键，保留。
+- 新功能若「只能靠快捷键触发」，先补按钮出口，不许以加键代替。
+
+## 防重复实现流程
+
+- **新代码先查唯一实现清单**：动手前查「公共层唯一实现清单」与 `docs/设计规范.md` 第 3 节组件表；
+  已有实现就复用 / 扩展它，不造第二份。清单没有的新能力，做成公共件并在清单登记一行。
+- **命名查重**：新增函数名 / 类名 / 组件名前先全仓 grep 同名（含 tests 与模板）：
+  `grep -rn "<名字>" web server tools tests`。同名不同域要改名消歧（`tests/dup-guard.mjs` 守），
+  同义异名（同一能力两个叫法）收敛成一个词，文案侧登记 copy-guard、样式侧登记 static-guards。
+- **提交前 grep 本批新增名**：每批提交前把本批新增的函数名 / 类名逐个 grep 查重；
+  既有重复能安全合并的合并，不能的登记遗留（立项文档遗留区），不悄悄留第二份。
+- 登记例外只有两类且必须写明：跨运行时同算法各一份（如 `fileSafe` 浏览器与 Node 各一份）、
+  语义分工不同不合并（如卡片族）。例外写进清单对应行，不口头约定。
 
 ## 路由与安全边界
 
@@ -263,10 +235,8 @@ frame-ancestors 'none'; worker-src 'self' blob:
 ### 写入可靠性
 - 覆盖 / 删除 / 云端拉取 / 恢复前，`server/data-hub.js` 统一向 `.data/backup.json` 留快照（最多 5 份、带 sha256、同内容不留）。
 - `state.json` 的 `checksum` 覆盖全部键；对不上判 degraded，**拒绝任何写入**，由 `/backup/status` 报给设置页。
-- 任务号一落盘就等于已付的钱：拿到 `taskId` 就写盘；删 / 放弃前先看是否还在跑。
-- 异步长任务只碰自己那一份（`const mine = …`）。
+- 写入口与事务口径见「写入口唯一与事务」（copy-on-write、index journal、云键闸、保存真值）。
 - 关标签前注册 flush / dirty：`window.__spaRegister(flush, dirty)`；导演台另写同步救生包。
-- 装配完成之后才落盘：两份落盘先问 `wsLoaded`。
 
 ### 本机资产身份
 - 「同一份产物」只有 `web/domain/local.js` 的 `rowOfEntry` 一处：产物号优先，其次任务号且整条只出一份，再次本机号与来源地址（剥签名）。
@@ -378,6 +348,9 @@ frame-ancestors 'none'; worker-src 'self' blob:
 | 业务数据 / 原子写 / 索引写入口 | `server/data-hub.js` / `atomicWrite` 一族 / `server/index-store.js` |
 | 素材身份键 | `AssetLib.entryKey` / `Wb.taskKey` |
 | 整包备份 | `PACK_VERSION` / `assertPack` / `describePack` |
+| 异步身份（代次 / in-flight / 指纹） | `web/director/op-identity.js` 的 `createOpSeq` / `createInFlight` / `canonicalOf` / `fingerprintOf`；前端各页同口径用代次号 |
+| 弹窗兑现 / 链接放行 | `DialogSettle` / `window.safeHref`（`web/ui/ui.js`） |
+| 判据登记 | `tests/registry.cjs`（唯一登记表） |
 
 ## Vue SPA
 - `web/app.js` 是唯一外壳：hash 路由 + `<KeepAlive>` 页面池；切页只离屏、不销毁。
@@ -531,7 +504,15 @@ frame-ancestors 'none'; worker-src 'self' blob:
 
 - CI 合并闸只跑 `npm run ci`（= check + static + test）；浏览器 e2e 不挡合并，慢车道（`.github/workflows/slow-lane.yml`，每周 + 手工）跑冒烟 6 条 + 视觉 + 启动器自检，失败只通知。
 - 产品版本唯一真相是 `package.json` 的 `version`；CHANGELOG 最新条目与 `/sys-status` 从它派生。
-- 判据登记只有 `tests/registry.cjs` 一张表（tier/fast/solo/director/args/serial 标记）；`all.cjs` 按它排队、`map.cjs` 直接读它，漏登记由常驻判据 `registry-check` 当场报红。`map.cjs` 是快反馈不是合并闸（反查会漏选），合并前仍跑 `npm run test`。
+- **判据登记只有 `tests/registry.cjs` 一张表**：新增判据 = 加文件 + 在登记表加一行
+  （`tier` resident/browser、`fast` 冒烟、`solo` 独跑、`director` 剪辑核、`args`、`serial` 写入型串行），
+  注释写清这条守什么。`all.cjs` 按表排队、`map.cjs` 直接读表、`doc-contract` 数浏览器档条数；
+  漏登记 / 登记了文件不存在 / e2e 新增固定 sleep，由常驻判据 `registry-check` 当场报红。
+  不许在 `all.cjs` 或别处再维护第二份判据名单。`map.cjs` 是快反馈不是合并闸（反查会漏选），合并前仍跑 `npm run test`。
+- **慢车道**：`.github/workflows/slow-lane.yml` 每周 + 手工触发（windows runner），
+  跑浏览器冒烟 6 条（`test:all`）+ 视觉回归 44 档 + `launcher.ps1 -SelfTest`，`if: always()` 全跑完、
+  失败只通知不挡合并。浏览器 e2e 不是提交前置，但新 e2e 必须登记进浏览器档——登记了才会被慢车道跑到，
+  没登记等于从来没人跑。e2e 等待用条件等待（harness 的 `waitUntil`），不新增固定 sleep。
 - 单条 e2e 红先独立重跑再定性；满载池子有假红先例。
 
 ### 写入隔离
