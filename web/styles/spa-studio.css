@@ -56,7 +56,7 @@
 
 /* ---------- 左栏顶部：类型切换（左） + 模型下拉（右） ----------
    页面标题已提到全宽顶排（公共 .phead），左栏顶部让给类型切换与型号下拉。 */
-.studio-page .st-top { display: flex; align-items: center; gap: var(--sp-8); margin-bottom: var(--sp-8); }
+.studio-page .st-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); margin-bottom: var(--sp-8); }
 .studio-page .st-top .ui-seg { flex: 0 0 auto; }
 /* 型号下拉走公共件（ui.js 的 Dropdowns：.dd / .dd-btn，原生 select 藏在 .dd 里当数据源）。
    以前这里写的是 `select { width:100%; max-width:340px }` —— 那是**原生**下拉的尺寸，
@@ -64,7 +64,7 @@
    实测只剩 61px（一个字宽的小方块），看着像没做完。现在尺寸改给**公共件**那一份：
    .dd 铺满这一格（封顶 340px），.dd-btn 再铺满 .dd。 */
 .studio-page .st-top .st-model { flex: 1 1 auto; min-width: 0; display: flex; justify-content: flex-end; }
-.studio-page .st-top .st-model .dd { flex: 1 1 auto; min-width: 0; max-width: 340px; }
+.studio-page .st-top .st-model .dd { flex: 1 1 160px; min-width: 140px; max-width: 340px; }
 .studio-page .st-top .st-model .dd-btn { width: 100%; }
 .studio-page .st-sub { font-size: var(--fs-12); color: var(--sub); margin: 0 var(--sp-2) var(--sp-8); min-height: 15px; }
 .studio-page .st-sub.warn { color: var(--warn); }
