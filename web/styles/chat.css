@@ -37,7 +37,7 @@ html:not(.ac-dock).ac-open #acPanel{transform:none;opacity:1}
 /* 固定模式：面板照旧占右边这一条，但页面（#app）的宽度由 chat.js 用内联 calc 收窄 ——
    它与侧栏一起读 --sbw，侧栏展开/收起时宽度跟着变。窄窗口不挤（见 DOCK_MIN）。 */
 html.ac-dock #acPanel{box-shadow:none}
-.ac-x.on{color:var(--acc);background:var(--sel-bg);border-radius:var(--radius-6)}
+.ac-x.on{color:var(--acc);background:var(--sel-bg);border-radius:var(--radius-7)}
 .ac-hd{flex:0 0 auto;display:flex;align-items:center;gap:var(--sp-8);padding:var(--sp-12) var(--sp-12);border-bottom:var(--hair) solid var(--line);
   background:var(--panel)}
 .ac-hd .ac-tt{display:inline-flex;align-items:center;gap:var(--sp-8);font-size:var(--fs-14);font-weight:600;color:var(--txt)}
@@ -72,7 +72,7 @@ html:not(.ac-dock) .ac-ta{resize:none}
 .ac-turn{display:flex;flex-direction:column;gap:var(--sp-8);max-width:340px;width:100%;align-self:center}
 .ac-wel{display:flex;flex-direction:column;gap:var(--sp-8)}
 .ac-who{font-size:var(--fs-12);line-height:var(--lh-1-5);color:var(--sub);background:var(--panel2);
-  border:var(--hair) solid var(--line);border-radius:var(--radius-10);padding:var(--sp-8) var(--sp-8)}
+  border:var(--hair) solid var(--line);border-radius:var(--radius-12);padding:var(--sp-8) var(--sp-8)}
 .ac-q{display:flex;flex-wrap:wrap;gap:var(--sp-8)}
 .ac-qi{border:var(--hair) solid var(--line);background:var(--panel);color:var(--txt);
   border-radius:var(--radius-999);padding:var(--sp-4) var(--sp-8);font-size:var(--fs-12);cursor:pointer;white-space:normal;text-align:left}.ac-qi:hover {border-color:var(--line-strong);color: var(--txt)}
@@ -86,7 +86,7 @@ html:not(.ac-dock) .ac-ta{resize:none}
   border-top:var(--hair) dashed var(--line);padding-top:var(--sp-4)}
 .ac-m{display:flex;flex-direction:column;gap:var(--sp-4)}
 .ac-ai{align-items:flex-start}.ac-note{align-items:flex-start}
-.ac-bd{white-space:pre-wrap;overflow-wrap:anywhere;font-size:var(--fs-13);line-height:var(--lh-1-5);padding:var(--sp-8) var(--sp-8);border-radius:var(--radius-10);max-width:100%}
+.ac-bd{white-space:pre-wrap;overflow-wrap:anywhere;font-size:var(--fs-13);line-height:var(--lh-1-5);padding:var(--sp-8) var(--sp-8);border-radius:var(--radius-12);max-width:100%}
 /* markdown 那几条气泡改回 normal：pre-wrap 是给纯文本准备的，而 Md 产出的是块级元素 ——
    块与块之间本来就有结构，再让容器把换行也当一次换行，段落之间就多出一截空行。
    行内的换行由 Md 自己转成 <br>（约定③），所以版式不丢。
@@ -99,7 +99,7 @@ html:not(.ac-dock) .ac-ta{resize:none}
 .ac-note .ac-bd{background:var(--panel2);border:var(--hair) dashed var(--acc);color:var(--txt)}
 /* ---------- 工单卡：动了手的那一轮，卡左缘一条状态色带 ---------- */
 .ac-job{position:relative;width:100%;display:flex;flex-direction:column;gap:var(--sp-8);
-  border:var(--hair) solid var(--line);border-radius:var(--radius-10);background:var(--panel);
+  border:var(--hair) solid var(--line);border-radius:var(--radius-12);background:var(--panel);
   padding:var(--sp-12) var(--sp-16) var(--sp-12) var(--sp-16);box-shadow:var(--shadow-2)}
 .ac-job::before{content:'';position:absolute;left:0;top:var(--sp-8);bottom:var(--sp-8);
   width:var(--accent-bar);border-radius:0 var(--radius-4) var(--radius-4) 0;background:var(--line)}
@@ -143,7 +143,7 @@ html:not(.ac-dock) .ac-ta{resize:none}
    .ac-card-media 上要有 .ready（Wb.thumbs 出画后加的），占位层 .tph 由 ui.css 排版。 */
 .ac-cards{display:flex;flex-direction:column;gap:var(--sp-8);width:100%}
 .ac-cards-hd{font-size:var(--fs-11);line-height:var(--lh-1-5);color:var(--sub)}
-.ac-card{background:var(--panel);border:var(--hair) solid var(--line);border-radius:var(--radius-10);overflow:hidden}
+.ac-card{background:var(--panel);border:var(--hair) solid var(--line);border-radius:var(--radius-12);overflow:hidden}
 /* 窄栏里一列，图片给足高度：以前 max-height:220px 压在 420px 的面板里，
    产物是这层的主角，却被压成一张看不清的缩略图。 */
 .ac-card-media{position:relative;background:var(--thumbbg);aspect-ratio:16/9;overflow:hidden}
@@ -157,16 +157,16 @@ html:not(.ac-dock) .ac-ta{resize:none}
 .ac-card-ft{display:flex;align-items:center;gap:var(--sp-8);flex-wrap:wrap}
 .ac-card-id{font-size:var(--fs-11);line-height:var(--lh-1-5);color:var(--sub);overflow-wrap:anywhere;min-width:0}
 .ac-card-go{border:var(--hair) solid var(--line);background:var(--panel);color:var(--txt);
-  border-radius:var(--radius-6);padding:var(--sp-2) var(--sp-8);font-size:var(--fs-11);line-height:var(--lh-1-5);cursor:pointer;white-space:nowrap}.ac-card-go:hover {border-color:var(--line-strong);color: var(--txt)}
+  border-radius:var(--radius-7);padding:var(--sp-2) var(--sp-8);font-size:var(--fs-11);line-height:var(--lh-1-5);cursor:pointer;white-space:nowrap}.ac-card-go:hover {border-color:var(--line-strong);color: var(--txt)}
 /* ---------- 选择框（ASK 画的） ----------
    面板本体是 InlinePolish.ask 画的，样式在 ui.css 的 .pinl 那一套 —— 这里只管它在这条消息里的位置。 */
 .ac-ask{width:100%}
 .ac-ask.done{font-size:var(--fs-11);line-height:var(--lh-1-5);color:var(--sub);padding:var(--sp-4) var(--sp-8);
-  background:var(--panel2);border:var(--hair) dashed var(--line);border-radius:var(--radius-6);
+  background:var(--panel2);border:var(--hair) dashed var(--line);border-radius:var(--radius-7);
   white-space:pre-wrap;overflow-wrap:anywhere}
 /* 球上的计数点：pointer-events:none —— 它盖在球的右上角，不能吃掉球的点击（否则点不动助手就等于弄丢）。
    墨取掏出来的面板色而不是白：实底是 --sub / --acc，深色档这两枚都是**浅色**，白字压不住。 */
-.ac-dot{position:absolute;top:calc(-1 * var(--sp-4));right:calc(-1 * var(--sp-4));min-width:17px;height:17px;padding:0 var(--sp-4);border-radius:var(--radius-10);
+.ac-dot{position:absolute;top:calc(-1 * var(--sp-4));right:calc(-1 * var(--sp-4));min-width:17px;height:17px;padding:0 var(--sp-4);border-radius:var(--radius-12);
   background:var(--sub);color:var(--panel);font-size:var(--fs-11);font-weight:600;line-height:17px;text-align:center;
   border:var(--hair-1-5) solid var(--panel);pointer-events:none}
 .ac-dot.new{background:var(--acc);animation:acPulse var(--dur-1200) ease-in-out infinite}
@@ -174,10 +174,10 @@ html:not(.ac-dock) .ac-ta{resize:none}
 .ac-ft{display:flex;align-items:center;gap:var(--sp-8);font-size:var(--fs-11);color:var(--sub)}
 .ac-ft button{border:0;background:transparent;color:var(--sub);font-size:var(--fs-11);padding:0;cursor:pointer}.ac-ft button:hover {color: var(--txt)}
 .ac-step{align-self:flex-start;font-size:var(--fs-11);line-height:var(--lh-1-5);color:var(--sub);
-  background:var(--panel2);border:var(--hair) dashed var(--line);border-radius:var(--radius-6);padding:var(--sp-4) var(--sp-8);max-width:100%;overflow-wrap:anywhere}
+  background:var(--panel2);border:var(--hair) dashed var(--line);border-radius:var(--radius-7);padding:var(--sp-4) var(--sp-8);max-width:100%;overflow-wrap:anywhere}
 /* 「工具活动」那张折叠卡退役了：那一轮的工序现在收成一条**脊**（.ac-spine），
    工序的顺序、状态、耗时在脊上一眼看得见，不必先展开一层。 */
-.ac-src{display:flex;flex-direction:column;gap:var(--sp-2);padding:var(--sp-4) var(--sp-8);border:var(--hair) solid var(--line);border-radius:var(--radius-6);background:var(--panel)}
+.ac-src{display:flex;flex-direction:column;gap:var(--sp-2);padding:var(--sp-4) var(--sp-8);border:var(--hair) solid var(--line);border-radius:var(--radius-7);background:var(--panel)}
 .ac-src-h{font-size:var(--fs-11);color:var(--sub)}
 .ac-src-a{font-size:var(--fs-11);line-height:var(--lh-1-5);color:var(--acc);text-decoration:none;overflow-wrap:anywhere}
 .ac-src-a:hover{text-decoration:underline}
@@ -186,7 +186,7 @@ html:not(.ac-dock) .ac-ta{resize:none}
 /* 执行闸：等你点头的那一步 —— 琥珀（要花钱 / 要写盘 / 要覆盖）。
    执行完就回到普通卡：状态在 .ac-run-st 那一行上写着，卡不用一直喊。 */
 .ac-run{width:100%}
-.ac-run-card{background:var(--panel);border:var(--hair) solid var(--line);border-radius:var(--radius-10);
+.ac-run-card{background:var(--panel);border:var(--hair) solid var(--line);border-radius:var(--radius-12);
   width:100%;padding:var(--sp-8) var(--sp-12)}
 .ac-run-hd{font-size:var(--fs-12);font-weight:600;color:var(--txt);margin-bottom:var(--sp-4)}
 .ac-run.s-gate .ac-run-card{border-color:color-mix(in srgb, var(--warn) var(--a-34), transparent);background:var(--warn-tint)}
@@ -198,7 +198,7 @@ html:not(.ac-dock) .ac-ta{resize:none}
 .ac-run.s-cancel{opacity:.72}
 .ac-run-row{font-size:var(--fs-12);line-height:var(--lh-1-5);color:var(--txt);white-space:pre-wrap;overflow-wrap:anywhere}
 .ac-run-bd{display:flex;align-items:center;gap:var(--sp-8)}
-.ac-run-st{font-size:var(--fs-11);line-height:var(--lh-1-5);margin-top:var(--sp-4);padding:var(--sp-4) var(--sp-8);border-radius:var(--radius-6);white-space:pre-wrap;overflow-wrap:anywhere;width:100%}
+.ac-run-st{font-size:var(--fs-11);line-height:var(--lh-1-5);margin-top:var(--sp-4);padding:var(--sp-4) var(--sp-8);border-radius:var(--radius-7);white-space:pre-wrap;overflow-wrap:anywhere;width:100%}
 .ac-run-st.ok{background:var(--ok-tint);border:var(--hair) solid color-mix(in srgb, var(--ok) var(--a-26), transparent);color:var(--ok)}
 .ac-run-st.err{background:var(--err-tint);border:var(--hair) solid color-mix(in srgb, var(--err) var(--a-24), transparent);color:var(--err)}
 /* 正在执行的那一会儿不能是绿色：绿色 = 「已经做完了」，而这一行写的是「正在提交…」，
@@ -214,7 +214,7 @@ html:not(.ac-dock) .ac-ta{resize:none}
 .ac-skill{display:inline-flex;align-items:center;gap:var(--sp-4);font-size:var(--fs-11);line-height:var(--lh-1-5);
   padding:var(--sp-2) var(--sp-8);border-radius:var(--radius-999);border:var(--hair) solid var(--line);background:var(--panel);
   color:var(--txt);cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ac-skill:hover {border-color:var(--line-strong);color: var(--txt)}
-.ac-skill-tag{font-style:normal;font-size:var(--fs-11);line-height:var(--lh-1-5);padding:0 var(--sp-4);border-radius:var(--radius-6);
+.ac-skill-tag{font-style:normal;font-size:var(--fs-11);line-height:var(--lh-1-5);padding:0 var(--sp-4);border-radius:var(--radius-7);
   background:var(--warn-tint);color:var(--warn);flex:0 0 auto}
 .ac-skill-tag.off{background:var(--panel2);color:var(--sub)}
 .ac-skill-pre{margin:0;padding:var(--sp-2) var(--sp-2) var(--sp-8);font-family:inherit;font-size:var(--fs-12);line-height:var(--lh-1-7);
@@ -235,7 +235,7 @@ html:not(.ac-dock) .ac-ta{resize:none}
    所以 textarea 自己必须透明）；字体/行高只在这里定义一份，textarea 与量矩形的镜像一起继承。 */
 .ac-ta-wrap{position:relative;width:100%;padding:var(--sp-8) var(--sp-8);font-family:inherit;font-size:var(--fs-13);line-height:var(--lh-1-5);
   color:var(--txt);background:var(--input);border:var(--hair) solid var(--line);
-  border-radius:var(--radius-6);display:flex}
+  border-radius:var(--radius-7);display:flex}
 .ac-ta-wrap:focus-within{border-color:var(--acc)}
 .ac-ta{position:relative;z-index:1;flex:1 1 auto;width:100%;min-height:56px;max-height:34vh;resize:vertical;
   padding:0;border:0;background:transparent;font-family:inherit;font-size:inherit;line-height:inherit;
@@ -249,15 +249,15 @@ html:not(.ac-dock) .ac-ta{resize:none}
    少一个按钮，也少一处「高亮没了但引用还在」的暗坑。 */
 /* 悬停浮层：position:fixed 且挂 body，父级的 overflow 裁不到它（与导演台拖动示意同一手） */
 .ac-ref-tip{position:fixed;z-index: var(--z-top);max-width:260px;display:flex;align-items:center;gap:var(--sp-8);padding:var(--sp-8);
-  background:var(--panel);border:var(--hair) solid var(--line);border-radius:var(--radius-10);box-shadow:var(--shadow-2);
+  background:var(--panel);border:var(--hair) solid var(--line);border-radius:var(--radius-12);box-shadow:var(--shadow-2);
   pointer-events:none;font-size:var(--fs-11);color:var(--txt)}
 .ac-ref-tip[hidden]{display:none}
-.ac-ref-tip img{width:56px;height:56px;object-fit:cover;border-radius:var(--radius-6);flex:0 0 auto}
+.ac-ref-tip img{width:56px;height:56px;object-fit:cover;border-radius:var(--radius-7);flex:0 0 auto}
 .ac-ref-tip-b{min-width:0;display:flex;flex-direction:column;gap:var(--sp-2)}
 .ac-ref-tip-b b{font-weight:600;overflow-wrap:anywhere}
 .ac-ref-tip-b span{color:var(--sub);overflow-wrap:anywhere}
 .ac-refdl{display:flex;gap:var(--sp-12);align-items:flex-start}
-.ac-refdl img{max-width:min(260px,40vw);max-height:min(260px,40vh);object-fit:contain;border-radius:var(--radius-6);
+.ac-refdl img{max-width:min(260px,40vw);max-height:min(260px,40vh);object-fit:contain;border-radius:var(--radius-7);
   border:var(--hair) solid var(--line);background:var(--panel2)}
 .ac-refdl-none{font-size:var(--fs-11);line-height:var(--lh-1-5);color:var(--sub);max-width:280px}
 .ac-refdl-meta{min-width:0;display:flex;flex-direction:column;gap:var(--sp-4);font-size:var(--fs-11);line-height:var(--lh-1-5)}
@@ -295,12 +295,12 @@ html:not(.ac-dock) .ac-ta{resize:none}
 .ac-hist-h b{flex:0 0 auto;font-size:var(--fs-12);font-weight:600;color:var(--txt)}
 .ac-hist-h span{flex:1 1 auto;text-align:right;font-variant-numeric:tabular-nums}
 .ac-hist-qrow{padding:var(--sp-8) var(--sp-12);border-bottom:var(--hair) solid var(--line)}
-.ac-hist-qrow input{width:100%;box-sizing:border-box;padding:var(--sp-4) var(--sp-8);border:var(--hair) solid var(--line);border-radius:var(--radius-6);
+.ac-hist-qrow input{width:100%;box-sizing:border-box;padding:var(--sp-4) var(--sp-8);border:var(--hair) solid var(--line);border-radius:var(--radius-7);
   background:var(--input);color:var(--txt);font:inherit;font-size:var(--fs-12);outline:none}
 .ac-hist-qrow input:focus{border-color:var(--acc)}
 .ac-hist-l{overflow-y:auto;padding:var(--sp-4) var(--sp-8)}
 .ac-hs{position:relative;display:block;width:100%;text-align:left;border:0;background:transparent;
-  border-radius:var(--radius-6);padding:var(--sp-8) var(--sp-32) var(--sp-8) var(--sp-8);cursor:pointer;color:inherit;font:inherit;
+  border-radius:var(--radius-7);padding:var(--sp-8) var(--sp-32) var(--sp-8) var(--sp-8);cursor:pointer;color:inherit;font:inherit;
   border-bottom:var(--hair) solid var(--line)}
 .ac-hs:last-child{border-bottom:0}
 .ac-hs:hover{background:var(--input)}
@@ -311,7 +311,7 @@ html:not(.ac-dock) .ac-ta{resize:none}
 .ac-hs-cur{font-style:normal;color:var(--acc);font-weight:600}
 .ac-hs-x{position:absolute;right:var(--sp-4);top:var(--sp-8);width:var(--sp-24);height:var(--sp-24);
   display:inline-flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--sub);
-  font-size:var(--fs-14);line-height:1;cursor:pointer;padding:0;border-radius:var(--radius-6)}
+  font-size:var(--fs-14);line-height:1;cursor:pointer;padding:0;border-radius:var(--radius-7)}
 .ac-hs-x:hover{color:var(--err);background:var(--panel)}
 .ac-x.ic{display:inline-flex;align-items:center;justify-content:center;padding:var(--sp-4)}
 .ac-x.ic:hover{background:var(--input)}

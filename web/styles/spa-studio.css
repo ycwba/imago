@@ -52,14 +52,14 @@
 .studio-page .st-sub.warn { color: var(--warn); }
 
 /* ---------- 提示词区 ---------- */
-.studio-page .prompt-box { background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-10); padding: var(--sp-8) var(--sp-8) 0;
+.studio-page .prompt-box { background: var(--input); border: var(--hair) solid var(--line2); border-radius: var(--radius-12); padding: var(--sp-8) var(--sp-8) 0;
   box-shadow: var(--shadow-1); transition: border-color var(--dur-180), box-shadow var(--dur-180); }
 .studio-page .prompt-box:focus-within { border-color: var(--acc); box-shadow: var(--focus-shadow); }
 .studio-page .prompt-box.over { border-color: var(--acc); box-shadow: 0 0 0 var(--hair-3) var(--acc-tint-10); }
 /* 只命中提示词宿主的输入框，公共润色框保留自己的皮肤与高度。
    textarea 现在包在 .ta-wrap 里（@素材高亮要一层镜像层），所以按后代选。 */
 .studio-page .prompt-box textarea { width: 100%; min-height: 132px; padding: var(--sp-12); background: transparent; color: var(--txt);
-  border: 0; border-radius: var(--radius-6); font-size: var(--fs-14); font-family: inherit; resize: vertical; }
+  border: 0; border-radius: var(--radius-7); font-size: var(--fs-14); font-family: inherit; resize: vertical; }
 .studio-page .prompt-hint { padding: 0 var(--sp-12) var(--sp-8); font-size: var(--fs-12); line-height: var(--lh-1-5); color: var(--sub); }
 .studio-page .prompt-hint.bad { color: var(--err); }
 .studio-page .style-row { padding: 0 var(--sp-8) var(--sp-8); }

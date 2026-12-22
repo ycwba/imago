@@ -14,7 +14,7 @@
 
    ⚠ 新写样式只许用终表里的档：
      间距 2/4/8/12/16/24/32/64、字号 11/12/13/14/16/20/24（+展示档 42/54）、
-     行高 1.3/1.5/1.7、圆角 4/6/10/14/999、时长 120/180/280/800/1200。
+     行高 1.3/1.5/1.7、圆角 4/6/7/10/12/14/999、时长 120/180/280/800/1200。
      写裸值会被 tools/tokenize-css.cjs 吸附到最近档（裸 6px → --sp-8），
      终表外的档名不许再出现。
    ========================================================================== */
@@ -27,6 +27,7 @@
      换配色只覆盖强调族两枚基色（--acc-base / --pri-base，见文件末尾的配色块）。
      凡是界面上的「文字 / 描边 / 底色 / 状态」都从这里取，别再挑固定色。 */
   --bg: var(--bg-base); --panel: var(--panel-base); --panel2: var(--panel2-base); --line: var(--line-base);
+  --line2: var(--line2-base); --side: var(--side-base); --faint: var(--faint-base);
   --txt: var(--txt-base); --sub: var(--sub-base); --acc: var(--acc-base);
   --ok: var(--ok-base); --warn: var(--warn-base); --err: var(--err-base); --pri: var(--pri-base); --input: var(--input-base);
   --thumbbg: var(--thumbbg-base);
@@ -38,12 +39,13 @@
        oklch(from var(--x-base) <L> c h)
      只换亮度，色相与彩度跟着基色走 —— 换一套配色，深浅两档一起换。
      ⚠ 相对色语法要 Chrome / Edge 119+。 */
-  --bg-base:#f7f7f8; --panel-base:#ffffff; --panel2-base:#f0f0f2; --line-base:#e4e4e7;
+  --bg-base:#f7f7f8; --panel-base:#fdfdfe; --panel2-base:#f0f0f2; --line-base:#e4e4e7;
+  --line2-base:#d4d4d8; --side-base:#ececef; --faint-base:#9a9ea6;
   --txt-base:#17181a; --sub-base:#62666d; --acc-base:#4a55c4;
-  --ok-base:#077a42; --warn-base:#8a5a0d; --err-base:#c81e1e; --pri-base:#4a55c4; --input-base:#eceef1;
+  --ok-base:#077a42; --warn-base:#7d5f0d; --err-base:#c81e1e; --pri-base:#5e6ad2; --input-base:#f0f0f2;
   /* 中性灰阶为底、单一靛蓝强调：状态墨取同族深一档，压在 panel2 与各自淡底上仍读得出正文；
      亮一档的那组色只作图形与深色推导的色相来源，不直接当浅色文字墨。 */
-  --thumbbg-base:#e8e8ec;
+  --thumbbg-base:#e6e6ea;
   --atbg-base: rgba(23, 24, 26, .12);
   --scroll-base:#9a9ea6;
 
@@ -51,7 +53,7 @@
      反白字、媒体黑底、图表调色板 —— 它们在深浅两档里都该是同一个值。 */
   --on-acc:#fff; --media-bg:#000;
   /* 配色色块预览：与配色块的 --acc-base 同值，改配色时两处一起改。 */
-  --sw-ocean:#4a55c4; --sw-teal:#0d655e; --sw-berry:#a91252; --sw-amber:#92400e;
+  --sw-ocean:#5e6ad2; --sw-teal:#0f766e; --sw-berry:#b81e55; --sw-amber:#9c620f;
   /* 图表调色板：用量页按平台名稳定取色（唯一一份；深浅主题共用这 12 枚）。
      12 枚同一条「彩度带」：oklch L 0.65 / C 0.115、色相每 30° 一档 ——
      一屏摆出来是同一族颜色（之前那串饱和彩虹与界面的灰蓝调完全两个世界）。
@@ -84,10 +86,10 @@
      color-mix(…) 会被强制夜间模式那类扩展整条跳过，浅底留在变黑了的页面上。 */
   --acc-soft:color-mix(in srgb, var(--acc) var(--a-16), var(--panel));
   /* 次按钮 = 与面板同色的白底 + 一圈细描边（--shadow-ctl），悬停只深一点点灰。 */
-  --control-bg:var(--panel);
-  --control-hover:color-mix(in srgb, var(--txt) var(--a-4), var(--panel));
-  --control-pressed:color-mix(in srgb, var(--txt) var(--a-8), var(--panel));
-  --line-strong:color-mix(in srgb, var(--txt) var(--a-24), var(--line));
+  --control-bg:var(--panel2);
+  --control-hover:color-mix(in srgb, var(--txt) var(--a-8), var(--panel2));
+  --control-pressed:color-mix(in srgb, var(--txt) var(--a-14), var(--panel2));
+  --line-strong:var(--sub);
   --focus-shadow:0 0 0 var(--hair-2) var(--panel), 0 0 0 var(--hair-3) var(--acc);
 
   /* ---------- ③ 固定中性色：深浅两档一致 ----------
@@ -119,7 +121,7 @@
      在好几页各写一遍，改一处就得改一片，所以收进令牌。 */
   --sz-ico:15px;          /* 小图标（等待圈、设置卡图标、播放钮里的图形） */
   --sz-ctl-sm:28px;       /* 小控件高（.ghost.mini / .tool.mini / .iconbtn / 小输入框） */
-  --sz-ctl:32px;          /* 控件高（输入框 / 按钮 / 下拉按钮 / 卡片动作行） */
+  --sz-ctl:36px;          /* 控件高（输入框 / 按钮 / 下拉按钮 / 卡片动作行） */
   --sz-ctl-lg:36px;       /* 大控件高（设置行大按钮 / 侧栏导航行 / 大图标格） */
   --sz-chip:24px;         /* 胶囊/标签行高（.ui-tag / .chip / .phead-chip / 分段按钮） */
   --sz-head:56px;         /* 页头横带高（.phead 定高：槽里装 25px 的标题还是 32px 的按钮都不改它） */
@@ -171,8 +173,8 @@
   --lh-1-3:1.3; --lh-1-5:1.5; --lh-1-7:1.7;
 
   /* ---------- 尺寸档位：圆角（终表 5 档，按角色）----------
-     4 方正内件 / 6 控件 / 10 小容器 / 14 大卡弹窗 / 999 胶囊。 */
-  --radius-4:4px; --radius-6:6px; --radius-10:10px; --radius-14:14px; --radius-999:999px;
+     4 方正内件 / 6 小控件 / 7 控件（demo）/ 10 小容器浮层 / 12 卡片面板（demo）/ 14 大卡弹窗 / 999 胶囊。 */
+  --radius-4:4px; --radius-6:6px; --radius-7:7px; --radius-10:10px; --radius-12:12px; --radius-14:14px; --radius-999:999px;
 
   /* ---------- 尺寸档位：描边宽 ----------
      1px 是全站最多的描边，给个短名 --hair；其余按值。 */
@@ -187,13 +189,12 @@
      三层叠出来 —— 贴边 1px 的描边影（四边齐）+ 底边一道硬投影（有厚度）+ 一圈小光晕（柔和过渡）。
      只写 --shadow-1 那种「1px 2px」的偏移量，控件在浅色卡上只剩底边一条，看着是平的。 */
   /* Vercel：层次主要靠那根细线，阴影只是「浮起来」的一点暗示 —— 很淡、往下偏。 */
-  --shadow-1:0 1px 2px rgba(0,0,0,.04);
+  --shadow-1:0 1px 2px rgba(20,20,30,.06), 0 4px 12px -6px rgba(20,20,30,.08);
   --shadow-2:0 0 0 1px rgba(0,0,0,.06), 0 4px 8px -4px rgba(0,0,0,.06), 0 16px 24px -8px rgba(0,0,0,.08);
   --shadow-3:0 0 0 1px rgba(0,0,0,.06), 0 8px 16px -6px rgba(0,0,0,.08), 0 24px 40px -12px rgba(0,0,0,.12);
   --shadow-4:0 0 0 1px rgba(0,0,0,.06), 0 12px 24px -8px rgba(0,0,0,.10), 0 32px 64px -16px rgba(0,0,0,.18);
   --shadow-5:0 2px 10px rgba(0, 0, 0, .35);                                 /* 深底小浮起：媒体上的播放钮 */
-  --shadow-ctl:0 0 0 var(--hair) rgba(0,0,0,.10),
-               0 1px 1px rgba(0,0,0,.03);
+  --shadow-ctl:0 1px 2px rgba(20,20,30,.05);
 
   /* ---------- 动效（终表 5 档）----------
      时长按**毫秒值**命名（--dur-120 就是 120ms），与尺寸档位同一套规则。
@@ -228,34 +229,35 @@
    会把浅色那份真值盖掉（判据 G19）。 */
 html[data-theme="dark"] {
   color-scheme: dark;
-  --bg: oklch(from var(--bg-base) 0.139 c h);
-  --panel: oklch(from var(--panel-base) 0.168 c h);
-  --panel2: oklch(from var(--panel2-base) 0.196 c h);
-  --line: oklch(from var(--line-base) 0.243 c h);
-  --txt: oklch(from var(--txt-base) 0.970 c h);
-  --sub: oklch(from var(--sub-base) 0.649 c h);
-  --acc: oklch(from var(--acc-base) 0.670 c h);
-  --ok: oklch(from var(--ok-base) 0.760 c h);
-  --warn: oklch(from var(--warn-base) 0.790 c h);
-  --err: oklch(from var(--err-base) 0.650 c h);
-  --pri: oklch(from var(--pri-base) 0.500 c h);
-  /* 输入面比 panel2 深一档：坐在 panel2 表面上也分得清底色，不只剩一根细线。 */
-  --input: oklch(from var(--input-base) 0.170 c h);
-  --thumbbg: oklch(from var(--thumbbg-base) 0.220 c h);
-  /* 文字底纹：深色档就是「深底上的浅字」按透明度铺一层 */
+  /* 亮度梯子 + 彩度衰减/增益：推导实测（2026-12-22）bg #09090a / panel #0f0f10 /
+     panel2 #151518 / line #202023 / line2 #2c2c30 / side #0c0c0f / txt #f4f5f6 /
+     sub #8a8f98 / faint #5f646d / acc #7688ff / pri #5762c9 / ok #52ce83 /
+     warn 约 #e8b93e 族 / err #f2574c —— 落 BTC2 安静深色区间，不写第二份色值。 */
+  --bg: oklch(from var(--bg-base) 0.139 calc(c * 2.2) h);
+  --panel: oklch(from var(--panel-base) 0.168 calc(c * 2) h);
+  --panel2: oklch(from var(--panel2-base) 0.196 calc(c * 2.3) h);
+  --line: oklch(from var(--line-base) 0.243 calc(c * 1.6) h);
+  --line2: oklch(from var(--line2-base) 0.293 calc(c * 1.4) h);
+  --side: oklch(from var(--side-base) 0.155 calc(c * 1.5) h);
+  --txt: oklch(from var(--txt-base) 0.970 calc(c * 0.4) h);
+  --sub: oklch(from var(--sub-base) 0.649 calc(c * 1.2) h);
+  --faint: oklch(from var(--faint-base) 0.502 calc(c * 1.25) h);
+  --acc: oklch(from var(--acc-base) 0.670 calc(c * 1.03) h);
+  --ok: oklch(from var(--ok-base) 0.762 calc(c * 1.22) h);
+  --warn: oklch(from var(--warn-base) 0.807 calc(c * 1.3) h);
+  --err: oklch(from var(--err-base) 0.663 calc(c * 0.95) h);
+  --pri: oklch(from var(--pri-base) 0.540 c h);
+  --input: oklch(from var(--input-base) 0.175 calc(c * 2) h);
+  --thumbbg: oklch(from var(--thumbbg-base) 0.210 calc(c * 1.5) h);
   --atbg: color-mix(in srgb, var(--txt) var(--a-14), transparent);
-  --sel-bg: color-mix(in srgb, var(--acc) var(--a-12), transparent);
+  --sel-bg: color-mix(in srgb, var(--acc) var(--a-16), transparent);
   --scroll: oklch(from var(--scroll-base) 0.550 c h);
-  /* ③b 标记色：同一条推导（亮度换到深底上读得出来的那一档） */
   --mark-ready: oklch(from var(--mark-ready-base) 0.800 c h);
-  --shadow-1:0 1px 2px rgba(0,0,0,.35);
+  --shadow-1:0 1px 2px rgba(0,0,0,.4);
   --shadow-2:0 0 0 1px rgba(255,255,255,.08), 0 16px 24px -8px rgba(0,0,0,.6);
   --shadow-3:0 0 0 1px rgba(255,255,255,.08), 0 24px 40px -12px rgba(0,0,0,.7);
   --shadow-4:0 0 0 1px rgba(255,255,255,.10), 0 32px 64px -16px rgba(0,0,0,.8);
-  /* 深色档的控件：描边影换成**浅**的一圈（深底上黑描边看不见，控件与卡片会连成一片），
-     投影仍是黑的 —— 亮边 + 暗影，控件才像浮在卡片上。 */
-  --shadow-ctl:0 0 0 var(--hair) rgba(255,255,255,.14),
-               0 1px 1px rgba(0,0,0,.4);
+  --shadow-ctl:0 1px 2px rgba(0,0,0,.35);
 }
 
 /* ---------- 配色块：只换强调色，其余语义色不动 ----------
@@ -263,9 +265,9 @@ html[data-theme="dark"] {
    换配色只覆盖强调族两枚基色（--acc 文字档与 --pri 实心档同源），
    深色档由上面的推导自动跟上（不需要在块里再写一遍深色）。
    ⚠ 选择器必须**单挂** data-palette：和 data-theme 叠在一起写，换配色就只在一档里生效。 */
-html[data-palette="teal"] { --acc-base:#0d655e; --pri-base:var(--acc-base); }
-html[data-palette="berry"] { --acc-base:#a91252; --pri-base:var(--acc-base); }
-html[data-palette="amber"] { --acc-base:#92400e; --pri-base:var(--acc-base); }
+html[data-palette="teal"] { --acc-base:#0b5f58; --pri-base:#0f766e; }
+html[data-palette="berry"] { --acc-base:#a61e4d; --pri-base:#b81e55; }
+html[data-palette="amber"] { --acc-base:#82550c; --pri-base:#9c620f; }
 
 @media (max-width: 760px) { :root { --shell-px:var(--sp-16); --card-gap:var(--sp-8); } }
 @media (prefers-reduced-motion: reduce) {

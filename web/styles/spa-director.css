@@ -19,18 +19,18 @@
 .director-fallback iframe { flex: 1 1 auto; width: 100%; border: 0; background: var(--bg); }
 
 /* ---------- 原覆盖层规则回原籍：与基样式同文件、靠文件内顺序生效 ---------- */
-.director-page .col { border-radius: var(--radius-10); }
+.director-page .col { border-radius: var(--radius-12); }
 .director-page .cand-pager { border-color: transparent; background: transparent; }
 .director-page .cand-pager .cand-count { border-color: transparent; background: transparent; }
 /* 5c. 导演台：接上一镜那一行、编辑区、加场景 —— 不画框 */
 .director-page .chain-row { border-color: transparent; padding-left: 0; padding-right: 0; }
 .director-page .chain-row.on { border-color: transparent; background: transparent; }
 .director-page .col-left.editing > #editLeft { background: transparent; }
-.director-page .add-scene { border: 0; border-radius: var(--radius-6); }
+.director-page .add-scene { border: 0; border-radius: var(--radius-7); }
 .director-page .add-scene:hover { background: var(--control-hover); }
 /* ---------- 6e. 导演台列表选中态 / 设置页分节标题：去色条 ----------
    选中项用一块浅灰底表示（与左栏同一套），不再在左边画一根强调色竖条。 */
-.director-page .shot-item { border-radius: var(--radius-6); }
+.director-page .shot-item { border-radius: var(--radius-7); }
 .director-page .shot-item:hover:not(.sel) { background: var(--control-hover); }
 .director-page .shot-item.sel { background: var(--sel-bg); color: var(--acc); }
 .director-page .shot-item.sel::before { display: none; }

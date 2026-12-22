@@ -15,7 +15,7 @@
 .chars-page .mat:not(.pane-on) .mat-pane { display: none; }
 .chars-page .mat-rail { display: flex; flex-direction: column; min-height: 0;
   padding: var(--sp-8) var(--sp-4) var(--sp-8); border: var(--hair) solid var(--line);
-  border-radius: var(--radius-10); background: var(--panel); box-shadow: var(--shadow-1); }
+  border-radius: var(--radius-12); background: var(--side); box-shadow: var(--shadow-1); }
 .chars-page .rail-top { display: flex; align-items: center; justify-content: space-between; padding: var(--sp-8) var(--sp-12); }
 .chars-page .rail-h1 { font-size: var(--fs-12); font-weight: 600; color: var(--sub); letter-spacing: .1em; }
 .chars-page .rail-sub {
@@ -30,7 +30,7 @@
 .chars-page .rail-st { display: flex; align-items: center; gap: var(--sp-8); padding: 0 var(--sp-12) var(--sp-8); font-size: var(--fs-12); color: var(--sub); }
 .chars-page .rail-row {
   display: flex; align-items: center; gap: var(--sp-12); min-height: 40px;
-  padding: var(--sp-8) var(--sp-12); margin-bottom: var(--sp-4); border-radius: var(--radius-10);
+  padding: var(--sp-8) var(--sp-12); margin-bottom: var(--sp-4); border-radius: var(--radius-12);
   width: 100%; text-align: left; font-family: inherit; font-size: var(--fs-13); color: var(--txt);
   cursor: pointer; border: 0; background: none; transition: background var(--dur-120), color var(--dur-120);
 }
@@ -49,7 +49,7 @@
 .chars-page .rail-new-btn { display: inline-flex; align-items: center; gap: var(--sp-4);
   margin-left: auto; padding: var(--sp-2) var(--sp-4); font-size: var(--fs-12); }
 .chars-page .rail-new { display: flex; align-items: center; gap: var(--sp-8); margin: var(--sp-4) 0;
-  padding: var(--sp-4) var(--sp-8); border: var(--hair) dashed var(--acc-line-32); border-radius: var(--radius-10);
+  padding: var(--sp-4) var(--sp-8); border: var(--hair) dashed var(--acc-line-32); border-radius: var(--radius-12);
   background: var(--acc-tint-10); }
 .chars-page .rail-new-inp { flex: 1 1 auto; min-width: 0; border-color: var(--acc); background: var(--panel); }
 .chars-page .rail-new .ghost { flex: 0 0 auto; }
@@ -69,7 +69,7 @@
 /* 卡宽固定：轨道取 --sz-card 整档（只在小到放不下时才缩），面板开合只改变列数 ——
    卡面大小不跟着右栏挤不挤变。 */
 .chars-page .mat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--sz-card)), var(--sz-card))); gap: var(--sp-16); align-items: stretch; }
-.chars-page .mcard { position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden; cursor: pointer; border-radius: var(--radius-6); }
+.chars-page .mcard { position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden; cursor: pointer; border-radius: var(--radius-7); }
 .chars-page .mcard.sel { border-color: var(--acc); box-shadow: 0 0 0 var(--hair-2) var(--acc-tint-18); }
 .chars-page .mthumb { position: relative; height: auto; flex-shrink: 0; aspect-ratio: 4 / 3; background: var(--panel2); overflow: hidden; }
 .chars-page .mthumb img { object-position: center 22%; }
@@ -128,7 +128,7 @@
 /* 状态徽标排在完备度胶囊右边：候选几张、声音是什么来路（Cast.voiceTag 那一份）。 */
 .chars-page .mchips { display: inline-flex; align-items: center; gap: var(--sp-4); margin-left: auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
 .chars-page .mchips .ui-tag { font-size: var(--fs-11); }
-.chars-page .mat-grid .mcard.multi .pick { display: block; position: absolute; top: var(--sp-12); left: var(--sp-12); z-index: 6; width: 20px; height: 20px; border-radius: var(--radius-6); border: var(--hair) solid var(--line); background: var(--panel); color: var(--on-acc); font-size: var(--fs-12); line-height: 18px; text-align: center; user-select: none; cursor: pointer; }
+.chars-page .mat-grid .mcard.multi .pick { display: block; position: absolute; top: var(--sp-12); left: var(--sp-12); z-index: 6; width: 20px; height: 20px; border-radius: var(--radius-7); border: var(--hair) solid var(--line); background: var(--panel); color: var(--on-acc); font-size: var(--fs-12); line-height: 18px; text-align: center; user-select: none; cursor: pointer; }
 .chars-page .mat-grid .mcard.multi .pick.on { background: var(--pri); border-color: transparent; color: var(--on-acc); }
 .chars-page .mat-grid .mcard.multi.picked { outline: var(--hair-2) solid var(--acc); outline-offset: calc(-1 * var(--hair)); }
 .chars-page .bk-gen { flex: 1 0 100%; display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8); padding-top: var(--sp-8); border-top: var(--hair) solid var(--line); }
@@ -139,11 +139,11 @@
 
 /* ---------- 素材面板：选中（或新建）的那一条住在这里，分区单列 ---------- */
 .chars-page .mat-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0;
-  border: var(--hair) solid var(--line); border-radius: var(--radius-10);
+  border: var(--hair) solid var(--line); border-radius: var(--radius-12);
   background: var(--panel); box-shadow: var(--shadow-1); overflow: hidden; }
 .chars-page .pane-head { flex: 0 0 auto; display: flex; align-items: center; gap: var(--sp-12);
   padding: var(--sp-12) var(--sp-16); border-bottom: var(--hair) solid var(--line); }
-.chars-page .pane-thumb { flex: 0 0 auto; width: 44px; height: 44px; border-radius: var(--radius-10);
+.chars-page .pane-thumb { flex: 0 0 auto; width: 44px; height: 44px; border-radius: var(--radius-12);
   overflow: hidden; background: var(--thumbbg); display: flex; align-items: center; justify-content: center; color: var(--sub); }
 .chars-page .pane-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: center 22%; display: block; }
 .chars-page .pane-id { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-4); }
@@ -178,7 +178,7 @@
 .chars-page .pane-check input { accent-color: var(--acc); }
 
 /* 画面：hero + 生成条 + 锚点 + 候选 */
-.chars-page .pane-hero { position: relative; border-radius: var(--radius-10); overflow: hidden;
+.chars-page .pane-hero { position: relative; border-radius: var(--radius-12); overflow: hidden;
   background: var(--thumbbg); aspect-ratio: 4 / 3; margin-bottom: var(--sp-12); }
 .chars-page .pane-hero img { width: 100%; height: 100%; object-fit: cover; object-position: center 22%; display: block; }
 .chars-page .pane-hero-cap { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1;
@@ -197,15 +197,15 @@
 .chars-page .pane-mt .n { margin-left: auto; font-family: var(--font-mono); font-size: var(--fs-11); }
 .chars-page .pane-anchors { display: flex; gap: var(--sp-8); flex-wrap: wrap; }
 .chars-page .pane-anchor { display: flex; flex-direction: column; align-items: center; gap: var(--sp-4);
-  padding: var(--sp-4); border: var(--hair) solid var(--line); border-radius: var(--radius-10);
+  padding: var(--sp-4); border: var(--hair) solid var(--line); border-radius: var(--radius-12);
   background: var(--panel2); color: var(--sub); cursor: pointer; font-size: var(--fs-11); font-family: inherit; }
-.chars-page .pane-anchor img { width: 58px; height: 58px; object-fit: cover; border-radius: var(--radius-6); display: block; }
+.chars-page .pane-anchor img { width: 58px; height: 58px; object-fit: cover; border-radius: var(--radius-7); display: block; }
 .chars-page .pane-anchor.on { border-color: var(--acc); color: var(--txt); box-shadow: 0 0 0 var(--hair-2) var(--acc-tint-18); }
 
 /* 角色资产 */
 .chars-page .pane-assets { display: flex; flex-direction: column; gap: var(--sp-8); margin-top: var(--sp-12); }
 .chars-page .pane-asset { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap;
-  padding: var(--sp-12); border: var(--hair) solid var(--line); border-radius: var(--radius-10); background: var(--panel2); }
+  padding: var(--sp-12); border: var(--hair) solid var(--line); border-radius: var(--radius-12); background: var(--panel2); }
 .chars-page .pane-asset .ui-cand img { width: 52px; height: 38px; }
 .chars-page .pane-asset .ui-inp { flex: 0 1 130px; }
 .chars-page .pane-asset-name { flex: 0 1 150px; }
@@ -222,7 +222,7 @@
 .chars-page .pane-use span:last-child { color: var(--txt); }
 
 /* 生成条：每个生成位自带型号与数量（改一处不动别处） */
-.chars-page .gen-bar { padding: var(--sp-12); border: var(--hair) solid var(--line); border-radius: var(--radius-10); background: var(--panel2); margin-bottom: var(--sp-12); }
+.chars-page .gen-bar { padding: var(--sp-12); border: var(--hair) solid var(--line); border-radius: var(--radius-12); background: var(--panel2); margin-bottom: var(--sp-12); }
 .chars-page .gen-row { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
 .chars-page .gen-row-acts { margin-top: var(--sp-8); }
 .chars-page .gen-row-inline { margin-top: var(--sp-12); padding-top: var(--sp-12); border-top: var(--hair) solid var(--line); }
@@ -235,7 +235,7 @@
 .chars-page .gen-why .ui-linkbtn { flex: 0 0 auto; font-size: var(--fs-11); }
 
 .chars-page .empty { line-height: var(--lh-1-5); }
-.chars-page .mat-grid > .empty { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-16); min-height: 320px; border: var(--hair) dashed var(--line); border-radius: var(--radius-10); background: var(--panel); }
+.chars-page .mat-grid > .empty { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-16); min-height: 320px; border: var(--hair) dashed var(--line); border-radius: var(--radius-12); background: var(--panel); }
 .chars-page .mat-grid > .empty > svg { color: var(--sub); opacity: .5; }
 /* 空态的图标收进一枚圆底，孤零零一行字之外有个落点。 */
 .chars-page .mat-grid > .empty > .empty-ic {
@@ -256,15 +256,15 @@
   .chars-page .mat-pane { position: absolute; right: 0; top: 0; bottom: var(--sp-24);
     width: min(var(--pane-w), 100%); z-index: var(--z-pop); box-shadow: var(--shadow-2); }
   .chars-page .pane-scrim { display: block; position: absolute; inset: 0 0 var(--sp-24); z-index: 55;
-    border: 0; border-radius: var(--radius-10); background: color-mix(in srgb, var(--media-bg) var(--a-35), transparent); cursor: pointer; padding: 0; }
+    border: 0; border-radius: var(--radius-12); background: color-mix(in srgb, var(--media-bg) var(--a-35), transparent); cursor: pointer; padding: 0; }
 }
 @media (max-width: 900px) {
   .chars-page .mat { grid-template-columns: minmax(0, 1fr); }
   .chars-page .rail-toggle, .chars-page .rail-close { display: inline-flex; }
-  .chars-page .mat-rail { display: none; position: absolute; left: 0; top: 0; bottom: var(--sp-24); width: var(--rail-w); z-index: 51; background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-10); padding: var(--sp-8); box-shadow: var(--shadow-2); }
+  .chars-page .mat-rail { display: none; position: absolute; left: 0; top: 0; bottom: var(--sp-24); width: var(--rail-w); z-index: 51; background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-12); padding: var(--sp-8); box-shadow: var(--shadow-2); }
   .chars-page .mat.rail-open .mat-rail { display: flex; }
   .chars-page .rail-sub { margin-bottom: var(--sp-8); }
-  .chars-page .rail-scrim { display: block; position: absolute; inset: 0 0 var(--sp-24); z-index: 50; border: 0; border-radius: var(--radius-10); background: color-mix(in srgb, var(--media-bg) var(--a-35), transparent); cursor: pointer; }
+  .chars-page .rail-scrim { display: block; position: absolute; inset: 0 0 var(--sp-24); z-index: 50; border: 0; border-radius: var(--radius-12); background: color-mix(in srgb, var(--media-bg) var(--a-35), transparent); cursor: pointer; }
 }
 @media (max-width: 760px) {
   .chars-page .phead-meta { display: none; }
@@ -309,7 +309,7 @@ html.sb-sub-chars .chars-page .rail-sub { margin: var(--sp-8) 0 0; padding: var(
 .chars-page .rail-sec { margin-top: var(--sp-16); }
 .chars-page .rail-st { padding: var(--sp-4) var(--sp-8); font-weight: 500; }
 .chars-page .rail-row { min-height: 0; height: var(--sz-ctl); padding: 0 var(--sp-8); margin-bottom: var(--sp-2); gap: var(--sp-8);
-  border-radius: var(--radius-6); color: var(--sub); font-size: var(--fs-14); font-weight: 500; }
+  border-radius: var(--radius-7); color: var(--sub); font-size: var(--fs-14); font-weight: 500; }
 .chars-page .rail-row:hover { background: var(--control-hover); color: var(--txt); }
 .chars-page .rail-row.on { background: var(--sel-bg); color: var(--acc); font-weight: 600; box-shadow: inset 0 0 0 var(--hair) var(--acc-line-32); }
 .chars-page .rail-row.on::before { display: none; }
@@ -326,7 +326,7 @@ html.sb-sub-chars .chars-page .rail-sub { margin: var(--sp-8) 0 0; padding: var(
 :is(.studio-page #result, .assets-page #grid.view-compact) > .task,
 .fav-page .grid.view-compact .card,
 .chars-page .mat-grid .mcard {
-  border: var(--hair) solid var(--line); border-radius: var(--radius-10); background: var(--panel); box-shadow: none; overflow: hidden; }
+  border: var(--hair) solid var(--line); border-radius: var(--radius-12); background: var(--panel); box-shadow: none; overflow: hidden; }
 :is(.studio-page #result, .assets-page #grid.view-compact) > .task:is(:hover, :focus-within),
 .fav-page .grid.view-compact .card:hover,
 .chars-page .mat-grid .mcard:hover { border-color: var(--line-strong); box-shadow: none; }

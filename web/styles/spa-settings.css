@@ -69,8 +69,8 @@
 /* 卡片**皮肤**用公共那一件（.card-surface：底色 / 描边 / 圆角 / 悬停），
    页面只留排版（内边距与间距）—— 以前这一页自己写了一份卡片皮肤（radius-8 + shadow-1、无悬停），
    全站两套卡片长得不一样（用户点名：整页重新设计）。 */
-.settings-page .card { position: relative; padding: var(--sp-24) var(--sp-24) var(--sp-24); margin-bottom: var(--sp-16);
-  border-radius: var(--radius-10); }
+.settings-page .card { position: relative; padding: var(--sp-16); margin-bottom: var(--sp-12);
+  border-radius: var(--radius-12); }
 .settings-page .card h2 { font-size: var(--fs-16); margin-bottom: var(--sp-4); }
 /* 卡内的分组小标题（「导出目录」「本机资产库」）：以前只有 class 没有样式，
    渲染出来跟正文一样，读起来像漏了标题。这里给它一条底线，跟组标题同族、小一号。 */
@@ -128,14 +128,14 @@
 .settings-page .acct-tools { margin-bottom: var(--sp-12); }
 .settings-page .filters { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
 /* 「全部 / 图片 / 视频 / …」这排按档筛的芯片：与「多选 / 刷新」同档小圆角，不再是胶囊。 */
-.settings-page .fchip { height: var(--sz-chip); padding: 0 var(--sp-8); border-radius: var(--radius-6);
+.settings-page .fchip { height: var(--sz-chip); padding: 0 var(--sp-8); border-radius: var(--radius-7);
   border: var(--hair) solid var(--line); background: var(--panel); color: var(--txt);
   font-size: var(--fs-12); }.settings-page .fchip:hover { border-color: var(--line-strong); color: var(--txt); }
 .settings-page .fchip.on { background: var(--sel-bg); border-color: var(--acc-line-32); color: var(--acc); font-weight: 600; }
 .settings-page .fchip .n { margin-left: var(--sp-4); color: var(--sub); font-family: var(--font-mono); font-size: var(--fs-11); }
 .settings-page .fchip.on .n { color: var(--acc); }
 .settings-page .fsum { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; min-height: 0;
-  margin-top: var(--sp-8); padding: var(--sp-8) var(--sp-12); border-radius: var(--radius-10);
+  margin-top: var(--sp-8); padding: var(--sp-8) var(--sp-12); border-radius: var(--radius-12);
   border: var(--hair) solid var(--line); background: var(--panel); font-size: var(--fs-13); }
 .settings-page .fsum:empty { display: none; }
 .settings-page .fsum b { color: var(--txt); }
@@ -149,7 +149,7 @@
   gap: var(--sp-12); align-items: start; }
 /* 卡片骨架（账号卡 / 添加卡共用这一副）：卡高固定，中段滚。 */
 .settings-page .fcard { display: flex; flex-direction: column; gap: var(--sp-8);
-  padding: var(--sp-16); border: var(--hair) solid var(--line); border-radius: var(--radius-10); background: var(--panel); }.settings-page .fcard:hover { border-color: var(--line-strong); }
+  padding: var(--sp-16); border: var(--hair) solid var(--line); border-radius: var(--radius-12); background: var(--panel); }.settings-page .fcard:hover { border-color: var(--line2); }
 .settings-page .acct { height: var(--sz-acct); box-sizing: border-box; }
 /* 摊开型号面板的这一张卡按内容长高：面板本就比卡内那段滚区高，等高只会把清单裁成一条缝。
    上限兜住「几档面板一起摊开」的极端情形 —— 超过上限的部分照旧由 .acct-mid 内滚。 */
@@ -160,7 +160,7 @@
    那十几行字段就在卡内那段可滚区里滚 —— 与账号卡展开型号面板时同一个做法。 */
 .settings-page .add-tile:hover { border-style: solid; }
 .settings-page .fcard-h { display: flex; align-items: flex-start; gap: var(--sp-8); }
-.settings-page .fcard-ic { flex: 0 0 auto; width: var(--sp-24); height: var(--sp-24); border-radius: var(--radius-6);
+.settings-page .fcard-ic { flex: 0 0 auto; width: var(--sp-24); height: var(--sp-24); border-radius: var(--radius-7);
   background: var(--panel2); color: var(--sub); font-family: var(--font-mono); font-size: var(--fs-12);
   display: flex; align-items: center; justify-content: center; }
 .settings-page .fcard-tt { flex: 1 1 auto; min-width: 0; }
@@ -181,7 +181,7 @@
 .settings-page .acct-mid::-webkit-scrollbar { width: var(--sz-scroll); }
 
 /* 密钥开关：就在名字右边（收着是常态 —— 地址不再单独可编辑，密钥是这一张卡唯一要填的东西）。 */
-.settings-page .keytoggle { height: var(--sz-chip); padding: 0 var(--sp-8); border-radius: var(--radius-6);
+.settings-page .keytoggle { height: var(--sz-chip); padding: 0 var(--sp-8); border-radius: var(--radius-7);
   border: var(--hair) solid var(--line); background: var(--panel2); color: var(--sub); font-size: var(--fs-11); }.settings-page .keytoggle:hover { border-color: var(--line-strong); color: var(--txt); }
 .settings-page .keytoggle.on { background: var(--sel-bg); border-color: var(--acc-line-32); color: var(--acc); }
 /* 卡里的键值行：这一张卡只有 330px 宽，标签列与输入框都窄一档。 */
@@ -204,7 +204,7 @@
    固定在卡底那一行的右端（换行时也靠右）；取不到时卡面只写「读取失败」，原因挂在 title 上
    （与侧栏余额卡同一口径）。 */
 .settings-page .balnow { display: inline-flex; align-items: center; gap: var(--sp-4); height: var(--sz-chip);
-  margin-left: auto; padding: 0 var(--sp-8); border-radius: var(--radius-6); border: var(--hair) solid var(--line);
+  margin-left: auto; padding: 0 var(--sp-8); border-radius: var(--radius-7); border: var(--hair) solid var(--line);
   background: var(--panel2); color: var(--sub); font-size: var(--fs-11); line-height: 1; white-space: nowrap; }
 .settings-page .balnow b { color: var(--txt); font-weight: 600; font-variant-numeric: tabular-nums; }
 .settings-page .balnow .u { color: var(--sub); }
@@ -213,7 +213,7 @@
 
 /* 状态牌：强调描边 = 主位、淡底 = 在用、白底 = 备用、虚线压暗 = 停用。 */
 .settings-page .st { display: inline-flex; align-items: center; gap: var(--sp-4); height: var(--sz-chip);
-  padding: 0 var(--sp-8); border-radius: var(--radius-6); border: var(--hair) solid var(--line);
+  padding: 0 var(--sp-8); border-radius: var(--radius-7); border: var(--hair) solid var(--line);
   background: var(--panel2); color: var(--sub); font-size: var(--fs-11); line-height: 1; white-space: nowrap; }
 .settings-page .st.on { background: var(--sel-bg); border-color: var(--acc-line-32); color: var(--acc); }
 .settings-page .st.pri { background: var(--panel); border-color: var(--acc); color: var(--acc); font-weight: 600; }
@@ -227,7 +227,7 @@
 
 /* 卡顶那一排能力格：只画这家会的几档，点一格 = 切 / 停这一档（语义见 plateTitle）。 */
 .settings-page .capstrip { display: flex; gap: var(--sp-4); flex-wrap: wrap; }
-.settings-page .capcell { width: var(--sz-chip); height: var(--sz-chip); border-radius: var(--radius-6);
+.settings-page .capcell { width: var(--sz-chip); height: var(--sz-chip); border-radius: var(--radius-7);
   border: var(--hair) solid var(--line); background: var(--panel2); color: var(--sub);
   font-family: var(--font-mono); font-size: var(--fs-11); display: flex; align-items: center; justify-content: center; }
 .settings-page button.capcell { cursor: pointer; }.settings-page button.capcell:hover { border-color: var(--line-strong); }
@@ -263,7 +263,7 @@
 .settings-page .acct .ghost.mini { flex: 0 0 auto; }
 
 /* 某一档的全局项（识图 / 语音识别 / 联网搜索）：画在顶着这一档那张卡里、那一行下面。 */
-.settings-page .incard { border: var(--hair) solid var(--line); border-radius: var(--radius-10);
+.settings-page .incard { border: var(--hair) solid var(--line); border-radius: var(--radius-12);
   background: var(--panel); padding: var(--sp-8) var(--sp-8); margin: 0 0 var(--sp-8); }
 .settings-page .incard .krow { border-top: 0; }
 .settings-page .formslot:empty { display: none; }
@@ -281,7 +281,7 @@
 .settings-page .med-tag.off { text-decoration: line-through; opacity: var(--a-55); }
 
 .settings-page .mpanel { display: flex; flex-direction: column; gap: var(--sp-8); margin: 0 0 var(--sp-8);
-  padding: var(--sp-8) var(--sp-8); border: var(--hair) solid var(--line); border-radius: var(--radius-10);
+  padding: var(--sp-8) var(--sp-8); border: var(--hair) solid var(--line); border-radius: var(--radius-12);
   background: var(--panel); }
 .settings-page .mpanel-h { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap;
   font-size: var(--fs-12); color: var(--sub); }
@@ -328,7 +328,7 @@
   width: min(960px, calc(100vw - var(--sp-32)));
   max-height: calc(100vh - var(--sp-64));
   overflow-y: auto; box-sizing: border-box;
-  padding: var(--sp-24); border: var(--hair) solid var(--line); border-radius: var(--radius-10);
+  padding: var(--sp-24); border: var(--hair) solid var(--line); border-radius: var(--radius-12);
   background: var(--panel); box-shadow: var(--shadow-4);
 }
 .settings-page .cus-scrim { position: fixed; inset: 0; z-index: 55;
@@ -351,7 +351,7 @@
 .settings-page .capcfg .msg { padding-top: var(--sp-4); }
 .settings-page .capcfg .msg:empty { display: none; }
 .settings-page .cfg-models { flex: 1 1 320px; min-width: 0; max-height: 220px; overflow-y: auto;
-  border: var(--hair) solid var(--line); border-radius: var(--radius-6); background: var(--panel2); padding: 0 var(--sp-8); }
+  border: var(--hair) solid var(--line); border-radius: var(--radius-7); background: var(--panel2); padding: 0 var(--sp-8); }
 .settings-page .cfg-model { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-4) 0;
   font-size: var(--fs-12); cursor: pointer; }
 .settings-page .cfg-model + .cfg-model { border-top: var(--hair) solid var(--line); }
@@ -364,7 +364,7 @@
 /* 添加卡里的「还接着的那几家」：一行一家，点「添加」只把它请进界面，什么都不写。 */
 .settings-page .preset { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-8) 0; }
 .settings-page .preset + .preset { border-top: var(--hair) solid var(--line); }
-.settings-page .preset .pg { flex: 0 0 auto; width: var(--sz-chip); height: var(--sz-chip); border-radius: var(--radius-6);
+.settings-page .preset .pg { flex: 0 0 auto; width: var(--sz-chip); height: var(--sz-chip); border-radius: var(--radius-7);
   background: var(--acc-tint-10); color: var(--acc); font-family: var(--font-mono); font-size: var(--fs-11);
   display: flex; align-items: center; justify-content: center; }
 .settings-page .preset .pw { flex: 1 1 auto; min-width: 0; }
@@ -372,7 +372,7 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .settings-page .preset .pnote { display: block; font-size: var(--fs-11); color: var(--sub);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.settings-page .preset .pcaps { flex: 0 0 auto; padding: var(--sp-2) var(--sp-8); border-radius: var(--radius-6);
+.settings-page .preset .pcaps { flex: 0 0 auto; padding: var(--sp-2) var(--sp-8); border-radius: var(--radius-7);
   background: var(--acc-tint-10); color: var(--acc); font-family: var(--font-mono); font-size: var(--fs-11); }
 /* 这一格只管卡底那颗「＋ 自定义」：写成 .add-tile .ghost 会把预设行里的「添加」
    也拉成整行宽，同一行的名字块被挤成 0 宽竖排 —— 行内按钮的自然宽就是它的尺寸。 */
@@ -391,7 +391,7 @@
 .settings-page .cus-mine-g { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
 .settings-page .cus-mine-g > .hint.sm { flex: 0 0 auto; margin-right: var(--sp-2); }
 .settings-page .cus-mine-i { display: inline-flex; align-items: center; gap: var(--sp-8); padding: var(--sp-2) var(--sp-8);
-  border: var(--hair) solid var(--line); border-radius: var(--radius-6); font-size: var(--fs-13); background: var(--panel2); }
+  border: var(--hair) solid var(--line); border-radius: var(--radius-7); font-size: var(--fs-13); background: var(--panel2); }
 .settings-page .cus-mine-i .t { font-weight: 600; }
 .settings-page .cus-mine-i.on { border-color: var(--acc); background: var(--acc-tint-10); }
 /* 平台名可点击跳官网：样式在账号卡那一段的 .fcard-t a 上 */
@@ -404,7 +404,7 @@
    只是让十六张卡的标题右缘看着齐 —— 齐的是空地，不是内容）。 */
 .settings-page .card > h2.card-h { display: flex; align-items: center; gap: var(--sp-8); margin-bottom: var(--sp-4); }
 .settings-page .card > h2.card-h .card-ic { display: inline-flex; align-items: center; justify-content: center;
-  flex: 0 0 auto; width: var(--sz-ctl); height: var(--sz-ctl); border-radius: var(--radius-6);
+  flex: 0 0 auto; width: var(--sz-ctl); height: var(--sz-ctl); border-radius: var(--radius-7);
   background: var(--acc-tint-10); color: var(--acc); }
 .settings-page .card > h2.card-h .card-ic svg { width: var(--sz-ico); height: var(--sz-ico); }
 .settings-page .card > h2.card-h .card-ic.empty { /* 没对应图标的栏：占位对齐，里面不留白 */ visibility: hidden; }
@@ -437,11 +437,11 @@
 .settings-page .fold-toggle::before { content: '▸'; display: inline-block; margin-right: var(--sp-2);
   font-size: var(--fs-11); transition: transform var(--dur-180); }
 .settings-page .foldable.open .fold-toggle::before, .settings-page .fold-toggle[aria-expanded="true"]::before { transform: rotate(90deg); }
-.settings-page .polish-block { border: var(--hair) solid var(--line); border-radius: var(--radius-10); padding: var(--sp-12) var(--sp-16); margin-bottom: var(--sp-12);
+.settings-page .polish-block { border: var(--hair) solid var(--line); border-radius: var(--radius-12); padding: var(--sp-12) var(--sp-16); margin-bottom: var(--sp-12);
   background: var(--panel); transition: border-color var(--dur-180); }.settings-page .polish-block:hover { border-color: var(--line-strong); }
 .settings-page .polish-block .pb-head { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; margin-bottom: var(--sp-8); }
 .settings-page .polish-block .pb-head b { font-size: var(--fs-13); }
-.settings-page .polish-block .pb-head .ghost.mini { margin-left: auto; font-size: var(--fs-12); padding: var(--sp-4) var(--sp-8); border-radius: var(--radius-6); }
+.settings-page .polish-block .pb-head .ghost.mini { margin-left: auto; font-size: var(--fs-12); padding: var(--sp-4) var(--sp-8); border-radius: var(--radius-7); }
 .settings-page .polish-block textarea { min-height: 92px; background: var(--panel); }
 /* .pb-tip 是「一段小灰说明」的通用类（账号卡里的校验回执也用它）：字号/行高写在顶层，
    不要挂在 .polish-block 下面，否则出了润色卡就继承 body 的 --fs-15，看着像一段放大的正文。 */
@@ -449,7 +449,7 @@
 .settings-page .pb-tip.err { color: var(--err); }
 .settings-page .pb-tip code { background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-4);
   padding: var(--sp-2) var(--sp-8); font-size: var(--fs-11); }
-.settings-page textarea { width: 100%; min-height: 110px; background: var(--input); border: var(--hair) solid var(--line); border-radius: var(--radius-6); color: var(--txt); font-size: var(--fs-13); line-height: var(--lh-1-5); padding: var(--sp-8) var(--sp-12); font-family: inherit; resize: vertical; }
+.settings-page textarea { width: 100%; min-height: 110px; background: var(--input); border: var(--hair) solid var(--line); border-radius: var(--radius-7); color: var(--txt); font-size: var(--fs-13); line-height: var(--lh-1-5); padding: var(--sp-8) var(--sp-12); font-family: inherit; resize: vertical; }
 .settings-page textarea:focus { border-color: var(--acc); }
 /* ---------- 左：目录轨（索引） ----------
    它不是「另一套页面」，是这一页那 15 栏的一张索引：点哪一行，右边滚到那一栏；
@@ -463,14 +463,14 @@
   width: 100%; min-width: 0; min-height: 0;
   display: flex; flex-direction: column; overflow: hidden;
   padding: var(--sp-8) var(--sp-4) 0; border: var(--hair) solid var(--line);
-  border-radius: var(--radius-10); background: var(--panel); box-shadow: var(--shadow-1);
+  border-radius: var(--radius-12); background: var(--side); box-shadow: var(--shadow-1);
 }
 .settings-page .set-rail-h { flex: 0 0 auto; padding: 0 var(--sp-12) var(--sp-8);
   font-size: var(--fs-12); font-weight: 600; color: var(--sub); letter-spacing: .08em; }
 .settings-page .set-rail-top { flex: 0 0 auto; display: flex; align-items: center; gap: var(--sp-8); margin-bottom: var(--sp-8); }
 .settings-page .set-rail-top input[type=search] { flex: 1 1 auto; min-width: 0; height: var(--sz-ctl);
-  padding: 0 var(--sp-12); background: var(--input); border: var(--hair) solid transparent;
-  border-radius: var(--radius-6); color: var(--txt); font-size: var(--fs-13); }
+  padding: 0 var(--sp-12); background: var(--input); border: var(--hair) solid var(--line2);
+  border-radius: var(--radius-7); color: var(--txt); font-size: var(--fs-13); }
 .settings-page .set-rail-top input[type=search]:focus { border-color: var(--acc); box-shadow: var(--focus-shadow); }
 .settings-page .set-rail-top .ghost { flex: 0 0 auto; }
 /* 筛选时的那句解释（命中几行、按回车跳到第一处）—— 只在筛选期间占位，平时不留空带。 */
@@ -496,7 +496,7 @@
 .settings-page .set-rail-g .n { margin-left: auto; padding: 0 var(--sp-4); border-radius: var(--radius-999);
   background: var(--panel2); font-size: var(--fs-11); color: var(--sub); font-variant-numeric: tabular-nums; }
 .settings-page .set-rail-i { display: flex; align-items: center; gap: var(--sp-8);
-  min-height: 38px; padding: var(--sp-8) var(--sp-8); border-radius: var(--radius-6); cursor: pointer;
+  min-height: 38px; padding: var(--sp-8) var(--sp-8); border-radius: var(--radius-7); cursor: pointer;
   color: var(--txt); text-decoration: none; position: relative;
   transition: background var(--dur-120) var(--ease), border-color var(--dur-120) var(--ease), color var(--dur-120) var(--ease); }
 .settings-page .set-rail-ic { display: inline-flex; align-items: center; justify-content: center;
@@ -520,7 +520,7 @@
   scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
 .settings-page .set-status { flex: 0 0 auto; display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8) var(--sp-12);
   margin-top: var(--sp-8); padding: var(--sp-8) var(--sp-12);
-  border: var(--hair) solid var(--line); border-radius: var(--radius-10); background: var(--panel);
+  border: var(--hair) solid var(--line); border-radius: var(--radius-12); background: var(--panel);
   box-shadow: var(--shadow-1); font-size: var(--fs-12); color: var(--sub); }
 .settings-page .set-status .sp { flex: 1 1 auto; }
 .settings-page .set-save::before { content: ''; display: inline-block; width: var(--sp-8); height: var(--sp-8);
@@ -559,7 +559,7 @@
 .settings-page .ref code { background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-4); padding: 0 var(--sp-4); }
 
 /* 快照列表那几排：原来是用行内 style 拼的，原样搬成类 */
-.settings-page .snap-box { margin-top: var(--sp-8); border: var(--hair) solid var(--line); border-radius: var(--radius-10); padding: var(--sp-8) var(--sp-12); background: var(--panel); }
+.settings-page .snap-box { margin-top: var(--sp-8); border: var(--hair) solid var(--line); border-radius: var(--radius-12); padding: var(--sp-8) var(--sp-12); background: var(--panel); }
 .settings-page .snap-box .cb-title { font-size: var(--fs-13); font-weight: 600; margin-bottom: var(--sp-4); }
 .settings-page .snap-box .cb-hint { font-size: var(--fs-12); color: var(--sub); margin-bottom: var(--sp-8); }
 .settings-page .snap-row { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-4) 0; }
@@ -569,13 +569,13 @@
 
 /* 语音识别 / 联网搜索：结果列表与只读正文 */
 .settings-page .search-hits { margin-top: var(--sp-8); display: flex; flex-direction: column; gap: var(--sp-8); }
-.settings-page .search-hit { border: var(--hair) solid var(--line); border-radius: var(--radius-10); background: var(--panel); padding: var(--sp-8) var(--sp-12); }
+.settings-page .search-hit { border: var(--hair) solid var(--line); border-radius: var(--radius-12); background: var(--panel); padding: var(--sp-8) var(--sp-12); }
 .settings-page .search-hit a { font-size: var(--fs-13); font-weight: 600; color: var(--acc); text-decoration: none; overflow-wrap: anywhere; }
 .settings-page .search-hit a:hover { text-decoration: underline; }
 .settings-page .search-dom { margin-left: var(--sp-8); font-size: var(--fs-11); color: var(--sub); }
 .settings-page .search-snip { margin-top: var(--sp-2); font-size: var(--fs-12); line-height: var(--lh-1-5); color: var(--txt); overflow-wrap: anywhere; }
 .settings-page .search-read { margin-top: var(--sp-8); max-height: 280px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
-  background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-10); padding: var(--sp-8) var(--sp-12);
+  background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-12); padding: var(--sp-8) var(--sp-12);
   font-size: var(--fs-12); line-height: var(--lh-1-5); color: var(--sub); font-family: inherit; }
 
 /* 提示词归档的最近清单与缓存那一节的两行说明（原来是两段行内 style） */
@@ -593,7 +593,7 @@
 .settings-page .sk-scenes { display: grid; grid-template-columns: 292px minmax(0, 1fr); gap: var(--sp-16); align-items: start; }
 
 /* ---------- 左：场景轨 ---------- */
-.settings-page .sk-rail { border: var(--hair) solid var(--line); border-radius: var(--radius-10); background: var(--panel);
+.settings-page .sk-rail { border: var(--hair) solid var(--line); border-radius: var(--radius-12); background: var(--panel);
   padding: var(--sp-12); display: flex; flex-direction: column; gap: var(--sp-8);
   /* 吸附边跟**动态**的组标题高度走（--setanchor 由 settings.js 量出来写进来）：
      组标题钉在这条文档顶上（z-index 5），轨跟着吸顶就要在它底下停住；
@@ -609,7 +609,7 @@
 .settings-page .sk-rg-c { margin-left: auto; font-size: var(--fs-11); color: var(--sub); }
 .settings-page .sk-srow { position: relative; display: flex; align-items: center; gap: var(--sp-8);
   width: 100%; text-align: left; padding: var(--sp-8) var(--sp-8); border: 0;
-  border-radius: var(--radius-6); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+  border-radius: var(--radius-7); background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .settings-page .sk-srow:hover { background: var(--panel2); }
 .settings-page .sk-srow.on { background: var(--acc-tint-10); }
 .settings-page .sk-srow.on::before { content: ''; position: absolute; left: 0; top: var(--sp-4); bottom: var(--sp-4);
@@ -628,7 +628,7 @@
 .settings-page .sk-lg { display: inline-flex; align-items: center; gap: var(--sp-8); }
 
 /* ---------- 右：场景详情 ---------- */
-.settings-page .sk-detail { border: var(--hair) solid var(--line); border-radius: var(--radius-10);
+.settings-page .sk-detail { border: var(--hair) solid var(--line); border-radius: var(--radius-12);
   background: var(--panel); padding: var(--sp-24) var(--sp-24); }
 .settings-page .sk-d-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-16); flex-wrap: wrap; }
 .settings-page .sk-d-l { min-width: 0; }
@@ -655,18 +655,18 @@
 .settings-page .sk-vfrom { font-size: var(--fs-13); }
 .settings-page .sk-vdesc { font-size: var(--fs-13); color: var(--sub); }
 .settings-page .sk-vempty { font-size: var(--fs-13); color: var(--sub); background: var(--panel);
-  border: var(--hair) dashed var(--line); border-radius: var(--radius-10); padding: var(--sp-12) var(--sp-16); line-height: var(--lh-1-5); }
+  border: var(--hair) dashed var(--line); border-radius: var(--radius-12); padding: var(--sp-12) var(--sp-16); line-height: var(--lh-1-5); }
 .settings-page .sk-warn { display: flex; gap: var(--sp-8); align-items: flex-start; margin-top: var(--sp-8);
   font-size: var(--fs-12); line-height: var(--lh-1-5); color: var(--warn);
   background: var(--warn-tint);
   border: var(--hair) solid color-mix(in srgb, var(--warn) var(--a-35), transparent);
-  border-radius: var(--radius-6); padding: var(--sp-8) var(--sp-12); }
+  border-radius: var(--radius-7); padding: var(--sp-8) var(--sp-12); }
 .settings-page .sk-warn code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
 
 /* ---------- 这个场景的 Skill ---------- */
 .settings-page .sk-item { display: grid; grid-template-columns: var(--accent-bar) minmax(0, 1fr) auto;
   gap: var(--sp-12); align-items: start; padding: var(--sp-12) var(--sp-16);
-  border: var(--hair) solid var(--line); border-radius: var(--radius-10); background: var(--panel); margin-bottom: var(--sp-8); }
+  border: var(--hair) solid var(--line); border-radius: var(--radius-12); background: var(--panel); margin-bottom: var(--sp-8); }
 .settings-page .sk-item.on { border-color: var(--acc-line-32); }
 .settings-page .sk-item.off { background: var(--panel2); }
 .settings-page .sk-bar { align-self: stretch; border-radius: var(--accent-bar); background: transparent; }
@@ -686,7 +686,7 @@
 .settings-page .sk-files { overflow: auto; padding-right: var(--sp-8); border-right: var(--hair) solid var(--line);
   display: flex; flex-direction: column; gap: var(--sp-2); }
 .settings-page .sk-file { display: flex; align-items: center; gap: var(--sp-8); text-align: left; font: inherit;
-  padding: var(--sp-4) var(--sp-8); border: var(--hair) solid transparent; border-radius: var(--radius-6);
+  padding: var(--sp-4) var(--sp-8); border: var(--hair) solid transparent; border-radius: var(--radius-7);
   background: none; color: var(--txt); font-size: var(--fs-12); cursor: pointer; }
 .settings-page .sk-file:hover { background: var(--panel2); }
 .settings-page .sk-file.on { background: var(--panel2); border-color: var(--acc); color: var(--acc); }
@@ -694,7 +694,7 @@
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
 .settings-page .sk-sz { color: var(--sub); font-size: var(--fs-11); flex: 0 0 auto; }
 .settings-page .sk-prev { min-width: 0; min-height: 0; display: flex; flex-direction: column;
-  border: var(--hair) solid var(--line); border-radius: var(--radius-10); overflow: hidden; background: var(--panel); }
+  border: var(--hair) solid var(--line); border-radius: var(--radius-12); overflow: hidden; background: var(--panel); }
 .settings-page .sk-prev-bar { flex: 0 0 auto; display: flex; align-items: center; gap: var(--sp-8);
   padding: var(--sp-8) var(--sp-8); border-bottom: var(--hair) solid var(--line); font-size: var(--fs-12); }
 .settings-page .sk-fname { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--txt); }
@@ -707,12 +707,12 @@
 /* ---------- 「全部 Skill」（原来的全量清单退到这里） ---------- */
 .settings-page .sk-filters { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap;
   padding: var(--sp-8) var(--sp-12); margin-bottom: var(--sp-12);
-  border: var(--hair) solid var(--line); border-radius: var(--radius-10); background: var(--panel); }
+  border: var(--hair) solid var(--line); border-radius: var(--radius-12); background: var(--panel); }
 .settings-page .sk-filters .sk-search { flex: 0 1 260px; }
 .settings-page .sk-alllist { display: flex; flex-direction: column; gap: var(--sp-8); }
 .settings-page .sk-allrow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--sp-12);
   align-items: center; padding: var(--sp-8) var(--sp-12);
-  border: var(--hair) solid var(--line); border-radius: var(--radius-10); background: var(--panel); }
+  border: var(--hair) solid var(--line); border-radius: var(--radius-12); background: var(--panel); }
 .settings-page .sk-allrow .sk-tags { margin-top: 0; }
 
 /* ---------- 新建 / 编辑：在浏览器里写一份 SKILL.md ---------- */
@@ -720,7 +720,7 @@
 .settings-page .sk-field { display: flex; flex-direction: column; gap: var(--sp-8); }
 .settings-page .sk-label { font-size: var(--fs-12); color: var(--sub); font-weight: 600; }
 .settings-page .sk-input, .settings-page .sk-textarea { width: 100%; box-sizing: border-box;
-  padding: var(--sp-8) var(--sp-12); border: var(--hair) solid var(--line); border-radius: var(--radius-6);
+  padding: var(--sp-8) var(--sp-12); border: var(--hair) solid var(--line); border-radius: var(--radius-7);
   background: var(--input); color: var(--txt); font-size: var(--fs-13); font-family: inherit; }
 .settings-page .sk-input:focus, .settings-page .sk-textarea:focus { border-color: var(--acc); }
 .settings-page .sk-input:disabled { color: var(--sub); background: var(--panel2); }
@@ -757,7 +757,7 @@
   }
   .settings-page > .phead { grid-column: 1; grid-row: 1; }
   .settings-page > .set-rail { grid-column: 1; grid-row: 2; display: block; height: auto; max-height: none;
-    padding: var(--sp-8) var(--sp-8); border: var(--hair) solid var(--line); border-radius: var(--radius-10);
+    padding: var(--sp-8) var(--sp-8); border: var(--hair) solid var(--line); border-radius: var(--radius-12);
     background: var(--panel); }
   .settings-page .set-rail-h { display: none; }
   .settings-page > .set-doc { grid-column: 1; grid-row: 3; }
@@ -813,7 +813,7 @@ html.sb-sub-settings .settings-page > .set-rail { position: fixed; z-index: 91; 
   display: flex; flex-direction: column; background: var(--bg); border: 0; border-right: var(--hair) solid var(--line); border-radius: 0; box-shadow: none; }
 html.sb-sub-settings .settings-page .set-rail-h { display: none; }
 html.sb-sub-settings .settings-page .set-rail-top { padding: 0; margin-bottom: var(--sp-8); }
-html.sb-sub-settings .settings-page .set-rail-top input[type=search] { height: var(--sz-ctl); background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-6); box-shadow: none; }
+html.sb-sub-settings .settings-page .set-rail-top input[type=search] { height: var(--sz-ctl); background: var(--input); border: var(--hair) solid var(--line2); border-radius: var(--radius-7); box-shadow: none; }
 html.sb-sub-settings .settings-page .set-rail-scroll { padding: 0; margin: 0; }
 /* 目录的滚动条：细、平时透明，鼠标进到目录里才出现（Vercel 侧栏不常驻滚动条） */
 html.sb-sub-settings .settings-page .set-rail-scroll { scrollbar-width: thin; scrollbar-color: transparent transparent; }
@@ -826,7 +826,7 @@ html.sb-sub-settings .settings-page .set-rail-foot { border-top: var(--hair) sol
 .settings-page .set-rail-g { padding: var(--sp-12) var(--sp-8) var(--sp-4); }
 .settings-page .set-rail-g .t { font-size: var(--fs-12); font-weight: 500; color: var(--sub); }
 .settings-page .set-rail-g .n { display: none; }
-.settings-page .set-rail-i { height: var(--sz-ctl); min-height: 0; padding: 0 var(--sp-8); border-radius: var(--radius-6); border: 0;
+.settings-page .set-rail-i { height: var(--sz-ctl); min-height: 0; padding: 0 var(--sp-8); border-radius: var(--radius-7); border: 0;
   color: var(--sub); font-size: var(--fs-14); font-weight: 500; background: transparent; }
 .settings-page .set-rail-i:hover { background: var(--control-hover); color: var(--txt); }
 .settings-page .set-rail-i:hover .set-rail-ic { color: inherit; }

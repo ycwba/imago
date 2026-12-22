@@ -652,8 +652,8 @@ function detectThemePair(file, src) {
       }
       continue;
     }
-    if (!new RegExp('^oklch\\(from var\\(--' + name.slice(2) + '-base\\) [\\d.]+ c h\\)$').test(val)) {
-      out[file + '#深色档的 ' + name + ' 不是 oklch(from var(' + name + '-base) <L> c h)：' + val.slice(0, 60)] = 1;
+    if (!new RegExp('^oklch\\(from var\\(--' + name.slice(2) + '-base\\) [\\d.]+ (c|calc\\(c \\* [\\d.]+\\)) h\\)$').test(val)) {
+      out[file + '#深色档的 ' + name + ' 不是 oklch(from var(' + name + '-base) <L> c|calc(c*k) h)：' + val.slice(0, 60)] = 1;
     }
   }
   /* ---------- 配色块：单挂 data-palette，只覆盖三枚基色 ---------- */
@@ -668,9 +668,8 @@ function detectThemePair(file, src) {
     if (extra.length) out[file + '#' + hit[1] + ' 块里多写了 ' + extra.join(' / ') + '（配色只换强调色）'] = 1;
     const acc = body.get('--acc-base') || '';
     if (!/^#[0-9a-fA-F]{6}$/.test(acc)) out[file + '#' + hit[1] + ' 的 --acc-base 不是六位色值：' + acc] = 1;
-    for (const k of ['--pri-base']) {
-      if (body.get(k) !== 'var(--acc-base)') out[file + '#' + hit[1] + ' 的 ' + k + ' 必须等于 var(--acc-base)'] = 1;
-    }
+    const pri = body.get('--pri-base') || '';
+    if (!/^#[0-9a-fA-F]{6}$/.test(pri)) out[file + '#' + hit[1] + ' 的 --pri-base 不是六位色值（实心档与文字档同族两值）：' + pri] = 1;
   }
   return out;
 }
@@ -1099,7 +1098,7 @@ const GUARDS = [
   { key: 'G19', title: '主题色深浅两档（基色 + 推导 + 配色块）必须成对覆盖', table: G19_THEME_PAIR, kind: 'entries', detect: detectThemePair,
     sources: () => ['web/styles/tokens.css'], sampleFile: 'web/styles/tokens.css', okFile: 'web/styles/tokens.css',
     sample: `:root { /* ① 主题色 */ --bg: var(--bg-base); --txt: #000; --bg-base:#f2f3f9; --txt-base:#23262f; /* ①b */ }\n/* ② 派生色 */\nhtml[data-theme="dark"] { --bg: #111; --txt: oklch(from var(--txt-base) 0.955 c h); }\nhtml[data-theme="dark"][data-palette="teal"] { --acc-base:#2563eb; --pri-base:var(--acc-base); }`,
-    ok: `:root { /* ① 主题色 */ --bg: var(--bg-base); --txt: var(--txt-base); --bg-base:#f2f3f9; --txt-base:#23262f; /* ①b */ }\n/* ② 派生色 */\nhtml[data-theme="dark"] { --bg: oklch(from var(--bg-base) 0.160 c h); --txt: oklch(from var(--txt-base) 0.955 c h); --shadow-1:0 1px 2px rgba(0,0,0,.35); }\nhtml[data-palette="teal"] { --acc-base:#2563eb; --pri-base:var(--acc-base); }` },
+    ok: `:root { /* ① 主题色 */ --bg: var(--bg-base); --txt: var(--txt-base); --bg-base:#f2f3f9; --txt-base:#23262f; /* ①b */ }\n/* ② 派生色 */\nhtml[data-theme="dark"] { --bg: oklch(from var(--bg-base) 0.160 c h); --txt: oklch(from var(--txt-base) 0.955 c h); --shadow-1:0 1px 2px rgba(0,0,0,.35); }\nhtml[data-palette="teal"] { --acc-base:#2563eb; --pri-base:#1d4ed8; }` },
   { key: 'G21', title: '透明度只许从 --a-* 阶梯里取（不许自己编百分比）', table: G21_ALPHA, kind: 'counts', detect: detectAlphaLadder,
     sources: styleSources, sampleFile: 'web/styles/synthetic.css', okFile: 'web/styles/synthetic.css',
     sample: `.demo-a { background: color-mix(in srgb, var(--acc) 7%, transparent); }`,

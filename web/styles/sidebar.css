@@ -1,6 +1,6 @@
 /* 侧栏收展只改变导航排法，品牌砖与底部操作始终保留。 */
 .sidebar { position: fixed; left: 0; top: 0; bottom: 0; width: var(--sbw); z-index: var(--z-modal);
-  background: var(--panel); border-right: var(--hair) solid var(--line); display: flex; flex-direction: column;
+  background: var(--side); border-right: var(--hair) solid var(--line); display: flex; flex-direction: column;
   overflow: hidden; transition: width var(--dur-180) var(--ease); }
 html.sb-open .sidebar { width: var(--sbw-full); }
 /* 窄窗口（≤1100px）里展开 = 浮层盖在内容上，内容区不让位（--sbw 仍是窄形态那一档），
@@ -16,7 +16,7 @@ html.sb-narrow.sb-open .sidebar { box-shadow: var(--shadow-2); }
 .sidebar .sb-brand { display: flex; align-items: center; gap: var(--sp-8); height: 58px;
   padding: 0 var(--sp-8) 0 var(--sp-12); white-space: nowrap; position: relative; width: 100%;
   cursor: pointer; flex: 0 0 auto; }
-.sidebar .sb-logo { width: 30px; height: 30px; flex: 0 0 30px; border-radius: var(--radius-10); background: var(--pri); color: var(--on-acc);
+.sidebar .sb-logo { width: 30px; height: 30px; flex: 0 0 30px; border-radius: var(--radius-12); background: var(--pri); color: var(--on-acc);
   display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: var(--fs-12);
   cursor: pointer; border: 0; user-select: none; transition: filter var(--dur-120); }
 .sidebar .sb-logo:hover { filter: brightness(1.12); }
@@ -25,18 +25,16 @@ html.sb-narrow.sb-open .sidebar { box-shadow: var(--shadow-2); }
 .sidebar .sb-name { font-weight: 600; font-size: var(--fs-16); color: var(--txt); line-height: var(--lh-1-3); letter-spacing: .02em; }
 .sidebar .sb-sub { font-size: var(--fs-11); color: var(--sub); line-height: var(--lh-1-3); margin-top: var(--sp-2); }
 
-.sidebar nav { display: flex; flex-direction: column; gap: var(--sp-8); padding: var(--sp-12) var(--sp-8);
+.sidebar nav { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-12) var(--sp-8);
   flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
-.sidebar nav a { display: flex; align-items: center; gap: var(--sp-8); box-sizing: border-box; height: calc(var(--sz-ctl) + var(--sp-16));
-  padding: 0 var(--sp-8) 0 var(--sp-8); border-radius: var(--radius-10);
+.sidebar nav a { display: flex; align-items: center; gap: var(--sp-8); box-sizing: border-box; height: var(--sz-ctl);
+  padding: 0 var(--sp-8) 0 var(--sp-8); border-radius: var(--radius-7);
   color: var(--sub); text-decoration: none; font-size: var(--fs-13); font-weight: 500; white-space: nowrap; flex-shrink: 0;
   transition: background var(--dur-120), color var(--dur-120); }
-.sidebar nav a:hover { background: var(--control-hover); color: var(--txt); }
-.sidebar nav a.active { background: var(--sel-bg); color: var(--acc); font-weight: 600; }
+.sidebar nav a:hover { background: var(--panel2); color: var(--txt); }
+.sidebar nav a.active { background: var(--sel-bg); color: var(--acc); font-weight: 600; box-shadow: inset 0 0 0 var(--hair) var(--acc-line-32); }
 /* 当前项：贴着侧栏内边缘的那道强调条（满形态才有 —— 窄形态那一栏窄，
    留给「实心方块」去说「你在哪」，两处都摆就成了两套话）。 */
-.sidebar nav a.active::before { content: ""; position: absolute; left: calc(-1 * var(--sp-8)); top: var(--sp-8);
-  bottom: var(--sp-8); width: 3px; border-radius: 0 var(--radius-4) var(--radius-4) 0; background: var(--acc); }
 .sidebar nav a { position: relative; }
 /* 图标位那一列的盒子（导航 + 设置入口共用一份）：满形态 22px 宽。 */
 .sidebar nav a .ic, .sidebar .sb-set .ic { width: 22px; flex: 0 0 22px; text-align: center; font-size: var(--fs-16);
@@ -58,7 +56,7 @@ html:not(.sb-open) .sidebar nav a .ic { width: 26px; flex: 0 0 26px; height: 26p
 html:not(.sb-open) .sidebar nav a.active { background: none; }
 html:not(.sb-open) .sidebar nav a.active::before { display: none; }
 /* 当前项在窄形态变成**实心方块**：56px 里最认得出的一种「你在哪」。 */
-html:not(.sb-open) .sidebar nav a.active .ic { background: var(--pri); color: var(--on-acc); border-radius: var(--radius-6); }
+html:not(.sb-open) .sidebar nav a.active .ic { background: var(--pri); color: var(--on-acc); border-radius: var(--radius-7); }
 html:not(.sb-open) .sidebar nav a.active .sh { color: var(--acc); font-weight: 600; }
 html:not(.sb-open) .sidebar .sb-brand { padding-right: 0; }
 html:not(.sb-open) .sidebar .sb-set { justify-content: center; padding: 0; height: var(--sz-ctl-lg); }
@@ -66,7 +64,7 @@ html:not(.sb-open) .sidebar .sb-set { justify-content: center; padding: 0; heigh
 /* 窄形态下的悬停名牌（补全全名，不是「认出这一项」的唯一手段）。
    position:fixed 挂 body，不写进侧栏里：.sidebar nav 那一条带子是 overflow-x:hidden，
    写在里面的提示会被裁掉。与下拉浮层同一套理由 —— 要脱离祖先的裁剪，只有离开文档流这一条路。 */
-.sb-tip { position: fixed; z-index: var(--z-toast); pointer-events: none; padding: var(--sp-4) var(--sp-8); border-radius: var(--radius-10);
+.sb-tip { position: fixed; z-index: var(--z-toast); pointer-events: none; padding: var(--sp-4) var(--sp-8); border-radius: var(--radius-12);
   background: var(--panel); border: var(--hair) solid var(--line); box-shadow: var(--shadow-2);
   color: var(--txt); font-size: var(--fs-12); line-height: var(--lh-1-3); white-space: nowrap; }
 
@@ -81,7 +79,7 @@ html:not(.sb-open) .sidebar .sb-set { justify-content: center; padding: 0; heigh
 /* 卡面：账户余额与产物存本机都住在这一个盒子里 */
 .sb-bal-body { display: flex; flex-direction: column; gap: var(--sp-8); min-width: 0;
   margin: var(--sp-8) var(--sp-8) 0; padding: var(--sp-8) var(--sp-8) var(--sp-8);
-  border: var(--hair) solid var(--line); border-radius: var(--radius-10); background: var(--bg); }
+  border: var(--hair) solid var(--line); border-radius: var(--radius-12); background: var(--bg); box-shadow: var(--shadow-1); }
 /* 卡列表：定高（高度由 JS 量三张卡写进 max-height）、自己滚、**不画滚动条**。
    藏滚动条的写法只留一份：Firefox / 新版 Chromium 认 scrollbar-width，旧 Chromium 认伪元素。 */
 .sb-bal-cards { display: flex; flex-direction: column; min-width: 0;
@@ -134,7 +132,7 @@ html:not(.sb-open) .sidebar .sb-set { justify-content: center; padding: 0; heigh
    明细常驻（不再有展开开关）：标题一行、状态一行、本次 / 正在下的那一份一行。
    字节由代理取，浏览器看不到进度，所以这一块没有进度轨；
    两行都定成单行，在途与空闲换的只是字，高度不变（长高会把导航压矮）。 */
-.sb-mirror { border-radius: var(--radius-6); padding: 0; background: none; }
+.sb-mirror { border-radius: var(--radius-7); padding: 0; background: none; }
 /* 标题行给一个定高：图标行盒与转点行盒不一样高，不定住的话一在途标题行就长 2px。 */
 .sb-mirror .l1 { display: flex; align-items: center; gap: var(--sp-8); font-size: var(--fs-12);
   color: var(--txt); font-weight: 600; min-height: var(--sp-24); }
@@ -154,7 +152,7 @@ html:not(.sb-open) .sidebar .sb-set { justify-content: center; padding: 0; heigh
    贴在压缩块右边、底边对齐（位置由 sidebar.js 的 placeBalBubble 写进 left / top），
    左边那小三角对着压缩块的中线。里面没有按钮：开的那一下已经重取过余额，点别处 / Esc 就关。 */
 .sb-bal-pop { position: fixed; z-index: 110; width: var(--sz-card); padding: var(--sp-8);
-  background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-10);
+  background: var(--panel); border: var(--hair) solid var(--line); border-radius: var(--radius-12);
   box-shadow: var(--shadow-2);
   /* 箭头高度由 JS 按压缩块的中线写进来；这里声明的是没写之前的那一档（JS 一开就有值）。 */
   --pop-arrow: var(--sp-24); }
@@ -168,7 +166,7 @@ html:not(.sb-open) .sidebar .sb-set { justify-content: center; padding: 0; heigh
 
 /* 设置入口固定在左下角 */
 .sidebar .sb-set { display: flex; align-items: center; gap: var(--sp-8); height: var(--sz-ctl-lg); padding: 0 var(--sp-8);
-  border-radius: var(--radius-6); color: var(--txt); text-decoration: none; font-size: var(--fs-13);
+  border-radius: var(--radius-7); color: var(--txt); text-decoration: none; font-size: var(--fs-13);
   white-space: nowrap; transition: background var(--dur-120), color var(--dur-120); }.sidebar .sb-set:hover { background: var(--panel2); color: var(--txt); }
 .sidebar .sb-set.active { background: var(--sel-bg); color: var(--acc); font-weight: 600; }
 .sidebar button.sb-set { width: 100%; border: 0; background: none; font-family: inherit; text-align: left;
@@ -218,28 +216,27 @@ html:not(.sb-open) #sbBalance .sb-bal-sum-mirror { display: flex; }
 /* ---------- 6. 左侧导航栏（Vercel 侧栏，常驻展开，不再有折叠态）----------
    一行：图标 + 名称，行高 32、圆角 6；当前项是浅灰底 + 正文色，不是强调色块和左侧色条。
    宽度固定 --sbw-full（sidebar.js 不再切 56px）；窄形态那一族规则留在 sidebar.css 里但不会再命中。 */
-.sidebar { width: var(--sbw-full); background: var(--bg); border-right: var(--hair) solid var(--line); box-shadow: none; }
+.sidebar { width: var(--sbw-full); background: var(--side); border-right: var(--hair) solid var(--line); box-shadow: none; }
 .sidebar .sb-brand { height: 56px; padding: 0 var(--sp-12); gap: var(--sp-8); cursor: pointer; border-bottom: 0; }
-.sidebar .sb-logo { width: var(--sp-24); height: var(--sp-24); flex: 0 0 var(--sp-24); border-radius: var(--radius-6); font-size: var(--fs-11); }
+.sidebar .sb-logo { width: var(--sp-24); height: var(--sp-24); flex: 0 0 var(--sp-24); border-radius: var(--radius-7); font-size: var(--fs-11); }
 .sidebar .sb-name { font-size: var(--fs-14); font-weight: 600; letter-spacing: -0.01em; }
 .sidebar .sb-sub { display: none; }
 .sidebar nav { gap: var(--sp-2); padding: var(--sp-4) var(--sp-8) var(--sp-8); }
-.sidebar nav a { height: var(--sz-ctl); border-radius: var(--radius-6); padding: 0 var(--sp-8); gap: var(--sp-8);
-  color: var(--sub); font-weight: 500; font-size: var(--fs-14); background: transparent; flex-direction: row; justify-content: flex-start; }
-.sidebar nav a:hover:not(.active) { background: var(--control-hover); color: var(--txt); box-shadow: inset 0 0 0 var(--hair) var(--line-strong); }
-.sidebar nav a.active { background: var(--sel-bg); color: var(--acc); font-weight: 600; box-shadow: inset 0 0 0 var(--hair) var(--acc-line-32); }
+.sidebar nav a { height: var(--sz-ctl); border-radius: var(--radius-7); padding: 0 var(--sp-8); gap: var(--sp-8);
+  color: var(--sub); font-weight: 500; font-size: var(--fs-13); background: transparent; flex-direction: row; justify-content: flex-start; }
+.sidebar nav a:hover:not(.active) { background: var(--panel2); color: var(--txt); }
 .sidebar nav a.active::before { display: none; }
 .sidebar nav a .ic { width: var(--sp-16); height: auto; flex: 0 0 var(--sp-16); background: transparent; color: inherit; }
 .sidebar nav a .lb { display: inline; }
 .sidebar .sb-bottom { border-top: var(--hair) solid var(--line); padding: var(--sp-8); }
-.sidebar .sb-set { height: var(--sz-ctl); color: var(--sub); border-radius: var(--radius-6); padding: 0 var(--sp-8); justify-content: flex-start; gap: var(--sp-8); background: transparent; }
+.sidebar .sb-set { height: var(--sz-ctl); color: var(--sub); border-radius: var(--radius-7); padding: 0 var(--sp-8); justify-content: flex-start; gap: var(--sp-8); background: transparent; }
 .sidebar .sb-set .lb { display: inline; }
-.sidebar .sb-set:hover:not(.active) { background: var(--control-hover); color: var(--txt); box-shadow: inset 0 0 0 var(--hair) var(--line-strong); }
+.sidebar .sb-set:hover:not(.active) { background: var(--panel2); color: var(--txt); }
 .sidebar .sb-set.active { background: var(--sel-bg); color: var(--acc); font-weight: 600; box-shadow: inset 0 0 0 var(--hair) var(--acc-line-32); }
 /* 余额区：侧栏底部的一段（上分隔线），不是侧栏里再套一张卡；压缩块（窄形态用）不再出现 */
 .sb-bal-body { display: block; border-color: transparent; background: transparent; padding-left: 0; padding-right: 0; }
 #sbBalance .sb-bal-sum { display: none; }
-.sb-bal-card { border-color: transparent; background: transparent; padding-left: var(--sp-8); padding-right: var(--sp-8); border-radius: var(--radius-6); }
+.sb-bal-card { border-color: transparent; background: transparent; padding-left: var(--sp-8); padding-right: var(--sp-8); border-radius: var(--radius-7); }
 .sb-bal-card:hover { background: var(--control-hover); }
 .sb-mirror { border-color: transparent; background: transparent; padding-left: var(--sp-8); padding-right: var(--sp-8); }
 .sb-now-t { padding-left: var(--sp-8); padding-right: var(--sp-8); }
@@ -247,7 +244,7 @@ html.sb-open .sb-tip { display: none; }
 /* 6b. 子页模式（进设置这类自带目录的页面）：主导航收起，顶上一行「← 返回」，
    那一页的目录 fixed 到侧栏的位置（Vercel 进 Settings 后左栏换成设置目录的样子）。 */
 .sidebar .sb-back { display: flex; align-items: center; gap: var(--sp-8); height: var(--sz-ctl); margin: 0 var(--sp-8);
-  padding: 0 var(--sp-8); border-radius: var(--radius-6); color: var(--sub); font-size: var(--fs-14); font-weight: 500; text-decoration: none; }
+  padding: 0 var(--sp-8); border-radius: var(--radius-7); color: var(--sub); font-size: var(--fs-14); font-weight: 500; text-decoration: none; }
 .sidebar .sb-back[hidden] { display: none; }
 .sidebar .sb-back:hover { background: var(--control-hover); color: var(--txt); }
 .sidebar .sb-back .ic { width: var(--sp-16); flex: 0 0 var(--sp-16); display: inline-flex; }
@@ -287,7 +284,7 @@ html.sb-peek .sidebar nav a .sh { display: none; }
 html.sb-peek .sidebar nav a { flex-direction: row; justify-content: flex-start; gap: var(--sp-8);
   padding: 0 var(--sp-8) 0 var(--sp-8); }
 html.sb-peek .sidebar nav a .ic { width: 22px; flex: 0 0 22px; height: auto; }
-html.sb-peek .sidebar nav a.active { background: var(--sel-bg); color: var(--acc); font-weight: 600; }
+html.sb-peek .sidebar nav a.active { background: var(--sel-bg); color: var(--acc); font-weight: 600; box-shadow: inset 0 0 0 var(--hair) var(--acc-line-32); }
 html.sb-peek .sidebar nav a.active::before { display: block; }
 html.sb-peek .sidebar nav a.active .ic { background: none; color: inherit; border-radius: 0; }
 html.sb-peek .sidebar nav a.active .sh { color: inherit; font-weight: inherit; }
@@ -307,7 +304,7 @@ html.sb-will-close .sidebar { opacity: var(--a-55); }
 .sidebar .sb-brand .sb-brand-txt { flex: 1 1 auto; overflow: hidden; }
 .sidebar .sb-brand .sb-name { overflow: hidden; text-overflow: ellipsis; }
 .sidebar .sb-collapse, .sb-expand { flex: 0 0 auto; width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
-  border: 0; border-radius: var(--radius-6); background: transparent; color: var(--sub); cursor: pointer;
+  border: 0; border-radius: var(--radius-7); background: transparent; color: var(--sub); cursor: pointer;
   transition: background var(--dur-120), color var(--dur-120); }
 .sidebar .sb-collapse:hover, .sb-expand:hover { background: var(--control-hover); color: var(--txt); }
 .sidebar .sb-collapse:focus-visible, .sb-expand:focus-visible { outline: none; box-shadow: var(--focus-shadow); }
@@ -337,7 +334,7 @@ html.sb-slim .sidebar nav { padding: var(--sp-4) var(--sp-8) var(--sp-8); gap: v
 html.sb-slim .sidebar nav a { height: var(--sz-ctl); min-height: 0; padding: 0; gap: 0; flex-direction: row; justify-content: center; }
 html.sb-slim .sidebar nav a .ic { width: var(--sp-16); height: auto; flex: 0 0 var(--sp-16); display: inline-flex; align-items: center; justify-content: center; background: transparent; color: inherit; border-radius: 0; }
 html.sb-slim .sidebar nav a :is(.lb, .sh) { display: none; }
-html.sb-slim .sidebar nav a:hover:not(.active) { background: var(--control-hover); color: var(--txt); box-shadow: inset 0 0 0 var(--hair) var(--line-strong); }
+html.sb-slim .sidebar nav a:hover:not(.active) { background: var(--panel2); color: var(--txt); }
 html.sb-slim .sidebar nav a.active { background: var(--sel-bg); color: var(--acc); box-shadow: inset 0 0 0 var(--hair) var(--acc-line-32); }
 html.sb-slim .sidebar nav a.active .ic { background: transparent; color: inherit; }
 html.sb-slim .sidebar .sb-bottom { padding: var(--sp-8); }
