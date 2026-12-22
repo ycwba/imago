@@ -9,7 +9,7 @@ ref: "pageEl"
 export function render(_ctx, _cache) {
 return (_openBlock(), _createElementBlock("div", _hoisted_1, [
 _createCommentVNode(" 统一页头（全站唯一一份 .phead）：这一页以前标题缩在左栏顶部、字号还独一份，\n           左栏一滚标题就跟着走了。现在提到全宽顶排，左栏顶部让给类型切换与型号下拉。 "),
-_cache[0] || (_cache[0] = _createStaticVNode("<header class=\"phead\"><div class=\"phead-id\"><h1 class=\"phead-h1\">工作台</h1></div><span class=\"phead-sub\"></span><div class=\"phead-acts\"></div></header>", 1)),
+_cache[0] || (_cache[0] = _createStaticVNode("<header class=\"phead\"><div class=\"phead-id\"><h1 class=\"phead-h1\">工作台</h1><span class=\"phead-sub\"></span></div><div class=\"phead-acts\"></div></header>", 1)),
 _cache[1] || (_cache[1] = _createElementVNode("div", { class: "layout" }, [
 _createCommentVNode(" 左栏分三段：**正文一段滚**（.wb-body）+ **底部生成区钉住**（.wb-dock）。\n             以前整栏是一只滚动容器，生成按钮跟在内容最后 —— 提示词长、参考素材多的时候，\n             用户得把整栏滚到底才够得着按钮；窗口一高，内容又撑不满、按钮浮在半空、下面一大片空白。\n             现在与导演台右栏同一副：栏自己不滚，滚的只是正文，按钮永远贴在这一栏的底边。 "),
 _createElementVNode("div", {

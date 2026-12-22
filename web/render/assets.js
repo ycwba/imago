@@ -105,10 +105,10 @@ return (_openBlock(), _createElementBlock("div", _hoisted_1, [
 _createCommentVNode(" ══ 统一页头（全站唯一一份 .phead）══\n           身份（图标铭牌 + 标题）+ **上下文**（在制 / 失败 / 结果未知：每一档带条数，\n           点一下就筛；计数为 0 的那一档不画）+ 页面级动作（刷新 / 多选）。\n           状态放在上下文槽而不是筛选项里：它不是「第五颗筛选项」，\n           是「这批东西现在怎么样」的第一眼事实。 "),
 _createElementVNode("header", _hoisted_2, [
 _cache[2] || (_cache[2] = _createElementVNode("div", { class: "phead-id" }, [
-_createElementVNode("h1", { class: "phead-h1" }, "资产库")
+_createElementVNode("h1", { class: "phead-h1" }, "资产库"),
+_createElementVNode("span", { class: "phead-sub" })
 ], -1 /* CACHED */)),
 _createElementVNode("div", _hoisted_3, null, 512 /* NEED_PATCH */),
-_cache[3] || (_cache[3] = _createElementVNode("span", { class: "phead-sub" }, null, -1 /* CACHED */)),
 _createElementVNode("div", _hoisted_4, [
 _createElementVNode("button", {
 class: "ghost",
@@ -138,7 +138,7 @@ _createTextVNode(" 多选", -1 /* CACHED */)
 _createCommentVNode(" ══ 工具条 ══ 找东西 + 换档（视图切换）。筛选与视图属于「怎么看这一页」，不进页头。 "),
 _createElementVNode("div", _hoisted_7, [
 _createElementVNode("div", _hoisted_8, null, 512 /* NEED_PATCH */),
-_cache[4] || (_cache[4] = _createElementVNode("span", {
+_cache[3] || (_cache[3] = _createElementVNode("span", {
 class: "sp",
 style: {"flex":"1"}
 }, null, -1 /* CACHED */)),
@@ -149,12 +149,12 @@ _createElementVNode("div", _hoisted_10, [
 _createCommentVNode(" 类型（带条数）：公共件 Wb.kindFilter —— 与工作台、收藏页同一副分段控件 "),
 _createElementVNode("div", _hoisted_11, null, 512 /* NEED_PATCH */),
 _createElementVNode("label", _hoisted_12, [
-_cache[5] || (_cache[5] = _createElementVNode("span", null, "平台", -1 /* CACHED */)),
+_cache[4] || (_cache[4] = _createElementVNode("span", null, "平台", -1 /* CACHED */)),
 _createElementVNode("select", _hoisted_13, null, 512 /* NEED_PATCH */)
 ]),
 _createElementVNode("label", _hoisted_14, [
-_cache[7] || (_cache[7] = _createElementVNode("span", null, "时间", -1 /* CACHED */)),
-_createElementVNode("select", _hoisted_15, [...(_cache[6] || (_cache[6] = [
+_cache[6] || (_cache[6] = _createElementVNode("span", null, "时间", -1 /* CACHED */)),
+_createElementVNode("select", _hoisted_15, [...(_cache[5] || (_cache[5] = [
 _createStaticVNode("<option value=\"0\">全部时间</option><option value=\"1\">今天</option><option value=\"7\">近 7 天</option><option value=\"30\">近 30 天</option><option value=\"custom\">自定义区间</option>", 5)
 ]))], 512 /* NEED_PATCH */)
 ]),
@@ -174,13 +174,13 @@ _createElementVNode("span", {
 class: _normalizeClass(["dp-face", { ph: !_ctx.F.from }])
 }, [
 _createTextVNode(_toDisplayString(_ctx.faceFrom), 1 /* TEXT */),
-_cache[8] || (_cache[8] = _createElementVNode("span", {
+_cache[7] || (_cache[7] = _createElementVNode("span", {
 class: "ic",
 "data-icon": "calendar"
 }, null, -1 /* CACHED */))
 ], 2 /* CLASS */)
 ], 8 /* PROPS */, _hoisted_17),
-_cache[10] || (_cache[10] = _createElementVNode("span", { class: "dsep" }, "→", -1 /* CACHED */)),
+_cache[9] || (_cache[9] = _createElementVNode("span", { class: "dsep" }, "→", -1 /* CACHED */)),
 _createElementVNode("span", {
 class: "datepick",
 onClick: $event => (_ctx.openDatePicker('to', $event))
@@ -196,7 +196,7 @@ _createElementVNode("span", {
 class: _normalizeClass(["dp-face", { ph: !_ctx.F.to }])
 }, [
 _createTextVNode(_toDisplayString(_ctx.faceTo), 1 /* TEXT */),
-_cache[9] || (_cache[9] = _createElementVNode("span", {
+_cache[8] || (_cache[8] = _createElementVNode("span", {
 class: "ic",
 "data-icon": "calendar"
 }, null, -1 /* CACHED */))
@@ -209,7 +209,7 @@ onClick: _ctx.clearDates
 ], 512 /* NEED_PATCH */), [
 [_vShow, _ctx.timeMode === 'custom']
 ]),
-_cache[11] || (_cache[11] = _createElementVNode("span", {
+_cache[10] || (_cache[10] = _createElementVNode("span", {
 class: "sp",
 style: {"flex":"1"}
 }, null, -1 /* CACHED */))
@@ -234,7 +234,7 @@ class: "ghost",
 id: "bulkDown",
 disabled: _ctx.bulkDownDisabled,
 onClick: _ctx.bulkDownload
-}, [...(_cache[12] || (_cache[12] = [
+}, [...(_cache[11] || (_cache[11] = [
 _createElementVNode("span", {
 "data-icon": "download",
 "data-size": "13"
@@ -246,7 +246,7 @@ class: "ghost",
 id: "bulkFavAdd",
 disabled: _ctx.bulkFavAddDisabled,
 onClick: _ctx.assetsBulkFavAdd
-}, [...(_cache[13] || (_cache[13] = [
+}, [...(_cache[12] || (_cache[12] = [
 _createElementVNode("span", {
 "data-icon": "star",
 "data-size": "13"
@@ -258,7 +258,7 @@ class: "ghost",
 id: "bulkFavRemove",
 disabled: _ctx.bulkFavRemoveDisabled,
 onClick: _ctx.assetsBulkFavRemove
-}, [...(_cache[14] || (_cache[14] = [
+}, [...(_cache[13] || (_cache[13] = [
 _createElementVNode("span", {
 "data-icon": "starFill",
 "data-size": "13"
@@ -272,7 +272,7 @@ id: "pullLocalBtn",
 onClick: _ctx.pullLocalPage
 }, null, 8 /* PROPS */, _hoisted_30),
 _createElementVNode("span", _hoisted_31, _toDisplayString(_ctx.bulkTipText), 1 /* TEXT */),
-_cache[15] || (_cache[15] = _createElementVNode("span", {
+_cache[14] || (_cache[14] = _createElementVNode("span", {
 class: "sp",
 style: {"flex":"1"}
 }, null, -1 /* CACHED */)),
@@ -293,7 +293,7 @@ onClick: _ctx.retryLoad
 }, "重试", 8 /* PROPS */, _hoisted_34)
 ]))
 : _createCommentVNode("v-if", true),
-_withDirectives(_createElementVNode("div", _hoisted_35, [...(_cache[16] || (_cache[16] = [
+_withDirectives(_createElementVNode("div", _hoisted_35, [...(_cache[15] || (_cache[15] = [
 _createElementVNode("div", { class: "empty" }, "加载中…", -1 /* CACHED */)
 ]))], 512 /* NEED_PATCH */), [
 [_vShow, !_ctx.failed]

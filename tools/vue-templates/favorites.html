@@ -4,10 +4,9 @@
            筛选与视图切换留在下面那两行 —— 页头放「这页能干什么」，工具条放「怎么看这页」。 -->
       <header class="phead">
         <div class="phead-id">
-          <h1 class="phead-h1">我的收藏</h1>
+          <h1 class="phead-h1">收藏</h1>
+          <span class="phead-sub">{{ favTotal ? favTotal + ' 条' : '' }}</span>
         </div>
-        <div class="phead-meta"><span class="phead-chip" v-show="favTotal">{{ favTotal }} 条</span></div>
-        <span class="phead-sub"></span>
         <div class="phead-acts">
           <button class="ghost" id="multiBtn" :class="{ active: multiMode }" @click="toggleMulti"><span data-icon="checkBox" data-size="13"></span> 多选</button>
           <button class="ghost" :disabled="uploading" @click="pickFiles" v-html="uploadHtml"></button>

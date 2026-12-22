@@ -537,7 +537,7 @@ const _hoisted_333 = { class: "set-pos" }
 export function render(_ctx, _cache) {
 return (_openBlock(), _createElementBlock("div", _hoisted_1, [
 _createCommentVNode(" 统一页头（全站唯一一份 .phead）：以前标题在右栏那条连续文档的最上面，\n           往下一滚名字就没了。现在提到通栏顶部钉住；左边的目录轨与右边的文档各滚各的。 "),
-_cache[83] || (_cache[83] = _createStaticVNode("<header class=\"phead\"><div class=\"phead-id\"><h1 class=\"phead-h1\">设置</h1></div><p class=\"phead-sub\"></p><div class=\"phead-acts\"></div></header>", 1)),
+_cache[83] || (_cache[83] = _createStaticVNode("<header class=\"phead\"><div class=\"phead-id\"><h1 class=\"phead-h1\">设置</h1><span class=\"phead-sub\"></span></div><div class=\"phead-acts\"></div></header>", 1)),
 _createCommentVNode(" 左：目录轨（索引，不是另一套页面）。\n           点哪一行 → 右栏平滑滚到那一栏；右栏滚到哪一栏 → 轨上那一行亮起来。\n           轨上只放栏目标题，不摆当前值（值在右边那张卡里看）。 "),
 _createElementVNode("aside", _hoisted_2, [
 _cache[1] || (_cache[1] = _createElementVNode("div", { class: "set-rail-h" }, "目录", -1 /* CACHED */)),

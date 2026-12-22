@@ -916,7 +916,7 @@ function renderVoiceCol(col, sh) {
       <div id="voicePolish" hidden></div>
       ${voiceBalOut && boolProv && voiceBalOut === boolProv.id ? `
       <div class="ui-note err">上一次合成这一家回了「余额 / 额度不够」（<b>不会拦你</b>，再点一次照样真发请求）
-        <button type="button" class="tool mini" id="voiceBalGo" style="margin-left: var(--sp-8)">去「用量与余额」</button></div>` : ''}
+        <button type="button" class="tool mini" id="voiceBalGo" style="margin-left: var(--sp-8)">去「用量」</button></div>` : ''}
       ${window.RawRequest ? RawRequest.liveHTML('dir:voice:' + sh.id) : ''}
       </div>
       <div class="grp" id="grpSub">

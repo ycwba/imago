@@ -17,34 +17,42 @@
   /* 侧栏样式已抽到 web/styles/sidebar.css（由 shell.html 以 <link> 引入），这里不再运行时注入 CSS。 */
   /* 页面清单只有一份，在 web/core/routes.js（SPA 路由与侧栏读同一张表）。 */
   const allPages = (window.WB_ROUTES && window.WB_ROUTES.pages) || [];
-  const items = allPages.filter(p => p.nav !== false);
-  const svgIc = (n, s) => (window.icon ? window.icon(n, s || 18) : '');
+  /* demo 顺序就是路由表顺序：导演台 / 工作台 / 素材库 / 收藏 / 资产库 / 用量 / 设置，设置在导航内。 */
+  const items = allPages;
+  const svgIc = (n, s) => (window.icon ? window.icon(n, s || 16) : '');
   /* 只在外壳里渲染：链接就是外壳的 hash，点击交给 web/app.js 换页面（侧栏不重建）；
      当前高亮不在这里判断，由外壳在切页后统一回填 __sbSetActive。 */
   const hrefOf = f => '#' + f;
 
   const sb = document.createElement('div');
   sb.className = 'sidebar';
-  /* 设置这一行读路由表的 label（以前「设置」两个字在这里手抄了一份）。
-     窄形态只留那颗齿轮：这一行是横排的（图标 + 全名），没有导航项那种「图标在上、短标签在下」的位子。 */
-  const setPg = (window.WB_ROUTES && window.WB_ROUTES.byFile && window.WB_ROUTES.byFile['settings.html']) || {};
+  /* 品牌照 demo：28px 砖「成」+「成像 / shizhen · 版本号」。版本号读 /sys-status 的产品版本
+     （唯一真相 package.json，见 server/app.js），拿到之前只写 shizhen，不编造。 */
   sb.innerHTML =
-    '<div class="sb-brand"><span class="sb-logo" title="收起 / 展开侧边栏">AI</span>'
-    + '<span class="sb-brand-txt"><span class="sb-name">AI 创作工作台</span>'
-    + '<span class="sb-sub">本地优先 · 数据留在本机</span></span></div>'
+    '<div class="sb-brand"><span class="sb-logo">成</span>'
+    + '<span class="sb-brand-txt"><span class="sb-name">成像</span>'
+    + '<span class="sb-sub" id="sbVer">shizhen</span></span></div>'
     /* 子页模式（Vercel 式）：进设置这类自带目录的页面时，主导航让位给那一页的目录，
        顶上留一行「返回」回到进来之前那一页。平时藏着。 */
     + '<a class="sb-back" href="#" hidden><span class="ic">' + svgIc('chevronLeft', 16) + '</span><span class="lb">返回</span><span class="sb-back-t"></span></a>'
+    + '<div class="sb-nav-h">页面</div>'
     + '<nav>' + items.map(i =>
       /* `.lb` 是全名（满形态显示它、悬停名牌念它），`.sh` 是两字短标签（窄形态显示它）。
-         两者都从路由表那一行来（label / short）—— 侧栏不许另抄一份。 */
+         两者都从路由表那一行来（label / short）—— 侧栏不许另抄一份。
+         `.cnt` 右侧计数只给有真实数据源的那一项（收藏：Fav.list() 现数）；其余不画、不编造。 */
       `<a href="${hrefOf(i.file)}" data-page="${i.file}" class=""><span class="ic">${svgIc(i.ic)}</span>`
-      + `<span class="lb">${i.label}</span><span class="sh">${i.short || ''}</span></a>`
+      + `<span class="lb">${i.label}</span>`
+      + (i.file === 'favorites.html' ? '<span class="cnt" id="sbFavCnt" hidden></span>' : '')
+      + `<span class="sh">${i.short || ''}</span></a>`
     ).join('') + '</nav>'
     + '<div class="sb-bottom" id="sbBalance"></div>'
-    + '<div class="sb-bottom"><a href="' + hrefOf('settings.html') + '" data-page="settings.html" class="sb-set" aria-label="' + window.esc(setPg.label) + '"><span class="ic">' + svgIc('gear') + '</span><span class="lb">' + window.esc(setPg.label) + '</span></a>'
-    /* 左下角那颗主题按钮：三档（浅色 / 深色 / 跟随系统）轮着来，点一下换一档。 */
-    + '<button type="button" class="sb-set" id="sbTheme"><span class="ic">' + svgIc('auto') + '</span><span class="lb">跟随系统</span></button></div>'
+    /* 底部主题照 demo：「主题」标签 + 三档图标分段全宽（跟随系统 / 日间 / 夜间）。 */
+    + '<div class="sb-bottom sb-theme-wrap"><div class="sb-theme-lab">主题</div>'
+    + '<div class="ui-seg sb-theme-seg" role="group" aria-label="主题">'
+    + '<button type="button" data-theme-val="system" title="跟随系统" aria-label="跟随系统">' + svgIc('auto') + '</button>'
+    + '<button type="button" data-theme-val="light" title="日间" aria-label="日间">' + svgIc('sun') + '</button>'
+    + '<button type="button" data-theme-val="dark" title="夜间" aria-label="夜间">' + svgIc('moon') + '</button>'
+    + '</div></div>'
     /* 右边缘的拖动条：拖着改宽度，双击回默认宽，拖到很窄松手 = 收起 */
     + '<div class="sb-resize" role="separator" aria-orientation="vertical" aria-label="拖动调整左栏宽度（双击恢复默认）" title="拖动调整宽度 · 拖窄变图标栏 · 拖到最左收起 · 双击恢复默认"></div>';
 
@@ -139,7 +147,7 @@
   window.addEventListener('resize', subTop);
   window.__sbSetActive = file => {
     sb.querySelectorAll('a[data-page]').forEach(a => a.classList.toggle('active', a.dataset.page === file));
-    if (setLink) setLink.classList.toggle('active', file === 'settings.html');
+    paintFavCnt();   /* 切页顺手现数一次收藏（同标签页里收藏页刚改过，计数别停在旧数） */
     curFile = file || curFile;
     /* 左栏收起时不进子页模式：目录回到页面里原来的位置，否则收起后就找不到它了 */
     const sub = (wantOpen() && !isMob() && SUB_PAGES[file]) || '';
@@ -162,15 +170,29 @@
     });
     if (sub) requestAnimationFrame(subTop);
   };
-  sbTip.on(sb.querySelector('#sbTheme'), '主题（浅色 / 深色 / 跟随系统）');
-  const setLink = sb.querySelector('a.sb-set[data-page="settings.html"]');
-  sbTip.on(setLink, setPg.label);
-  if (setLink) {
-    setLink.dataset.page = 'settings.html';
-    const preSet = () => { try { if (window.__spaPrefetch) window.__spaPrefetch('settings.html', { execute: true }); } catch (e) {} };
-    setLink.addEventListener('mouseenter', preSet);
-    setLink.addEventListener('focus', preSet);
+  /* 收藏计数：唯一有现成真实数据源的导航计数（Fav.list() 现数，0 条不画）。
+     其余项（导演台工程数 / 素材数 / 资产数…）外壳这一层拿不到，不编造、不画。 */
+  function paintFavCnt() {
+    const el = sb.querySelector('#sbFavCnt');
+    if (!el) return;
+    let n = 0;
+    try { n = window.Fav && Fav.list ? Fav.list().length : 0; } catch (e) { n = 0; }
+    el.textContent = n > 0 ? String(n) : '';
+    el.hidden = !(n > 0);
   }
+  paintFavCnt();
+  window.addEventListener('storage', e => { if (e && e.key === 'fav_items') paintFavCnt(); });
+  window.addEventListener('wb:storage-write', e => { if (e && e.detail && e.detail.key === 'fav_items') paintFavCnt(); });
+  /* 品牌副行版本号：/sys-status 的产品版本（package.json 唯一真相），取不到就只写 shizhen。 */
+  (async () => {
+    try {
+      if (!window.Api || !Api.sysStatus) return;
+      const st = await Api.sysStatus();
+      const v = st && st.代理 && st.代理.产品版本;
+      const el = sb.querySelector('#sbVer');
+      if (v && el) el.textContent = 'shizhen · ' + v;
+    } catch (e) { /* 版本号拿不到不挡外壳，副行保持 shizhen */ }
+  })();
   /* 「账户余额」那一行是满形态那张卡里的抬头（paintBal 画）；窄形态与矮窗里那一块是
      压缩版（家数 + 状态点 + 落盘进度），点它开气泡。两处都从 balShown 现算，不另写一份。 */
 
@@ -182,10 +204,10 @@
   }
 
   /* 自适应：宽度 ≤1100px 算窄窗口 —— 用户想展开仍然可以展开，但那是浮层（不改 --sbw，
-     内容区不被压缩）；宽窗口才是 56 ↔ 232 的真让位。以前窄窗口直接把展开吞掉
+     内容区不被压缩）；宽窗口才是 56 ↔ 208 的真让位。以前窄窗口直接把展开吞掉
      （isOpen() 里 and 上宽度），点 AI 方块毫无反应，像坏了。 */
   const NARROW_W = 1100;
-  const OPEN_W = 232;   /* 满形态 */
+  const OPEN_W = 208;   /* demo 侧栏宽；拖宽偏好 sb_w 照旧尊重 */   /* 满形态 */
   const SLIM_W = 56;    /* 窄形态 */
   /* 不再有「窄形态 / 浮层」：左栏只有两种状态 —— 展开（宽度可拖）或完全收起（宽 0）。
      NARROW_W / SLIM_W 留着只是为了不动下面引用它们的注释。 */
@@ -370,39 +392,35 @@
   const logo = sb.querySelector('.sb-logo');
   if (logo) logo.removeAttribute('title');
   const brand = sb.querySelector('.sb-brand');
-  /* 左上角品牌行（AI 方块 + 名称）= 展开 ↔ 图标窄栏 切换；完全收起时它不可见，靠标题栏的展开按钮回来 */
+  /* 左上角品牌行（「成」砖 + 成像）= 展开 ↔ 图标窄栏 切换；完全收起时它不可见，靠标题栏的展开按钮回来 */
   asButton(brand, () => setMode(isMob() ? 'closed' : (mode() === 'open' ? 'slim' : 'open')));
   if (brand) { brand.removeAttribute('title'); brand.setAttribute('aria-label', '切换左栏：展开 / 窄栏'); }
-  /* 左下角那颗主题按钮：三档（浅色 / 深色 / 跟随系统）轮着来，点一下换一档。
-     与设置页「外观与界面 → 日间 / 夜间」同一个键（dir_theme），那边改完这边跟着走。
-     解析主题只有 web/shell-boot.js 的 __themeApply 那一处（跟随系统要在那里解成 light / dark）；
-     这里只负责把**偏好那一档**画成图标与名字，每次解析完成后由它回调。 */
-  const themeBtn = sb.querySelector('#sbTheme');
+  /* 底部主题分段（demo）：跟随系统 / 日间 / 夜间三档图标，点哪档选哪档。
+     与设置页「外观与界面」同一个键（dir_theme），那边改完这边跟着走；
+     解析主题只有 web/shell-boot.js 的 __themeApply 那一处（跟随系统要在那里解成 light / dark），
+     这里只负责把**偏好那一档**画成选中段，每次解析完成后由它回调 __sbThemePaint。 */
+  const themeSeg = sb.querySelector('.sb-theme-seg');
   const THEME_MODES = ['light', 'dark', 'system'];
-  const THEME_ICON = { light: 'sun', dark: 'moon', system: 'auto' };
-  const THEME_NAME = { light: '浅色', dark: '深色', system: '跟随系统' };
   /* 偏好没设过 / 是认不出的名字 = 跟随系统（与 shell-boot.js 的 prefMode 同一口径）。 */
   const themeMode = () => {
     const v = window.LS.get('dir_theme');
     return THEME_MODES.indexOf(v) < 0 ? 'system' : v;
   };
   window.__sbThemePaint = () => {
-    if (!themeBtn) return;
+    if (!themeSeg) return;
     const m = themeMode();
-    try {
-      themeBtn.querySelector('.ic').innerHTML = svgIc(THEME_ICON[m]);
-      themeBtn.querySelector('.lb').textContent = THEME_NAME[m];
-      themeBtn.setAttribute('aria-label', '主题：' + THEME_NAME[m]);
-    } catch (e) {
-      /* 画不出来不影响切换本身，下一次解析会再试。 */
-    }
+    themeSeg.querySelectorAll('button[data-theme-val]').forEach(b => {
+      const on = b.dataset.themeVal === m;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
   };
-  if (themeBtn) themeBtn.onclick = () => {
-    /* 点一下换一档：浅色 → 深色 → 跟随系统 → 浅色。 */
-    const next = THEME_MODES[(THEME_MODES.indexOf(themeMode()) + 1) % THEME_MODES.length];
-    window.LS.set('dir_theme', next);
-    window.__themeApply();     /* 解析与重画只有这一处 */
-  };
+  if (themeSeg) themeSeg.querySelectorAll('button[data-theme-val]').forEach(b => {
+    b.onclick = () => {
+      window.LS.set('dir_theme', b.dataset.themeVal);
+      window.__themeApply();     /* 解析与重画只有这一处 */
+    };
+  });
   /* 设置页改完「侧栏默认展开」要当场重排一次，不能等下次进页面：
      栏宽、收起态、悬浮球避让全在 apply() 里算，所以把这个钩子递出去（和 __themeApply 同一类）。 */
   window.__sbApplyOpen = () => { mem.mode = null; apply(); };
@@ -558,7 +576,17 @@
   function bindBalTitle(box) {
     const t = box.querySelector('.sb-now-t');
     if (t) asButton(t, () => refreshBalance({ force: true }));
+    const more = box.querySelector('.sb-bal-more');
+    if (more) asButton(more, () => {
+      balExpanded = !balExpanded;
+      const cards = box.querySelector('.sb-bal-cards');
+      if (cards) cards.classList.toggle('open', balExpanded);
+      more.setAttribute('aria-expanded', balExpanded ? 'true' : 'false');
+      fitBalCards(box);
+    });
   }
+  /* 明细展开态：paintBal 整块重画（120 秒一轮）不许把用户展开的明细收回去。 */
+  let balExpanded = false;
   /* 摘要行的点击与键盘：余额块关着时它只是一行状态，不扮成按钮。 */
   function bindBalSum(box) {
     const el = box && box.querySelector('.sb-bal-sum');
@@ -567,23 +595,45 @@
     if (balShown === null) return;
     asButton(el, toggleBalBubble);
   }
-  /* 余额卡的骨架（侧栏那张卡与气泡共用）：抬头 + 卡列表。
-     侧栏里的抬头是刷新入口；气泡里的抬头只是标题 —— 气泡每开一次已经取过一轮，
-     里面不再放第二颗「刷新」。卡列表都包在 `.sb-bal-cards` 里：定高、自己滚、滚动条藏掉。 */
+  /* 余额小卡（demo .bal）：标签 11 faint / 大数 18 / 副行 11 mut。
+     多家单位不一（积分 / ¥ / $…）不能硬汇总：大数画首家，副行写首家名 + 冻结；
+     全部明细收在「明细 N 家」展开里（气泡里恒展开），信息一格不丢。
+     抬头整行仍是刷新入口；气泡里的抬头只是标题（开气泡已经取过一轮）。 */
   function balBodyHTML(note, pop) {
     const shown = balList();
-    const cards = balCardsHTML(shown, shown.length ? ''
-      : (note || (balRows.length ? '没有勾选「侧栏余额」的平台' : '加载中…')));
+    const first = shown[0] || null;
+    const label = shown.length > 1 ? '余额 · 全部供应商' : '余额';
     const head = '<div class="sb-now-t"' + (pop ? '' : ' title="点击刷新"')
-      + '>账户余额 <span class="n">' + shown.length + ' 家</span></div>';
+      + '><span class="lab">' + label + '</span><span class="n">' + shown.length + ' 家</span></div>';
+    let big = '—', sub = '';
+    if (first && first.pending) { sub = window.esc(first.name) + ' · 加载中…'; }
+    else if (first) {
+      big = window.esc(first.avail) + window.esc(first.unit || '');
+      sub = window.esc(first.name) + ' · ' + (first.failed
+        ? window.esc(String(first.why || '获取失败'))
+        : '冻结 ' + window.esc(first.frozen) + window.esc(first.unit || ''));
+    } else {
+      sub = window.esc(note || (balRows.length ? '没有勾选「侧栏余额」的平台' : '加载中…'));
+    }
+    const more = (shown.length > 1 && !pop)
+      ? '<div class="sb-bal-more" aria-expanded="' + (balExpanded ? 'true' : 'false') + '">明细 '
+        + shown.length + ' 家<span class="ic">' + svgIc('chevronDown', 12) + '</span></div>'
+      : '';
+    const cards = shown.length
+      ? '<div class="sb-bal-cards' + (pop || balExpanded ? ' open' : '') + '">'
+        + shown.map(balCardHTML).join('') + '</div>'
+      : '';
     return '<div class="sb-bal">' + head
-      + (cards ? '<div class="sb-bal-cards">' + cards + '</div>' : '') + '</div>';
+      + '<b class="sb-bal-big">' + big + '</b>'
+      + '<div class="sb-bal-sub" title="' + sub + '">' + sub + '</div>'
+      + more + cards + '</div>';
   }
-  /* 区域 = 摘要行 + 详情块（两块都画出来，哪一块可见**只由 CSS 判**：收起态与 ≤660px 矮窗看摘要，
-     其余看详情 —— 窗口尺寸只有一套判据，JS 不重复判一遍）。
-     本机产物行在卡**底**：压缩块也是「余额在上、落盘在下」，两处读起来是同一件事。
-     它不跟着卡列表滚（滚的是 .sb-bal-cards 那一格）。 */
-  function balWrap(body, mirror) { return '<div class="sb-bal-body">' + body + mirror + '</div>'; }
+  /* 区域 = 摘要行 + 余额小卡 + 产物存本机（摘要与详情哪块可见**只由 CSS 判**：
+     收起态与 ≤660px 矮窗看摘要，其余看小卡 —— 窗口尺寸只有一套判据，JS 不重复判）。
+     产物行是小卡的**同级**、不在卡里：demo 小卡只装余额，产物信息另起一行不丢。 */
+  function balWrap(body, mirror) {
+    return (body ? '<div class="sb-bal-body">' + body + '</div>' : '') + mirror;
+  }
   function balRegionHTML(mirror, body) { return balSumHTML() + balWrap(body, mirror); }
   /* ---------- 气泡（收起态 / 矮窗里那一块压缩块的详情）----------
      位置贴着压缩块右边、底边对齐；窗口里放不下就往里夹回来。
@@ -594,8 +644,8 @@
        回执就被弹回第一屏。公共件按锚点还位；量高写高那句（`fitBalCards`）排在还原**之前**，
        不然定完三张的高度还要再夹一次上限。 */
     keepPaint(balBubble, () => {
-      balBubble.innerHTML = '<div class="sb-bal-body">'
-        + (balOn() ? balBodyHTML(note, true) : '') + mirrorBarHTML() + '</div>';
+      balBubble.innerHTML = (balOn() ? '<div class="sb-bal-body">' + balBodyHTML(note, true) + '</div>' : '')
+        + mirrorBarHTML();
       fitBalCards(balBubble);
     });
     placeBalBubble();
@@ -645,11 +695,6 @@
     refreshBalance({ force: true });
   }
   function toggleBalBubble() { if (balBubble) closeBalBubble(); else openBalBubble(); }
-  /* 卡片族与「一张都没有」时那一行说明：侧栏区域与气泡共用。 */
-  function balCardsHTML(list, whyEmpty) {
-    if (list.length) return list.map(balCardHTML).join('');
-    return whyEmpty ? '<div class="sb-bal-note">' + window.esc(whyEmpty) + '</div>' : '';
-  }
   /* 一家回来就换掉它那一张卡（不整块重画）：整块重画会把用户正在看的其他卡也抖一遍，
      而这一轮可能还有几家在路上。找不到那张卡（还没画 / 已经被整块重画掉了）才退回整块。
      气泡开着时那一张也换掉（不重画整只气泡，卡列表的滚动位不跳）。 */
@@ -667,7 +712,9 @@
       old.replaceWith(tmp.firstElementChild);
       return true;
     };
-    const done = swap(box);
+    /* 首家那一行变了，大数与副行也要跟着变：整块重画（明细展开态由 balExpanded 保住）。 */
+    const firstKid = (balList()[0] || {}).kid;
+    const done = String(firstKid) === String(row.kid) ? false : swap(box);
     if (balBubble) {
       if (swap(balBubble)) placeBalBubble(); else paintBubble();
     }
@@ -770,17 +817,15 @@
      （开了显示本机产物、一有东西要存那一行就没了，下载中更是全程不显示）；
      如今形参整个收掉（连误传的入口都不留），读数一律现问 AssetLocal.info()（同一份判据，且带 on）。 */
   let mirrorUnsub = null;
-  /* 只换「本机产物」那一块本身：它固定在卡底（`.sb-bal-body` 的最后一块），不跟卡列表一起滚。
+  /* 只换「本机产物」那一块本身：它是余额小卡的同级行，不跟卡列表一起滚。
      气泡里那一份同样换（两块是同一份读数，只画一处就是两处界面说两种话）。 */
   function patchMirror(host) {
     if (!host) return;
-    const body = host.querySelector('.sb-bal-body');
-    if (!body) return;
-    const old = body.querySelector('.sb-mirror');
+    const old = host.querySelector('.sb-mirror');
     const want = mirrorBarHTML();
     if (!want) { if (old) old.remove(); return; }
     if (old) { const tmp = document.createElement('div'); tmp.innerHTML = want; old.replaceWith(tmp.firstElementChild); }
-    else body.insertAdjacentHTML('beforeend', want);
+    else host.insertAdjacentHTML('beforeend', want);
   }
   function mountMirrorBar() {
     const A = window.AssetLocal;

@@ -3,6 +3,8 @@
    这里把那几条搬到 .director-page 上；其余规则由 web/director/index.js 加上 .director-page 前缀注入。 */
 .director-page {
   position: absolute; inset: 0;
+  /* 密排页限宽 --main-w-wide（1440）居中，与工作台同一档（demo 1180 的登记差异，理由同 wb.css）。 */
+  max-width: var(--main-w-wide); margin-inline: auto;
   overflow: auto;
   background: var(--bg); color: var(--txt);
   font-family: var(--font-ui);

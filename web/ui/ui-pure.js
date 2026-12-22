@@ -565,7 +565,7 @@ window.aiBtnState = function aiBtnState(el, on) {
    页面自己 `location.href = 'usage.html'` 会把整份 SPA 重新加载一遍。
    只有「这一份页面是独立打开的、没有外壳」时才回退到 href（旧地址别名也走这条）。
    带查询串的写法由路由解析：GoPage.go('assets.html?q=…') / ('studio.html?t=video')。
-   用法：GoPage.btn('usage.html', '用量与余额') 出标记 → GoPage.bind(root) 接点击。
+   用法：GoPage.btn('usage.html', '用量') 出标记 → GoPage.bind(root) 接点击。
    ========================================================================== */
 window.GoPage = {
   go(file) {

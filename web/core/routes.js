@@ -36,7 +36,7 @@
      窄形态里也要认得出每一项，所以短标签常驻、不靠悬停才知道这一项是什么。
      它必须和 `label` 放在同一张表里 —— 侧栏不许另抄一份（改了页面名忘了改短标签，
      侧栏上就会出现两个名字）。`label` 是全名（悬停名牌、读屏 aria-label 用它）。
-     不进侧栏的那一行（设置）没有 `short`：它在左下角是一整行横排的「图标 + 全名」，窄形态只留图标。 */
+     设置也在导航列表里（demo 顺序末位），同样带 `short`。 */
   const pages = [
     { file: 'director.html', id: 'director', label: '导演台', short: '导演', ic: 'film', title: '导演台', src: './director/index.js', root: '.director-page',
       chunk: [...WB, ...CHD, ...TD, './director/engine.js', './render/director.js', './director/media.js', './director/style-scope.js'],
@@ -54,7 +54,7 @@
       css: 'web/styles/spa-chars.css',
       chunk: [...WB, ...CHD, ...TD, './render/chars.js', './pages/chars/pane.js'],
       needs: [C, T, P, D, S, PB, PL, W, CH] },
-    { file: 'favorites.html', id: 'favorites', label: '我的收藏', short: '收藏', ic: 'star', title: '我的收藏', src: './pages/favorites.js', root: '.fav-page',
+    { file: 'favorites.html', id: 'favorites', label: '收藏', short: '收藏', ic: 'star', title: '收藏', src: './pages/favorites.js', root: '.fav-page',
       css: 'web/styles/spa-pages.css',
       chunk: [...WB, './render/favorites.js', './ui/index.js'],
       needs: [D, PL, W] },
@@ -62,11 +62,11 @@
       css: 'web/styles/spa-assets.css',
       chunk: [...WB, ...TD, './render/assets.js', './ui/index.js'],
       needs: [T, D, PB, PL, W] },
-    { file: 'usage.html', id: 'usage', label: '用量与余额', short: '用量', ic: 'chart', title: '用量与余额', src: './pages/usage.js', root: '.usage-page',
+    { file: 'usage.html', id: 'usage', label: '用量', short: '用量', ic: 'chart', title: '用量', src: './pages/usage.js', root: '.usage-page',
       css: 'web/styles/spa-usage.css',
       chunk: [...WB, ...TD, './render/usage.js'],
       needs: [T, D, PB, W] },
-    { file: 'settings.html', id: 'settings', label: '设置', ic: 'gear', title: '设置', nav: false, src: './pages/settings.js', root: '.settings-page',
+    { file: 'settings.html', id: 'settings', label: '设置', short: '设置', ic: 'gear', title: '设置', src: './pages/settings.js', root: '.settings-page',
       css: 'web/styles/spa-settings.css',
       chunk: [...WB, ...CHD, ...TD, './render/settings.js',
         ...['state', 'custom', 'models', 'channels', 'accounts', 'save', 'prefs',

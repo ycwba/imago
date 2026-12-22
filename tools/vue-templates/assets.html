@@ -8,9 +8,9 @@
       <header class="phead">
         <div class="phead-id">
           <h1 class="phead-h1">资产库</h1>
+          <span class="phead-sub"></span>
         </div>
         <div class="phead-meta" ref="asSumEl" role="group" aria-label="按任务状态筛选"></div>
-        <span class="phead-sub"></span>
         <div class="phead-acts">
           <button class="ghost" :disabled="reloadDisabled" :title="reloadTitle" @click="reload"><span data-icon="refresh" data-size="13"></span> 刷新</button>
           <button class="ghost" id="multiBtn" :class="{ active: multiMode }" @click="toggleMulti"><span data-icon="checkBox" data-size="13"></span> 多选</button>

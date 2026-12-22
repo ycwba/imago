@@ -48,9 +48,8 @@
    照样按自己的规则排 —— 这一点与原来那份文档里的行为一致。 */
 /* box-sizing 由公共 .page-shell * 给（同一份）；这一页只保留 margin / padding 的归零。 */
 :where(.settings-page) * { margin: 0; padding: 0; }
-/* :where() 把页头的内边距也归零了 —— 这里按公共那一份**逐字补回**（上下 --sp-8、左右交给网格），
-   不另起一档：横带高度由公共 .phead 的 min-height: --sz-head 说话，这一行只管窄窗换行时的呼吸。 */
-.settings-page > .phead { padding: var(--sp-8) 0; }
+/* :where() 把页头的内边距也归零了 —— 这里按公共那一份**逐字补回**（demo padding 16/0/12）。 */
+.settings-page > .phead { padding: var(--sp-16) 0 var(--sp-12); }
 
 /* 窄窗口：收紧留白，键值行允许折行（这一档断点是原来就有的，要保留） */
 @media (max-width: 900px) {

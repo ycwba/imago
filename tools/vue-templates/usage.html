@@ -3,17 +3,13 @@
       <!-- 统一页头（全站唯一一份 .phead）：身份 + 说明。动作与上下文这一页用不上，就不留空位。 -->
       <header class="phead">
         <div class="phead-id">
-          <h1 class="phead-h1">用量与余额</h1>
+          <h1 class="phead-h1">用量</h1>
+          <span class="phead-sub" id="upd">{{ upd }}</span>
         </div>
-        <p class="phead-sub"></p>
-        <div class="phead-acts"></div>
+        <div class="phead-acts">
+          <button class="ghost" id="reload" :disabled="reloading" @click="reloadAll"><span v-html="refreshIcon"></span> 刷新</button>
+        </div>
       </header>
-
-      <div class="bar">
-        <button class="ghost" id="reload" style="padding:var(--sp-8) var(--sp-16)" :disabled="reloading" @click="reloadAll"><span v-html="refreshIcon"></span> 刷新</button>
-        <span class="sp"></span>
-        <span class="upd" id="upd">{{ upd }}</span>
-      </div>
 
       <div v-if="failed" class="empty">{{ failed }} <button class="ghost mini" @click="retryLoad">重试</button></div>
 

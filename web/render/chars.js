@@ -6,8 +6,8 @@ class: "page-main chars-page page-shell",
 ref: "rootEl"
 }
 const _hoisted_2 = { class: "phead" }
-const _hoisted_3 = { class: "phead-meta" }
-const _hoisted_4 = { class: "phead-chip" }
+const _hoisted_3 = { class: "phead-id" }
+const _hoisted_4 = { class: "phead-sub" }
 const _hoisted_5 = { class: "phead-acts" }
 const _hoisted_6 = ["innerHTML", "onClick"]
 const _hoisted_7 = ["onClick"]
@@ -99,13 +99,10 @@ ref: "grpListEl"
 export function render(_ctx, _cache) {
 return (_openBlock(), _createElementBlock("div", _hoisted_1, [
 _createElementVNode("header", _hoisted_2, [
-_cache[0] || (_cache[0] = _createElementVNode("div", { class: "phead-id" }, [
-_createElementVNode("h1", { class: "phead-h1" }, "素材库")
-], -1 /* CACHED */)),
 _createElementVNode("div", _hoisted_3, [
+_cache[0] || (_cache[0] = _createElementVNode("h1", { class: "phead-h1" }, "素材库", -1 /* CACHED */)),
 _createElementVNode("span", _hoisted_4, _toDisplayString(_ctx.libraryCount) + " 项素材", 1 /* TEXT */)
 ]),
-_cache[1] || (_cache[1] = _createElementVNode("span", { class: "phead-sub" }, null, -1 /* CACHED */)),
 _createElementVNode("div", _hoisted_5, [
 _createElementVNode("button", {
 class: "pri",
@@ -131,7 +128,7 @@ onClick: $event => (_ctx.railOpen = false)
 : _createCommentVNode("v-if", true),
 _createElementVNode("aside", _hoisted_8, [
 _createElementVNode("div", _hoisted_9, [
-_cache[2] || (_cache[2] = _createElementVNode("div", { class: "rail-h1" }, "目录", -1 /* CACHED */)),
+_cache[1] || (_cache[1] = _createElementVNode("div", { class: "rail-h1" }, "目录", -1 /* CACHED */)),
 _createElementVNode("button", {
 class: "ghost rail-close",
 type: "button",
@@ -203,7 +200,7 @@ type: "button",
 disabled: !_ctx.batchCount || _ctx.batchBusy,
 onClick: _ctx.batchSetGroup
 }, "应用分组", 8 /* PROPS */, _hoisted_29),
-_cache[5] || (_cache[5] = _createElementVNode("span", { class: "sp" }, null, -1 /* CACHED */)),
+_cache[4] || (_cache[4] = _createElementVNode("span", { class: "sp" }, null, -1 /* CACHED */)),
 _createElementVNode("span", _hoisted_30, _toDisplayString(_ctx.batchText), 1 /* TEXT */),
 _createElementVNode("button", {
 class: "ghost danger",
@@ -212,9 +209,9 @@ disabled: !_ctx.batchCount || _ctx.batchBusy,
 onClick: _ctx.batchRemove
 }, "删除", 8 /* PROPS */, _hoisted_31),
 _createElementVNode("div", _hoisted_32, [
-_cache[3] || (_cache[3] = _createElementVNode("span", { class: "bk-gen-l" }, "出图", -1 /* CACHED */)),
+_cache[2] || (_cache[2] = _createElementVNode("span", { class: "bk-gen-l" }, "出图", -1 /* CACHED */)),
 _createElementVNode("span", _hoisted_33, null, 512 /* NEED_PATCH */),
-_cache[4] || (_cache[4] = _createElementVNode("span", { class: "bk-gen-l" }, "声音", -1 /* CACHED */)),
+_cache[3] || (_cache[3] = _createElementVNode("span", { class: "bk-gen-l" }, "声音", -1 /* CACHED */)),
 _createElementVNode("span", _hoisted_34, null, 512 /* NEED_PATCH */)
 ])
 ], 512 /* NEED_PATCH */), [
@@ -230,7 +227,7 @@ onClick: _ctx.retryLoad
 }, "重试", 8 /* PROPS */, _hoisted_36)
 ]))
 : (!_ctx.ready)
-? (_openBlock(), _createElementBlock("div", _hoisted_37, [...(_cache[6] || (_cache[6] = [
+? (_openBlock(), _createElementBlock("div", _hoisted_37, [...(_cache[5] || (_cache[5] = [
 _createElementVNode("span", { class: "ui-wait" }, null, -1 /* CACHED */),
 _createTextVNode(" 加载中…", -1 /* CACHED */)
 ]))]))

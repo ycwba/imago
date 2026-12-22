@@ -1625,60 +1625,47 @@ dialog.ui-dlg:has(.pl-scope) .pr-foot { justify-content: flex-end; }
 .card-surface:hover { border-color: var(--line); }
 /* 拖起来的那张卡压暗：三页（素材库 / 资产库 / 收藏）的拖动源共用这一档反馈。 */
 .card-surface.dragging { opacity: .45; }
-/* 页面外壳（**唯一一份**）：定位 + 滚动 + 盒模型 + 留白。
-   以前六个页面各抄了一遍 position/inset/overflow/box-sizing —— 差一个像素就是某一页
-   多一条滚动条、某一页少一圈留白（「两种外壳」）。
-   导演台是**作用域岛**，它不吃这一份的留白（内部 .page-main 是整屏高的列），那份另在 spa-director.css。 */
+/* 页面外壳（**唯一一份**）：定位 + 滚动 + 盒模型 + 留白 + 限宽居中（demo main）。
+   普通页（素材库 / 资产库 / 收藏 / 用量 / 设置）max-width --main-w（1180）居中、
+   padding 0 --shell-px（28）--sp-72；导演台 / 工作台是整页不滚的密排页，
+   限宽取 --main-w-wide（1440，见 wb.css / spa-director.css）——1180 会把三栏挤坏，
+   这是与 demo 的登记差异。导演台是作用域岛，不吃这一份。 */
 .page-shell { position: absolute; inset: 0; overflow: auto; box-sizing: border-box;
+  max-width: var(--main-w); margin-inline: auto;
   /* 页头高度：由 Wb.pageHead.track 量出来写进这一枚（页头不存在时就是 0）。 */
   --phead-h: 0px;
-  padding: 0 var(--shell-px) var(--sp-64); }
+  padding: 0 var(--shell-px) var(--sp-72); }
 .page-shell * { box-sizing: border-box; }
 @media (max-width: 760px) { .page-shell { padding: 0 var(--shell-px) var(--sp-32); } }
 
 /* ============================================================
-   公共页头 .phead（全站唯一一份）—— 七个页面共用这一条横带。
-   四个槽，位置不挪（页与页之间变的只是槽里装了什么）：
-     A 身份    .phead-id    标题（**不带图标**）      每页都有
-     B 上下文  .phead-meta  计数 / 状态 / 当前项目   按页
-     C 说明    .phead-sub   一句话：这页在干嘛         按页
-     D 动作    .phead-acts  页面级动作（≤3 个）       按页
-   横带跨页宽、**粘顶**：滚到一半标题还在原地 —— 切页不再丢名字。
-   高度是**定**的（--sz-head），上下那 8px 只是「控件别贴边」的下限：
-   壳的 padding-top 归零（--shell-px 只管左右），所以吸顶时页头已经在 scrollport 顶上，
-   没有「从 24px 跳到 0」的位移。背景不透明（桌面应用滚动频繁，毛玻璃每帧重算不划算）。
-   左右内缩全部交给壳（.page-shell 用 padding，.wb 与导演台把页头这一格自己内缩
-   --shell-px）→ 那条分隔线的起止恒等于内容列的起止。 */
+   公共页头 .phead（全站唯一一份，demo 形态）—— 七个页面共用。
+     A 身份    .phead-id    标题 19/650 + 副行 .phead-sub 12.5 mut（已有上下文，不编文案）
+     B 上下文  .phead-meta  状态芯片 / 当前项目（右对齐组的一部分）  按页
+     D 动作    .phead-acts  页面级动作（≤3 个，右对齐）             按页
+   sticky 毛玻璃：bg 88% + blur 10；padding 16/0/12；底边 line；定高 --sz-head（72）。
+   副行空着也占一行（min-height），七页标题 y 不跳。左右缘 = 内容列左右缘
+   （壳的 padding / 块的 margin 给，页头自己左右 padding 为 0）。 */
 .phead {
-  position: sticky; top: 0; z-index: 20;
+  position: sticky; top: 0; z-index: var(--z-sticky);
   box-sizing: border-box;
-  display: flex; align-items: center; gap: var(--sp-12);
-  /* 定高：横带高度只由 --sz-head 决定，不由「槽里最高的那颗控件」决定。
-     改之前三种高度并存 —— 纯文字页 50 / 带 32px 控件的页 57 / 导演台那颗 33px 的导出钮 58，
-     于是标题顶边在 y=12 与 y=16 之间跳、那条线也一页低一页高。
-     纵向 8px 只是「控件别贴边」的下限（8+32+8=48 < 56 → 说话的是定高那一枚）。
-     窄窗换行时内容超过 56 才长高（见下面 760 那一档）。 */
-  min-height: var(--sz-head); padding: var(--sp-8) 0;
-  background: color-mix(in srgb, var(--bg) var(--a-90), transparent); backdrop-filter: blur(10px);
+  display: flex; align-items: center; gap: var(--sp-12); flex-wrap: wrap;
+  min-height: var(--sz-head); padding: var(--sp-16) 0 var(--sp-12);
+  background: color-mix(in srgb, var(--bg) var(--a-88), transparent);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   border-bottom: var(--hair) solid var(--line);
 }
-/* 左右留白**全部交给壳**：页头这一格盒子的左右缘 == 内容列的左右缘 == 那条分隔线的起止。
-   以前是两套口径 —— .page-shell 那五页页头补 0（盒子已经在壳的留白里，线正好到内容列），
-   工作台与导演台由页头自己补 32（盒子通栏到那一块的外缘，线比内容列左右各多出一截），
-   同一条线两种长度。
-   线仍然画在 border-bottom 上（不用伪元素）：判据要能量出它的左右缘。 */
-/* 多选条粘顶时要让开页头（两者都 sticky top:0 时会叠在一起，批量条压住标题）。
-   只认 .page-shell 的直接子级：素材库的 bulkbar 在 .mat-scroll 里，那里整块不滚。 */
+/* 多选条粘顶时要让开页头（两者都 sticky top:0 时会叠在一起，批量条压住标题）。 */
 .page-shell > .bulkbar { top: var(--phead-h); }
-/* A 身份：标题本体。
-   ⚠ 这里**不再有图标铭牌**（2026-10-27 撤）：原来那枚 26px 强调色方块（.phead-ic）
-   七页各挂一枚 → 切页时标题旁边多一格、强调色也多一个落点，标题本身反而不突出
-   （用户点名：移除图标）。现在页头是全站唯一被强调色着色的元素那条约定作废。 */
-.phead-id { display: flex; align-items: center; gap: var(--sp-8); flex: 0 0 auto; min-width: 0; }
-.phead-h1 { font-family: var(--font-ui); font-size: var(--fs-20); font-weight: 600; letter-spacing: -.02em; margin: 0;
+/* A 身份：标题 + 副行竖排。标题不带图标（2026-10-27 撤图标铭牌）。 */
+.phead-id { display: flex; flex-direction: column; min-width: 0; flex: 0 1 auto; }
+.phead-h1 { font-family: var(--font-ui); font-size: var(--fs-19); font-weight: 650; margin: 0;
   line-height: var(--lh-1-3); color: var(--txt); white-space: nowrap; }
-/* B 上下文 */
-.phead-meta { display: flex; align-items: center; gap: var(--sp-8); flex: 0 0 auto; }
+.phead-sub { font-size: var(--fs-12-5); color: var(--sub); margin: 0;
+  line-height: var(--lh-1-5); min-height: calc(var(--fs-12-5) * var(--lh-1-5));
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* B 上下文 + D 动作：右对齐组。没有 meta 的页 acts 自己靠右；有 meta 时 acts 跟在 meta 后。 */
+.phead-meta { display: flex; align-items: center; gap: var(--sp-8); flex: 0 0 auto; margin-left: auto; }
 .phead-chip {
   display: inline-flex; align-items: center; gap: var(--sp-8);
   height: var(--sz-chip); padding: 0 var(--sp-8);
@@ -1697,22 +1684,12 @@ button.phead-chip { cursor: pointer; font-size: var(--fs-12); }button.phead-chip
 .phead-chip .dot.live { background: var(--warn); animation: blink var(--dur-1200) infinite; }
 .phead-chip .dot.unc { background: var(--warn); box-shadow: inset 0 0 0 var(--hair-2) var(--panel); }
 .phead-chip .dot.fail { background: var(--err); }
-/* C 说明 */
-.phead-sub { font-size: var(--fs-13); color: var(--sub); margin: 0; flex: 1 1 auto; min-width: 0;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* D 动作
-   ⚠ 这里**不能**写 margin-left:auto —— auto margin 会抢在 flex-grow 之前吃掉剩余空间，
-   把说明槽压成 0 宽（min-width:0 + overflow:hidden → 那一句话被整个裁掉，看着像没渲染）。
-   说明槽（.phead-sub）自己 flex-grow 吃满剩下，动作区就自然落在最右；
-   没有说明的页面也要留一个空的 .phead-sub（素材库 / 资产库 / 导演台都留着）。 */
-.phead-acts { display: flex; align-items: center; gap: var(--sp-8); flex: 0 0 auto; }
-/* 窄屏：说明让位，动作留前两个 */
+.phead-acts { display: flex; align-items: center; gap: var(--sp-8); flex: 0 0 auto; margin-left: auto; }
+.phead-meta ~ .phead-acts { margin-left: 0; }
+/* 窄屏：动作换行靠右，副行保留（省略号截断）；触摸目标下限 36。 */
 @media (max-width: 760px) {
-  .phead { flex-wrap: wrap; row-gap: var(--sp-8); }
-  .phead-sub { display: none; }
-  /* 动作不消失：放不下就整行换行横排，第三个动作仍可达。 */
+  .phead { row-gap: var(--sp-8); }
   .phead-acts { flex-wrap: wrap; justify-content: flex-end; }
-  /* 触摸目标下限：小胶囊与小按钮在窄窗抬到 36px 高（视觉字号不变）。 */
   :is(.chip, .ghost.mini, .tool.mini, .iconbtn) { min-height: 36px; }
 }
 /* 空态：一种字号两档密度 —— .empty 整块（13px/60px），.empty.sm 行内/局部。 */
@@ -2131,7 +2108,6 @@ html dialog.ui-dlg { box-shadow: var(--shadow-4); }
 .pl-shot-head { background: transparent; border-bottom: var(--hair) solid var(--line); }
 :is(.bcfg-advbox, .batch-uni .bcfg-advbox, .pl-shot-cfg .bcfg-advbox) { background: transparent; border: 0; border-top: var(--hair) solid var(--line); border-radius: 0; padding: var(--sp-8) 0 0; }
 .batch-cfg { background: transparent; border: 0; padding: 0; }
-@media (max-height: 820px) { html .sb-bal-body { padding-left: 0; padding-right: 0; } }
 /* ---------- 6d. 下拉浮层：一层白底细线；选中项只打勾，不再染强调色底 ---------- */
 .dd-list { box-shadow: var(--shadow-3); border: var(--hair) solid var(--line2); border-radius: var(--radius-12); padding: var(--sp-4); }
 .dd-opt { padding: calc(var(--sp-4) + var(--sp-2)) var(--sp-8); border-radius: var(--radius-7); }
@@ -2160,11 +2136,7 @@ html dialog.ui-dlg { box-shadow: var(--shadow-4); }
   html { -webkit-text-size-adjust: 100%; }
   /* 输入框 16px 字：防 iOS 聚焦时整页放大 */
   #app :is(input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select) { font-size: var(--fs-16); }
-  /* 页头：标题与操作按钮一行放不下就换行，操作区整行靠右 */
-  #app .phead { flex-wrap: wrap; row-gap: var(--sp-8); min-height: var(--sz-head); padding-top: var(--sp-8); padding-bottom: var(--sp-8); }
-  /* 标题栏一直钉在顶部（各页的滚动容器里 sticky，盖住下面滚过的内容） */
-  #app .phead { position: sticky; top: 0; z-index: var(--z-sticky); background: var(--bg); }
-  #app .phead .phead-id { font-size: var(--fs-16); }
+  /* 页头：demo 形态在手机上照旧（sticky 毛玻璃由公共 .phead 给），只让动作换行靠右 */
   #app .phead .phead-sub { min-width: 0; }
   #app .phead .phead-acts { margin-left: auto; flex-wrap: wrap; gap: var(--sp-8); }
   /* 工具条 / 筛选条：换行，搜索框占满一行 */
@@ -2204,7 +2176,7 @@ html dialog.ui-dlg { box-shadow: var(--shadow-4); }
 /* ---------- 6m. 手机：多栏页面一次一栏 + 底部切换条（web/ui/mobile-tabs.js） ---------- */
 .m-tabs { display: none; }
 @media (max-width: 760px) {
-  .m-tabs { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 70; height: calc(56px + env(safe-area-inset-bottom, 0px));
+  .m-tabs { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 70; height: calc(var(--sz-tabs) + env(safe-area-inset-bottom, 0px));
     padding: 0 var(--sp-8) env(safe-area-inset-bottom, 0px); background: var(--bg); border-top: var(--hair) solid var(--line); }
   .m-tabs button { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2);
     min-height: 0 !important; border: 0; background: transparent; color: var(--sub); font: inherit; font-size: var(--fs-11); cursor: pointer; }
@@ -2221,10 +2193,10 @@ html dialog.ui-dlg { box-shadow: var(--shadow-4); }
   /* 导演台：候选翻页器不再浮在缩略图上；候选条滚动条变细；编辑栏底部「生成这条」贴在切换条上面 */
   #app .director-page .cand-pager { position: static; justify-content: flex-end; margin-top: var(--sp-8); }
   #app .director-page .thumbs { scrollbar-width: thin; }
-  #app .director-page .col-right > .ed-footer { position: sticky; bottom: var(--sz-head); z-index: 5; background: var(--panel); border-top: var(--hair) solid var(--line); }
+  #app .director-page .col-right > .ed-footer { position: sticky; bottom: var(--sz-tabs); z-index: 5; background: var(--panel); border-top: var(--hair) solid var(--line); }
   #app .director-page .phead .phead-acts { width: auto; }
   #app .studio-page .layout { padding-bottom: 72px; }
-  #app .studio-page .wb-dock { bottom: var(--sz-head); background: var(--bg); padding-bottom: var(--sp-8); z-index: 5; }
+  #app .studio-page .wb-dock { bottom: var(--sz-tabs); background: var(--bg); padding-bottom: var(--sp-8); z-index: 5; }
   #app .studio-page .layout[data-mtab="col-right"] > .col-right { overflow: visible; }
   /* 悬浮 AI 球抬到切换条上面 */
   /* 悬浮 AI 球：手机上固定在右下、切换条上面（不再随拖动停到会挡住内容的地方） */
@@ -2232,7 +2204,6 @@ html dialog.ui-dlg { box-shadow: var(--shadow-4); }
 }
 /* ---------- 7. 页头 ----------
    标题更紧、更粗一点（Geist 的标题收字距）。 */
-.phead h1, .phead .ph-title { letter-spacing: -0.02em; }
 html dialog.ui-dlg .pr-head b, .ui-card-head > b { letter-spacing: -0.01em; }
 :is(.toolbar input[type="search"], .search, .ui-inp, .pgroup input, .ui-ta):focus,
 .director-page textarea:focus, html dialog.ui-dlg textarea:focus { border-color: var(--acc); box-shadow: var(--focus-shadow); outline: none; }

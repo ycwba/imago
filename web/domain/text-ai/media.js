@@ -189,7 +189,7 @@ export function createTextAiMedia() {
     return '　用的是：' + this.who(prov);
   },
   /* 余额 / 额度不够时补一句「这一家的余额在哪儿看」。
-     为什么必须按家分说法：`ERROR_HINT` 那句提示是「先到「用量与余额」页看看余额」——
+     为什么必须按家分说法：`ERROR_HINT` 那句提示是「先到「用量」页看看余额」——
      可**有的家压根没有余额查询接口**（MiMo 的 /v1/user/balance、/v1/dashboard/billing/* 全是 404，
      注册表里 `balance` 只能是 null），那一页上根本不会出现它。用户去看了，看到的是别家的余额，
      于是得出「我明明有余额」——然后同一个错再报一遍，来回好几轮。
@@ -199,7 +199,7 @@ export function createTextAiMedia() {
     const who = this.who(prov);
     if (!prov) return '';
     return prov.balance
-      ? '　（用的是 ' + who + '：这一家的余额就在「用量与余额」页上，去核一下）'
+      ? '　（用的是 ' + who + '：这一家的余额就在「用量」页上，去核一下）'
       : '　（用的是 ' + who + '：这一家没有余额查询接口，本地看不到它的余额 —— 到 '
         + (prov.site || prov.base || '它的控制台') + ' 的账户页确认这一把密钥所属账号的额度）';
   },

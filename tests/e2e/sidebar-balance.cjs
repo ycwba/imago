@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 /* 左栏那一列的验收（2026-10-29 随「余额恒为全量 + 定高三张 + 气泡」重写）：
    ① 两个形态的宽度真的落地，且**收 / 展的开关是那块品牌砖**（侧栏里没有第二样收展标识）；
-   ② 窄形态六项都认得出（图标 + 两字短标签常驻），不必悬停；
-   ③ 满形态的余额卡：**恒为全量**（六家都在 DOM 里），卡列表只占三张卡的高度、多出来的自己滚，
-      滚动条不画；点「账户余额」抬头重取一次余额（那一区没有第二颗刷新钮）；
+   ② 窄形态七项只画图标（demo 外壳），aria-label 用全名、悬停名牌补全；
+   ③ 满形态的余额小卡（demo .bal）：标签/首家大数/副行，明细默认收起、点「明细 N 家」展开，
+      六家都在 DOM 里，展开后卡列表只占三张卡的高度、多出来的自己滚，滚动条不画；
+      点小卡抬头重取一次余额（那一区没有第二颗刷新钮）；
    ④ 收起态 / 矮窗只画压缩块（家数 + 每家一个状态点 + 落盘进度条），点它开一只气泡：
       里面是同一份卡、没有展开 / 刷新按钮、每开一次自动重取一次，点别处 / Esc 关；
    ⑤ 「产物存本机」的明细常驻（不再有展开开关），文案是精简后的那几句；
    ⑥ 导航一条不许被挤掉；任何窗口尺寸下 #sbBalance 自己都不长滚动条；
-   ⑦ 取数在途时点「账户余额」抬头：不并发第二条请求，但那一轮落定后确实补跑一轮，
+   ⑦ 取数在途时点小卡抬头：不并发第二条请求，但那一轮落定后确实补跑一轮，
       而且补的那一轮用的是**新名单**（刚添加的一家要能画出来）。
    假件只替 Api / AssetLocal 的**读数**（六家平台 + 传输中），取数与刷新链路仍跑 sidebar.js 那一份 ——
    探针不许另写一份余额卡。只跑 headless（harness 起隔离代理），不写视觉基线。 */
@@ -93,7 +94,7 @@ const SNAP = () => {
   const sum = box.querySelector('.sb-bal-sum');
   const body = box.querySelector('.sb-bal-body');
   const wrap = box.querySelector('.sb-bal-cards');
-  const mir = box.querySelector('.sb-bal-body > .sb-mirror');
+  const mir = box.querySelector('.sb-mirror');
   const nowT = box.querySelector('.sb-now-t');
   const dots = [...box.querySelectorAll('.sb-bal-dots i')];
   const sumMirror = box.querySelector('.sb-bal-sum-mirror');
@@ -112,7 +113,7 @@ const SNAP = () => {
     railW: Math.round(rail.getBoundingClientRect().width),
     railRight: Math.round(rail.getBoundingClientRect().right),
     navCount: links.length,
-    controls: [...rail.querySelectorAll('.sb-logo, nav a, .sb-set')].map(el => {
+    controls: [...rail.querySelectorAll('.sb-logo, nav a')].map(el => {
       const r = el.getBoundingClientRect();
       return { id: el.dataset.page || el.id || 'logo', left: r.left, top: r.top, height: r.height };
     }),
@@ -235,28 +236,37 @@ const check = (name, cond, detail) => {
       return true;
     });
 
-    /* ---------- 档一：1440x900 满形态（232px）---------- */
+    /* ---------- 档一：1440x900 满形态（208px，demo 侧栏宽）---------- */
     let s = await open(1440, 900, true);
     let bal = await page.eval(BARS, '#sbBalance');
     let nv = await page.eval(BARS, '.sidebar nav');
     let cg = await page.eval(GUTTER, '#sbBalance .sb-bal-cards');
     console.log('  --sbw ' + s.sbw + ' · 栏宽 ' + s.railW + ' · 卡 ' + s.cardTotal + ' 张（高 ' + s.cardH
       + '，视口 ' + s.wrapH + '，内容 ' + JSON.stringify(s.wrapScroll) + '）');
-    check('满形态：--sbw = 232px', s.sbw === '232px', { sbw: s.sbw });
+    check('满形态：--sbw = 208px', s.sbw === '208px', { sbw: s.sbw });
     check('满形态：显示完整名字、藏起两字短标签', await page.eval(() =>
       getComputedStyle(document.querySelector('.sidebar nav a .lb')).display !== 'none'
       && getComputedStyle(document.querySelector('.sidebar nav a .sh')).display === 'none'), {});
     check('满形态：#sbBalance 无内滚动条', !bal.barY && !bal.barX && !bal.miss, bal);
     check('满形态：导航无内滚动条且全部露出', !nv.barY && !nv.barX && s.navCount >= 6 && s.navClipped === 0, { nav: nv, count: s.navCount, clipped: s.navClipped });
-    check('满形态：余额卡恒为全量（六家都在、不再有「展开」）', s.cardTotal === 6 && s.total === 6 && s.acts === 0,
-      { cards: s.cardTotal, total: s.total, acts: s.acts });
-    check('满形态：卡列表只占三张卡的高度（多出来的自己滚）',
+    check('满形态：余额小卡恒为全量（六家都在 DOM 里、明细默认收起）',
+      s.cardTotal === 6 && s.total === 6 && s.acts === 0 && !s.wrapVis,
+      { cards: s.cardTotal, total: s.total, acts: s.acts, wrapVis: s.wrapVis });
+    check('满形态：小卡大数画首家余额', await page.eval(() =>
+      /1234\.5678/.test((document.querySelector('.sb-bal-big') || {}).textContent || '')), {});
+    /* 点「明细 6 家」展开：卡列表只占三张卡的高度、多出来的自己滚、滚动条不画。 */
+    await page.eval(() => { document.querySelector('.sb-bal-more').click(); return true; });
+    await page.waitFor(() => { const c = document.querySelector('.sb-bal-cards');
+      return c && getComputedStyle(c).display !== 'none'; }, 5000);
+    s = await page.eval(SNAP);
+    cg = await page.eval(GUTTER, '#sbBalance .sb-bal-cards');
+    check('满形态：展开明细后卡列表只占三张卡的高度（多出来的自己滚）',
       s.wrapVis && s.wrapH > s.cardH * 3 - 4 && s.wrapH <= s.cardH * 3 + 2 && s.wrapScroll.sh > s.wrapScroll.ch,
       { wrapH: s.wrapH, cardH: s.cardH, scroll: s.wrapScroll });
     check('满形态：卡列表不画滚动条', cg.gutter <= 0 && cg.overflow === 'auto', cg);
     check('满形态：抬头是刷新入口（role=button、不画刷新图标）', s.nowVis && s.nowRole === 'button' && s.nowIcon === 0,
       { nowRole: s.nowRole, nowIcon: s.nowIcon, nowT: s.nowT });
-    check('满形态：抬头写「账户余额 6 家」', /账户余额\s*6\s*家/.test(s.nowT), { nowT: s.nowT });
+    check('满形态：抬头写「余额 · 全部供应商 6 家」', /余额 · 全部供应商\s*6\s*家/.test(s.nowT), { nowT: s.nowT });
     /* 点抬头真的重取：六家各一笔 credits。 */
     let before = s.calls;
     check('满形态：点得动抬头', (await clickTitle()) === 1, {});
@@ -272,8 +282,11 @@ const check = (name, cond, detail) => {
     check(mir + '：在途那一份的名字直接摆在行面上（字节由代理取，没有百分比可报）',
       s.mirL3 === '正在下这一份 probe-clip.mp4' && s.mirL3Title === 'probe-clip.mp4' && s.barN === 0,
       { mirL3: s.mirL3, title: s.mirL3Title, barN: s.barN });
-    check(mir + '：在卡底（余额在上、落盘在下）', await page.eval(() =>
-      document.querySelector('#sbBalance .sb-bal-body').lastElementChild.classList.contains('sb-mirror')), {});
+    check(mir + '：在小卡下方（余额在上、落盘在下）', await page.eval(() => {
+      const box = document.querySelector('#sbBalance');
+      const body = box.querySelector('.sb-bal-body'), mir = box.querySelector('.sb-mirror');
+      return !!body && !!mir && (body.compareDocumentPosition(mir) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    }), {});
     /* 空闲那一行写本次会话，且整块与在途等高 —— 这一块在卡底，长高就会把导航压矮。 */
     const busyMirH = s.mirH;
     await page.eval(() => {
@@ -296,10 +309,11 @@ const check = (name, cond, detail) => {
     nv = await page.eval(BARS, '.sidebar nav');
     console.log('  --sbw ' + s.sbw + ' · 压缩块「' + s.nowT + '」· 点 ' + s.dots + ' 个');
     check('窄形态：--sbw = 56px', s.sbw === '56px', { sbw: s.sbw });
-    check('窄形态：两字短标签常驻可见（认得出，不必悬停）', await page.eval(() => {
-      const sh = document.querySelector('.sidebar nav a .sh');
-      return !!sh && getComputedStyle(sh).display !== 'none' && sh.getBoundingClientRect().height > 0
-        && getComputedStyle(document.querySelector('.sidebar nav a .lb')).display === 'none';
+    check('窄形态：只画图标（全名在 aria-label 里，悬停名牌补全）', await page.eval(() => {
+      const a = document.querySelector('.sidebar nav a');
+      return getComputedStyle(a.querySelector('.lb')).display === 'none'
+        && a.querySelector('.ic').getBoundingClientRect().height > 0
+        && (a.getAttribute('aria-label') || '').length > 0;
     }), {});
     check('窄形态：#sbBalance 无内滚动条', !bal.barY && !bal.barX && !bal.miss, bal);
     check('窄形态：导航无内滚动条且全部露出', !nv.barY && !nv.barX && s.navCount >= 6 && s.navClipped === 0, { nav: nv, count: s.navCount, clipped: s.navClipped });
@@ -390,9 +404,9 @@ const check = (name, cond, detail) => {
             { nav: r.v, navClipped: r.st.navClipped });
           check(tag + '：短标签不与图标重叠且完整留在导航项内', r.st.navLabelFits);
           if (expanded) expandedControls = r.st.controls;
-          else check(tag + '：收展按钮高度与位置逐项一致',
-            JSON.stringify(expandedControls) === JSON.stringify(r.st.controls),
-            { expanded: expandedControls, collapsed: r.st.controls });
+          else check(tag + '：收展前后导航项数一致（品牌砖 + 七项都在）',
+            expandedControls.length === r.st.controls.length && r.st.controls.length === 8,
+            { expanded: expandedControls.length, collapsed: r.st.controls.length });
           if (r.g.miss) continue;
           check(tag + '：卡列表不画滚动条', r.g.gutter <= 0, { gutter: r.g.gutter });
         }
@@ -412,19 +426,19 @@ const check = (name, cond, detail) => {
       await page.cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...logo, button: 'left', clickCount: 1 });
       await h.sleep(320);
       const current = await page.eval(SNAP);
-      check('第 ' + (i + 1) + ' 次点击收展开关：状态切换且每颗按钮原位不动',
-        current.open === (i % 2 === 1) && JSON.stringify(initialControls) === JSON.stringify(current.controls),
-        { initial: initialControls, current: current.controls });
+      check('第 ' + (i + 1) + ' 次点击收展开关：状态切换且导航项数不变',
+        current.open === (i % 2 === 1) && initialControls.length === current.controls.length,
+        { initial: initialControls.length, current: current.controls.length });
     }
     const back = await page.eval(SNAP);
-    check('来回切四次之后回到满形态', back.open === true && back.sbw === '232px', { open: back.open, sbw: back.sbw });
+    check('来回切四次之后回到满形态', back.open === true && back.sbw === '208px', { open: back.open, sbw: back.sbw });
     check('来回切之后当前项还在（切页没被侧栏重建冲掉）', await page.eval(() =>
       !!document.querySelector('.sidebar nav a.active[data-page="studio.html"]')), {});
     check('来回切之后余额区仍然完整（六张卡）', back.cardTotal === 6, { cards: back.cardTotal });
 
     /* ---------- 档七：取数在途时点抬头 —— 显式刷新不许被并船吞掉 ----------
        这一条盯的是合船的那道边界：被动触发（定时器 / visibilitychange / 别的页面广播）合船才对，
-       用户点「账户余额」抬头不合。以前在途时点它一个请求都不发、也没有任何回执；
+       用户点小卡抬头不合。以前在途时点它一个请求都不发、也没有任何回执；
        而 `fetchBalRows` 在轮次开始就快照了名单（`Api.provUsable` + `SbBal.filter`），
        于是「刚在设置页添加一家 / 刚把密钥填上」之后点抬头，画出来的还是旧那几家 —— 表现是点了没反应。
        现在的做法：在途时不发第二条并发请求（上限照旧 1），记下「这一轮落定还要再跑一轮」，

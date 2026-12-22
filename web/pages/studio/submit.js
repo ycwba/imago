@@ -601,7 +601,7 @@ export function createStudioSubmit(d) {
     if (provId) Api.balOut.mark(provId);
     box.hidden = false;
     box.innerHTML = '<div class="ui-note err" style="margin-top: var(--sp-8)">余额不足，先充值。'
-      + '<button type="button" class="tool mini" data-balgo style="margin-left: var(--sp-8)">去「用量与余额」</button></div>';
+      + '<button type="button" class="tool mini" data-balgo style="margin-left: var(--sp-8)">去「用量」</button></div>';
     const b = box.querySelector('[data-balgo]');
     if (b) b.onclick = () => (window.GoPage ? GoPage.go('usage.html') : (location.hash = 'usage.html'));
   }

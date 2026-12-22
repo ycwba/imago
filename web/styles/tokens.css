@@ -12,9 +12,10 @@
      · 间距/字号/圆角/描边宽 —— 尺寸档位（名字即值）
      · 阴影/动效 —— 阴影与时长
 
-   ⚠ 新写样式只许用终表里的档：
-     间距 2/4/8/12/16/24/32/64、字号 11/12/13/14/16/20/24（+展示档 42/54）、
-     行高 1.3/1.5/1.7、圆角 4/6/7/10/12/14/999、时长 120/180/280/800/1200。
+   ⚠ 新写样式只许用终表里的档（2026-12-22 按 demo 外壳数值扩终表：间距补 10/14/28/72、
+     字号补 12.5/15/18/19、圆角补 8、透明度补 88 —— 名字即值，补档同步设计规范与判据）：
+     间距 2/4/8/10/12/14/16/24/28/32/64/72、字号 11/12/12.5/13/14/15/16/18/19/20/24（+展示档 42/54）、
+     行高 1.3/1.5/1.7、圆角 4/6/7/8/10/12/14/999、时长 120/180/280/800/1200。
      写裸值会被 tools/tokenize-css.cjs 吸附到最近档（裸 6px → --sp-8），
      终表外的档名不许再出现。
    ========================================================================== */
@@ -40,7 +41,7 @@
      只换亮度，色相与彩度跟着基色走 —— 换一套配色，深浅两档一起换。
      ⚠ 相对色语法要 Chrome / Edge 119+。 */
   --bg-base:#f7f7f8; --panel-base:#fdfdfe; --panel2-base:#f0f0f2; --line-base:#e4e4e7;
-  --line2-base:#d4d4d8; --side-base:#ececef; --faint-base:#9a9ea6;
+  --line2-base:#d4d4d8; --side-base:#fdfdfe; /* = --panel-base：demo 侧栏是白色 panel 底（G19 成对规矩下基色与 panel 同值、深色同推导） */ --faint-base:#9a9ea6;
   --txt-base:#17181a; --sub-base:#62666d; --acc-base:#4a55c4;
   --ok-base:#077a42; --warn-base:#7d5f0d; --err-base:#c81e1e; --pri-base:#5e6ad2; --input-base:#f0f0f2;
   /* 中性灰阶为底、单一靛蓝强调：状态墨取同族深一档，压在 panel2 与各自淡底上仍读得出正文；
@@ -114,7 +115,7 @@
      判据 G21 盯着不让它再长 —— 布局重构那一轮再把它们收进阶梯。 */
   --a-4:4%; --a-8:8%; --a-10:10%; --a-12:12%; --a-14:14%; --a-16:16%; --a-18:18%;
   --a-20:20%; --a-24:24%; --a-26:26%; --a-28:28%; --a-30:30%; --a-34:34%; --a-35:35%;
-  --a-50:50%; --a-55:55%; --a-60:60%; --a-72:72%; --a-80:80%; --a-82:82%; --a-90:90%;
+  --a-50:50%; --a-55:55%; --a-60:60%; --a-72:72%; --a-80:80%; --a-82:82%; --a-88:88%; --a-90:90%;
 
   /* ---------- 尺寸档位：组件尺寸（名字即值）----------
      这些是**跨页复用**的组件尺寸：同一个角色（缩略图 / 卡片列宽 / 控件高 / 图标）
@@ -124,7 +125,12 @@
   --sz-ctl:36px;          /* 控件高（输入框 / 按钮 / 下拉按钮 / 卡片动作行） */
   --sz-ctl-lg:36px;       /* 大控件高（设置行大按钮 / 侧栏导航行 / 大图标格） */
   --sz-chip:24px;         /* 胶囊/标签行高（.ui-tag / .chip / .phead-chip / 分段按钮） */
-  --sz-head:56px;         /* 页头横带高（.phead 定高：槽里装 25px 的标题还是 32px 的按钮都不改它） */
+  --sz-head:72px;         /* 页头横带高（demo .phead：padding 16/0/12 + 标题 19 + 副行 12.5，定高不随槽里控件变） */
+  --sz-nav:32px;          /* 侧栏导航行高（demo .nav a min-height） */
+  --sz-brand:28px;        /* 品牌砖边长（demo .brick） */
+  --sz-tabs:56px;         /* 手机底部切换条高（.m-tabs；与页头高无关，不借 --sz-head） */
+  --main-w:1180px;        /* 内容区限宽（demo main max-width；普通页） */
+  --main-w-wide:1440px;   /* 密排页限宽（导演台 / 工作台整页不滚，1180 会挤坏三栏，取更宽上限） */
   --sz-pname:320px;       /* 导演台页头那颗「当前短片名」按钮的宽度上限（名字再长也截断，全文在 title 里） */
   --sz-tile:132px;        /* 素材磁贴宽 */
   --sz-thumb-h:96px;      /* 缩略图高（与 --sz-tile 配对） */
@@ -155,15 +161,16 @@
   --pane-w:380px;
   --setrail-w:272px;
 
-  /* ---------- 尺寸档位：间距（名字即值，终表 8 档）----------
-     补档已全部并入主档（6→8、10→8、14→16 这类），调用点已改到终档名。 */
-  --sp-2:2px; --sp-4:4px; --sp-8:8px; --sp-12:12px;
-  --sp-16:16px; --sp-24:24px; --sp-32:32px; --sp-64:64px;
+  /* ---------- 尺寸档位：间距（名字即值，终表 12 档）----------
+     10/14/28/72 是 demo 外壳数值（侧栏 padding 14/10、main padding 0 28 72），2026-12-22 入终表。 */
+  --sp-2:2px; --sp-4:4px; --sp-8:8px; --sp-10:10px; --sp-12:12px; --sp-14:14px;
+  --sp-16:16px; --sp-24:24px; --sp-28:28px; --sp-32:32px; --sp-64:64px; --sp-72:72px;
 
-  /* ---------- 尺寸档位：字号（终表 7 档 + 展示 2 档）----------
-     正文带是 11–14；42/54 是展示档（空态大图字 / 字幕画布换算基准）。 */
-  --fs-11:11px; --fs-12:12px; --fs-13:13px; --fs-14:14px;
-  --fs-16:16px; --fs-20:20px; --fs-24:24px;
+  /* ---------- 尺寸档位：字号（终表 11 档 + 展示 2 档）----------
+     正文带是 11–14；12.5 页头副行 / 15 品牌名 / 18 余额大数 / 19 页头标题是 demo 外壳数值；
+     42/54 是展示档（空态大图字 / 字幕画布换算基准）。 */
+  --fs-11:11px; --fs-12:12px; --fs-12-5:12.5px; --fs-13:13px; --fs-14:14px; --fs-15:15px;
+  --fs-16:16px; --fs-18:18px; --fs-19:19px; --fs-20:20px; --fs-24:24px;
   --fs-42:42px; --fs-54:54px;
 
   /* ---------- 尺寸档位：行高（终表 3 档，名字即值）----------
@@ -172,9 +179,9 @@
      图标格的 line-height:1 / 0 是对齐手法，也不归档。 */
   --lh-1-3:1.3; --lh-1-5:1.5; --lh-1-7:1.7;
 
-  /* ---------- 尺寸档位：圆角（终表 5 档，按角色）----------
-     4 方正内件 / 6 小控件 / 7 控件（demo）/ 10 小容器浮层 / 12 卡片面板（demo）/ 14 大卡弹窗 / 999 胶囊。 */
-  --radius-4:4px; --radius-6:6px; --radius-7:7px; --radius-10:10px; --radius-12:12px; --radius-14:14px; --radius-999:999px;
+  /* ---------- 尺寸档位：圆角（终表 8 档，按角色）----------
+     4 方正内件 / 6 小控件 / 7 控件（demo）/ 8 品牌砖（demo）/ 10 小容器浮层 / 12 卡片面板（demo）/ 14 大卡弹窗 / 999 胶囊。 */
+  --radius-4:4px; --radius-6:6px; --radius-7:7px; --radius-8:8px; --radius-10:10px; --radius-12:12px; --radius-14:14px; --radius-999:999px;
 
   /* ---------- 尺寸档位：描边宽 ----------
      1px 是全站最多的描边，给个短名 --hair；其余按值。 */
@@ -211,12 +218,12 @@
      系统字体里就有等宽，不用外链字体（CSP 是 font-src 'self' data:）。 */
   --font-mono:"Geist Mono", ui-monospace, "Cascadia Mono", Consolas, "SFMono-Regular", Menlo, monospace;
 
-  /* 侧栏轨道宽：两个形态 —— 满 232px / 窄 56px。
+  /* 侧栏轨道宽：两个形态 —— 满 208px（demo）/ 窄 56px。
      展开时 sidebar.js 把同名变量写在 documentElement 的行内样式上覆盖它，
      #app / 悬浮球 / lightbox 都读这一枚 —— 所以它必须是令牌，不能只活在 CSS 的兜底值里。
      `--sbw-full` 是「满」那一态的宽度（窄窗浮层时也用它 —— 那是盖在内容上的一整条）。 */
-  --shell-px:var(--sp-32); --card-w:248px; --card-gap:var(--sp-16);
-  --sbw:56px; --sbw-full:232px; --sb-sub-top:var(--sz-head);
+  --shell-px:var(--sp-28); --card-w:248px; --card-gap:var(--sp-16);
+  --sbw:56px; --sbw-full:208px; --sb-sub-top:var(--sz-head);
 }
 
 /* ---------- 深色主题：由浅色基色**现算**，不手写第二份色值 ----------
@@ -230,7 +237,7 @@
 html[data-theme="dark"] {
   color-scheme: dark;
   /* 亮度梯子 + 彩度衰减/增益：推导实测（2026-12-22）bg #09090a / panel #0f0f10 /
-     panel2 #151518 / line #202023 / line2 #2c2c30 / side #0c0c0f / txt #f4f5f6 /
+     panel2 #151518 / line #202023 / line2 #2c2c30 / side = panel #0f0f10 / txt #f4f5f6 /
      sub #8a8f98 / faint #5f646d / acc #7688ff / pri #5762c9 / ok #52ce83 /
      warn 约 #e8b93e 族 / err #f2574c —— 落 BTC2 安静深色区间，不写第二份色值。 */
   --bg: oklch(from var(--bg-base) 0.139 calc(c * 2.2) h);
@@ -238,7 +245,7 @@ html[data-theme="dark"] {
   --panel2: oklch(from var(--panel2-base) 0.196 calc(c * 2.3) h);
   --line: oklch(from var(--line-base) 0.243 calc(c * 1.6) h);
   --line2: oklch(from var(--line2-base) 0.293 calc(c * 1.4) h);
-  --side: oklch(from var(--side-base) 0.155 calc(c * 1.5) h);
+  --side: oklch(from var(--side-base) 0.168 calc(c * 2) h); /* 与 --panel 同推导：深色侧栏 = panel */
   --txt: oklch(from var(--txt-base) 0.970 calc(c * 0.4) h);
   --sub: oklch(from var(--sub-base) 0.649 calc(c * 1.2) h);
   --faint: oklch(from var(--faint-base) 0.502 calc(c * 1.25) h);
@@ -269,7 +276,7 @@ html[data-palette="teal"] { --acc-base:#0b5f58; --pri-base:#0f766e; }
 html[data-palette="berry"] { --acc-base:#a61e4d; --pri-base:#b81e55; }
 html[data-palette="amber"] { --acc-base:#82550c; --pri-base:#9c620f; }
 
-@media (max-width: 760px) { :root { --shell-px:var(--sp-16); --card-gap:var(--sp-8); } }
+@media (max-width: 760px) { :root { --shell-px:var(--sp-14); --card-gap:var(--sp-8); } }
 @media (prefers-reduced-motion: reduce) {
   /* 转圈与脉冲保留周期：归零会让加载指示静止成一截弧，失去「在动」的信号。 */
   :root { --dur-120:0ms; --dur-180:0ms; --dur-280:0ms; }

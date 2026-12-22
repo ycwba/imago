@@ -306,7 +306,7 @@ function createApiCore(S) {
   const ERROR_HINT = [
     [/PROMPT_COMPILER|PROMPT_OPTIMI|prompt compiler/i, '提示词编译服务出错，未扣费；稍后重试'],
     [/需要检查|需人工|under review/i, '提交被拦，过会儿再试'],
-    [BALANCE_RE, '平台账户余额/额度不够，先到「用量与余额」页看看余额'],
+    [BALANCE_RE, '平台账户余额/额度不够，先到「用量」页看看余额'],
     [/rate limit|too many|频繁|429/i, '请求太频繁，等几十秒再试'],
     [/unauthorized|invalid.*(api|token|key)|401/i, '密钥无效或过期：到「设置」重新填这把密钥'],
     [/forbidden|403|permission/i, '这把密钥没有该接口权限：账号可能未开通'],
