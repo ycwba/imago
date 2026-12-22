@@ -35,16 +35,17 @@ const DEFS = [
   /^\s*(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s+)?function\b/gm,
   /\bwindow\.([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:function\b|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>)/g,
 ];
-/* 导演台 engine 层、数据层 data-hub/、本机资产层 local-assets/ 与组合根 app/ 各算**一个文件**：
+/* 导演台 engine 层、数据层 data-hub/、本机资产层 local-assets/、组合根 app/ 与工作台 workbench/ 各算**一个文件**：
    engine.js 按域机械拆进 engine/*.js、data-hub.js 按域机械拆进 data-hub/*.js、
    local-assets-store.js 按域机械拆进 local-assets/*.js、app.js 拆进 app/*.js 与
-   routes/dispatch.js（只搬函数不改逻辑）。搬出去一份就计
+   routes/dispatch.js、workbench.js 按域机械拆进 workbench/*.js（只搬函数不改逻辑）。搬出去一份就计
    一份新的，等于「拆得越干净越有罪」—— 数的是重复实现，不是文件数。层**内部**真长出
    第二份由 tests/scope-guards.cjs 与人工走查管，这一条只守跨层。 */
 const bucketOf = rel => rel.startsWith('web/director/engine/') ? 'web/director/engine.js'
   : rel.startsWith('server/data-hub/') ? 'server/data-hub.js'
   : rel.startsWith('server/local-assets/') ? 'server/local-assets-store.js'
-  : rel.startsWith('server/app/') || rel === 'server/routes/dispatch.js' ? 'server/app.js' : rel;
+  : rel.startsWith('server/app/') || rel === 'server/routes/dispatch.js' ? 'server/app.js'
+  : rel.startsWith('web/ui/workbench/') ? 'web/ui/workbench.js' : rel;
 function scan() {
   const map = new Map();
   for (const f of files) {

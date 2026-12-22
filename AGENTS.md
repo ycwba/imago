@@ -74,6 +74,9 @@ web/
   render/                 预编译 render 函数（工具生成，不手改）
   ui/                     ui / forms / net / store / kv / toast / datasync / skills / workbench /
                           sidebar / badge-state / raw-request / asset-mention / index
+  ui/workbench.js         Wb 门面（ESM，只装配）：实现按域在 ui/workbench/（base / history /
+                          filter / viewport / vframe / thumbs / detail / actions / cards /
+                          poller / pager / split / lightbox），needs 补载一枚、chunk 预取域文件
   domain/                 api / assetlib / gen-forms / asset-transfer / export-dir / export-formats /
                           local / capabilities / text-ai / gen-rules / fav / prompt-log / asset-picker /
                           ai-find / chars / ident / asset-ref / identity / semantic / asr / search /

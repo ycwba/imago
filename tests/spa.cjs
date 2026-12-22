@@ -482,7 +482,11 @@ const residentBytes = resident.reduce((a, s) => a + (fs.existsSync(path.join(roo
        safeHref 进 ui.js（全站弹窗/链接共用一份），Net 超时罩正文与重试策略、
        DataSync 存储广播与强刷脏检查、轮询看门狗都在首屏常驻件里，没有按需拆载落点；
        同批预取改分档、助手空闲不再装 needAll 并集（那是运行时字节，不进这张表）。
-       实跑 27 枚 / 968004 字节（登记上限 27 枚 / 970000）。 */
+       实跑 27 枚 / 968004 字节（登记上限 27 枚 / 970000）。
+     ·  +674B（2026-12-22，workbench 按域拆分）：涨的只有常驻的 routes.js——chunk 点名
+       workbench 门面与 13 枚域文件预取字节、补载器按 module 挂门面；域文件本身走
+       needs/chunk 按需补载、不常驻 shell.html，枚数不变。实跑 27 枚 / 969568 字节
+       （登记上限 27 枚 / 970000 不变）。 */
 const FIRST_SCREEN_MAX_SCRIPTS = 27, FIRST_SCREEN_MAX_BYTES = 970000;
 ok(`首屏同步脚本 ${resident.length} 枚 / ${(residentBytes / 1024).toFixed(0)}KB 不超登记（${FIRST_SCREEN_MAX_SCRIPTS} 枚 / ${(FIRST_SCREEN_MAX_BYTES / 1024).toFixed(0)}KB）`,
   resident.length <= FIRST_SCREEN_MAX_SCRIPTS && residentBytes <= FIRST_SCREEN_MAX_BYTES,

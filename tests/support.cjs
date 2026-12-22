@@ -335,7 +335,10 @@ function layerViolations(opts = {}) {
         if (isInfra(name, dl)) continue;                    // 全站基础设施面不算跨层依赖（理由见上）
         const n = faceReads(src, name);
         if (!n) continue;
-        const id = f + ' → ' + name + ' [' + dl + ']';
+        /* workbench.js 按域拆进 web/ui/workbench/ 后仍是同一个组件：违例身份按门面文件计，
+           登记表与上限不变（拆文件不改跨层引用总数）。 */
+        const owner = f.startsWith('web/ui/workbench/') ? 'web/ui/workbench.js' : f;
+        const id = owner + ' → ' + name + ' [' + dl + ']';
         current[id] = (current[id] || 0) + n;
       }
     }

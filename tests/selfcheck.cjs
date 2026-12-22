@@ -174,7 +174,7 @@ group('§5b AI 动作按钮只有一份画法');
     /class="fb-ai"/.test(read('web/domain/ai-find.js'))
     && uiSrc.filter(s => /class="fb-ai"/.test(s)).length === 1);
   ok('搜索条没有单独的「搜索」按钮：回车 / 失焦搜，清空即取消筛选', (() => {
-    const wb = read('web/ui/workbench.js');
+    const wb = read('web/ui/workbench/filter.js');
     return !/GO_LABEL/.test(wb) && !/data-fb="go"/.test(wb)
       && /addEventListener\('blur'/.test(wb) && /applyQ\(''\)/.test(wb)
       && !['web/pages/assets.js', 'web/pages/studio.js'].some(f => /go:\s*true/.test(read(f)))
@@ -371,7 +371,7 @@ ok('别名表由代理现给（开机快照 + 列表批量问），浏览器不�
 /* 轮询器要写明自己属于哪一页（公共件按路由判前台，切走就停）。这一页的路由文件名已经
    收成一个常量，两种写法都算「点了名」。 */
 ok('轮询器按路由可见性暂停', /page: 'director\.html'/.test(frag) && /page:\s*('studio\.html'|PAGE_FILE)/.test(read('web/pages/studio.js'))
-  && /page:\s*('assets\.html'|PAGE_FILE)/.test(read('web/pages/assets.js')) && /r\.file !== page/.test(read('web/ui/workbench.js')));
+  && /page:\s*('assets\.html'|PAGE_FILE)/.test(read('web/pages/assets.js')) && /r\.file !== page/.test(read('web/ui/workbench/poller.js')));
 ok('关标签前多页钩子都跑 + 导演台同步救生包', /__spaRegister/.test(core)
   && /__spaRegister\(window\.__spaFlush/.test(frag) && /dir_ws_unload/.test(frag)
   && /__spaRegister\(window\.__spaFlush/.test(read('web/pages/settings.js')));

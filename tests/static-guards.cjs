@@ -64,7 +64,15 @@ const G3_EMPTY_CATCH = [
   { file: 'web/domain/assetlib.js', max: 7, why: '存量：AssetLib 列表归一化吞错的一批（拆出后只剩列表层与费用）' },
   { file: 'web/pages/settings.js', max: 21, why: '存量：设置页读盘/探测吞错的一批' },
   { file: 'web/pages/studio.js', max: 23, why: '存量：工作台吞错的一批' },
-  { file: 'web/ui/workbench.js', max: 21, why: '存量：灯箱/工作台吞错的一批' },
+  { file: 'web/ui/workbench.js', max: 1, why: '存量：门面尾巴可见性切换吞错一处（原 workbench.js 21 处随拆分分到各域，合计不变）' },
+  { file: 'web/ui/workbench/thumbs.js', max: 9, why: '存量：随缩略图域从 workbench.js 原样搬来的一批（拆文件不改行为）' },
+  { file: 'web/ui/workbench/lightbox.js', max: 3, why: '存量：随灯箱域从 workbench.js 原样搬来的一批（拆文件不改行为）' },
+  { file: 'web/ui/workbench/pager.js', max: 2, why: '存量：随分页域从 workbench.js 原样搬来的一批（拆文件不改行为）' },
+  { file: 'web/ui/workbench/viewport.js', max: 2, why: '存量：随视口域从 workbench.js 原样搬来的一批（拆文件不改行为）' },
+  { file: 'web/ui/workbench/cards.js', max: 1, why: '存量：随卡片域从 workbench.js 原样搬来的一处（拆文件不改行为）' },
+  { file: 'web/ui/workbench/detail.js', max: 1, why: '存量：随详情域从 workbench.js 原样搬来的一处（拆文件不改行为）' },
+  { file: 'web/ui/workbench/poller.js', max: 1, why: '存量：随轮询域从 workbench.js 原样搬来的一处（拆文件不改行为）' },
+  { file: 'web/ui/workbench/split.js', max: 1, why: '存量：随分栏域从 workbench.js 原样搬来的一处（拆文件不改行为）' },
   { file: 'web/ui/forms.js', max: 12, why: '存量：随表单族从 ui.js 原样搬来的一批（拆文件不改行为，逐处补原因或显式处理）' },
   { file: 'web/domain/local.js', max: 15, why: '存量：本机资产读盘吞错的一批' },
   { file: 'web/domain/api.js', max: 14, why: '存量：取数/媒体地址层吞错的一批（从 assetlib.js 拆出）' },
@@ -101,7 +109,7 @@ const G3_EMPTY_CATCH = [
 const G4_BARE_HEX = [
   { file: 'web/domain/asset-transfer.js', max: 1, why: 'canvas 导出前置底色 fillStyle="#fff"（asset-transfer.js:21）：2D 上下文拿不到 var()，要的是「导出必须白底」这个事实' },
   { file: 'web/media-export.js', max: 2, why: '离线导出的 canvas 2D：闪白转场的 fillStyle 与字幕描边的 fillStyle（canvas 拿不到 var()，导出的画面字节必须与主题无关）' },
-  { file: 'web/ui/workbench.js', max: 1, why: '缩略图铺底 fillStyle="#000"（workbench.js:1055）：同上，canvas 不认 CSS 变量' },
+  { file: 'web/ui/workbench/thumbs.js', max: 1, why: '缩略图铺底 fillStyle="#000"：同上，canvas 不认 CSS 变量（随缩略图域从 workbench.js 搬来）' },
 ];
 
 /* G5 `_ddRebuild`：Dropdowns 的私有物，页面侧一次都不该用。现状 0 处 —— 表必须是空的，
@@ -762,7 +770,7 @@ function commentSources() {
 /* G24 公共件之外不许手写「滚动位存取对」：同一个函数里把 scrollTop/scrollLeft 读进局部变量、
    又 innerHTML / replaceChildren 整片重画、再把读数原样写回 —— 重画换掉子树之后容器可滚上限
    已经变了，同步回写会被钳在旧上限上，表现是「点一下按钮，那一格跳回顶部」。
-   要还滚动位走公共件 Wb.viewport.keep(el, fn)（web/ui/workbench.js，锚点还原），
+   要还滚动位走公共件 Wb.viewport.keep(el, fn)（web/ui/workbench/viewport.js，锚点还原），
    它是全站唯一允许这么写的地方。故意的跳位（翻页滚回页首那种「写 0」）没有读、不构成对；
    贴底跟随（写 scrollHeight）、双块同步滚（A.scrollTop = B.scrollTop）读数不进变量，也不构成对。
    探测器按函数做词法近似：只认 function 声明与带大括号的箭头函数体；对象字面量里的方法简写
@@ -770,7 +778,7 @@ function commentSources() {
    这两类由浏览器判据 tests/e2e/viewport-clicks.cjs 的真点真量兜住。
    这张表与 G1 / G5 同族：必须保持为空，出现任何一条都是新的手写复刻。 */
 const G24_SCROLL_PAIR = [];
-const G24_EXEMPT = /(?:^|[\\/])ui[\\/]workbench\.js$/;
+const G24_EXEMPT = /(?:^|[\\/])ui[\\/]workbench[\\/]viewport\.js$/;
 function g24FnRanges(code) {
   const out = [];
   const re = /(?:\bfunction\b[^{]*|=>)\s*\{/g;

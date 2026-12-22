@@ -19,6 +19,11 @@
     PT = 'web/domain/prompt-tools.js', PB = 'web/domain/polish-bi.cjs', PL = 'web/domain/prompt-log.js',
     W = 'web/ui/workbench.js', CH = 'web/domain/chars.js', EF = 'web/domain/export-formats.js',
     RR = 'web/ui/raw-request.js', MB = 'web/media-backend.js';
+  /* workbench 门面是 ESM、域文件在 web/ui/workbench/：chunk 点名门面与域文件预取字节
+     （modulepreload 不执行），补载仍走 needs 的 W 一枚；不点名就是门面→域文件两段串。 */
+  const WB = ['./ui/workbench.js'].concat(
+    ['base', 'history', 'filter', 'viewport', 'vframe', 'thumbs', 'detail', 'actions',
+     'cards', 'poller', 'pager', 'split', 'lightbox'].map(n => './ui/workbench/' + n + '.js'));
   /* `short`：窄形态（56px）下压在图标下面的**两字短标签**。
      窄形态里也要认得出每一项，所以短标签常驻、不靠悬停才知道这一项是什么。
      它必须和 `label` 放在同一张表里 —— 侧栏不许另抄一份（改了页面名忘了改短标签，
@@ -26,33 +31,33 @@
      不进侧栏的那一行（设置）没有 `short`：它在左下角是一整行横排的「图标 + 全名」，窄形态只留图标。 */
   const pages = [
     { file: 'director.html', id: 'director', label: '导演台', short: '导演', ic: 'film', title: '导演台', src: './director/index.js', root: '.director-page',
-      chunk: ['./director/engine.js', './render/director.js', './director/media.js', './director/style-scope.js'],
+      chunk: [...WB, './director/engine.js', './render/director.js', './director/media.js', './director/style-scope.js'],
       scripts: [RR, MB],
       needs: [C, T, P, D, S, PB, PL, W, CH, EF] },
     { file: 'studio.html', id: 'studio', label: '工作台', short: '工作', ic: 'sparkles', title: '工作台', aiLabel: '工作台（视频 / 图像 / 音频）', src: './pages/studio.js', root: '.studio-page',
       css: 'web/styles/spa-studio.css',
-      chunk: ['./render/studio.js', './pages/studio/cross-col.js', './pages/studio/split.js', './pages/studio/videofill.js', './ui/index.js'],
+      chunk: [...WB, './render/studio.js', './pages/studio/cross-col.js', './pages/studio/split.js', './pages/studio/videofill.js', './ui/index.js'],
       scripts: [RR],
       needs: [C, T, P, D, S, PT, PB, PL, W, CH] },
     { file: 'chars.html', id: 'chars', label: '素材库', short: '素材', ic: 'users', title: '素材库', src: './pages/chars.js', root: '.chars-page',
       css: 'web/styles/spa-chars.css',
-      chunk: ['./render/chars.js', './pages/chars/pane.js'],
+      chunk: [...WB, './render/chars.js', './pages/chars/pane.js'],
       needs: [C, T, P, D, S, PB, PL, W, CH] },
     { file: 'favorites.html', id: 'favorites', label: '我的收藏', short: '收藏', ic: 'star', title: '我的收藏', src: './pages/favorites.js', root: '.fav-page',
       css: 'web/styles/spa-pages.css',
-      chunk: ['./render/favorites.js', './ui/index.js'],
+      chunk: [...WB, './render/favorites.js', './ui/index.js'],
       needs: [D, PL, W] },
     { file: 'assets.html', id: 'assets', label: '资产库', short: '资产', ic: 'box', title: '资产库', src: './pages/assets.js', root: '.assets-page',
       css: 'web/styles/spa-assets.css',
-      chunk: ['./render/assets.js', './ui/index.js'],
+      chunk: [...WB, './render/assets.js', './ui/index.js'],
       needs: [T, D, PB, PL, W] },
     { file: 'usage.html', id: 'usage', label: '用量与余额', short: '用量', ic: 'chart', title: '用量与余额', src: './pages/usage.js', root: '.usage-page',
       css: 'web/styles/spa-usage.css',
-      chunk: ['./render/usage.js'],
+      chunk: [...WB, './render/usage.js'],
       needs: [T, D, PB, W] },
     { file: 'settings.html', id: 'settings', label: '设置', ic: 'gear', title: '设置', nav: false, src: './pages/settings.js', root: '.settings-page',
       css: 'web/styles/spa-settings.css',
-      chunk: ['./render/settings.js', './pages/settings/accounts.js'],
+      chunk: [...WB, './render/settings.js', './pages/settings/accounts.js'],
       needs: [C, T, P, D, PB, PL, W, CH] }
   ];
 
@@ -114,6 +119,8 @@
          不让 resolve 之后轮询还在跑、甚至再 reject 一次。 */
     } else {
       const s = document.createElement('script');
+      /* workbench 门面是 ESM：按 module 挂，load 在整图求值后才发，Wb 完整契约不变。 */
+      if (src === 'web/ui/workbench.js') s.type = 'module';
       s.src = src;
       s.onload = done;
       s.onerror = () => { s.remove(); purgePending(); };

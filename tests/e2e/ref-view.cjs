@@ -25,14 +25,7 @@ const h = require('./harness.cjs');
         s.onload = res; s.onerror = rej;
         document.head.appendChild(s);
       });
-      if (!window.Wb) {
-        await new Promise((res, rej) => {
-          const s = document.createElement('script');
-          s.src = 'web/ui/workbench.js';
-          s.onload = res; s.onerror = rej;
-          document.head.appendChild(s);
-        });
-      }
+      if (!window.Wb) await window.__spaLoadScript('web/ui/workbench.js', () => window.Wb);
       const mk = paint => {
         const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 640;
         const g = cv.getContext('2d'); paint(g);
