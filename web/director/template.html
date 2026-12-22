@@ -361,7 +361,7 @@
      以前整列换成「历史 + 素材」—— 左栏在两态里答的是两个完全不同的问题，
      剪辑时想换一镜都找不到列表（用户点名：左右栏功能区分）。 */
   .col-left.editing > .add-scene, .col-left.editing > .gen-all { display: none; }
-  .col-left.editing .left-head #scriptEditBtn, .col-left.editing .left-head #scriptBtn { display: none; }
+  .col-left.editing .left-head #scriptEditBtn, .col-left.editing .left-head #scriptBtn, .col-left.editing .left-head #genUndoBtn { display: none; }
   #editLeft { display: none; }
   .col-left.editing > #editLeft { display: block; flex: 0 0 auto; max-height: 42%; overflow-y: auto; overflow-x: hidden;
     border-top: var(--hair) solid var(--line); background: var(--panel2); }
@@ -1290,6 +1290,7 @@
   <div class="col col-left">
     <div class="left-head">
       <b>分镜 <span id="scCount">0</span></b>
+      <button class="script-btn sec" id="genUndoBtn" title="撤销（Ctrl/⌘+Z）"><span data-icon="undo" data-size="13"></span> 撤销</button>
       <button class="script-btn sec" id="scriptEditBtn" title="台词在剪辑右栏「台词」那一档改"><span data-icon="docTab" data-size="13"></span> 剧本</button>
       <button class="script-btn" id="scriptBtn" title="AI 分镜：新剧情直接拆；对着现有分镜说一句就改（可改可加）"><span data-icon="docTab" data-size="13"></span> 拆分镜</button>
     </div>

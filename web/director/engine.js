@@ -559,7 +559,7 @@ function undo() {
     setStatus('<span class="err">撤销失败：这份快照没能恢复，工作区保持原样</span>');
     return;
   }
-  setStatus('<span class="ok">✓ 已撤销</span>');
+  setStatus('<span class="ok">✓ 已撤销（Ctrl/⌘+Shift+Z 重做）</span>');
 }
 function redo() {
   settlePendingEdit(historyFinalizePending());
@@ -577,6 +577,19 @@ function redo() {
   }
   setStatus('<span class="ok">✓ 已重做</span>');
 }
+/* 必要快捷键（「必要快捷键清单」唯一口径）：导演台在前台时
+   Ctrl/⌘+Z 撤销、Ctrl/⌘+Shift+Z 与 Ctrl/⌘+Y 重做。输入框 / 文本域 / 下拉 /
+   contentEditable 聚焦时不劫持，撤销归输入框自身。 */
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const act = window.__spaActivity;
+  if (act && act.visible && !act.visible('director.html')) return;
+  const t = e.target;
+  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''))) return;
+  const k = String(e.key || '').toLowerCase();
+  if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+  else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redo(); }
+});
 
 /* 候选时长（镜头行 / 总时长 / 各域共用的退路）：候选自带时长优先，退镜头声明，再退 5 秒。 */
 const candDur = (c, sh) => Math.max(0.1, Number(c && c.duration) || Number(c && c.dur)
@@ -1372,7 +1385,7 @@ function setStatus(t) {
    这里只留接线（这一域不交名字回来）。proj / REG 走访问器。 */
 createToolbar({
   $, REGOf: () => REG, aiStoryboard, allShots, beginEdit, cfg, feedScenePics, filmEdited, newShot,
-  placeScenesInto, projOf: () => proj, renderAll, reportScenePics, scheduleSave, setStatus, uid,
+  placeScenesInto, projOf: () => proj, renderAll, reportScenePics, scheduleSave, setStatus, uid, undo,
 }, document, window);
 /* 批量生成：所有「还没真正生成过」的镜头一起提交（并发，不再一镜一镜排队等）
    注意筛选条件是「没有非草稿候选」而不是「没有候选」——新建镜头默认带一条 draft 占位，

@@ -91,8 +91,8 @@
           + '" data-t="' + t[0] + '" aria-pressed="' + (i === 0) + '">' + t[1] + '</button>';
       }).join('')
       + '<div class="lb-ann-sep"></div>'
-      + '<button type="button" class="ghost mini" data-act="undo" disabled>撤销</button>'
-      + '<button type="button" class="ghost mini" data-act="redo" disabled>重做</button>'
+      + '<button type="button" class="ghost mini" data-act="undo" title="撤销（Ctrl/⌘+Z）" disabled>撤销</button>'
+      + '<button type="button" class="ghost mini" data-act="redo" title="重做（Ctrl/⌘+Y）" disabled>重做</button>'
       + '<button type="button" class="ghost mini" data-act="clear">清空</button>';
 
     var list = document.createElement('div');
@@ -191,7 +191,7 @@
         return '<div class="lb-ann-row' + (a.id === st.sel ? ' is-sel' : '') + '" data-id="' + escAnn(a.id) + '">'
           + '<span class="lb-ann-num">' + a.n + '</span>'
           + '<span class="lb-ann-txt">' + escAnn(a.text || '还没写改成什么') + '</span>'
-          + '<button type="button" class="lb-ann-del" data-del="' + escAnn(a.id) + '" title="删除这条批注">×</button></div>';
+          + '<button type="button" class="lb-ann-del" data-del="' + escAnn(a.id) + '" title="删除这条批注（Delete）">×</button></div>';
       }).join('') : '<div class="lb-ann-empty">图上点一下，加第一条批注</div>';
       list.querySelector('.lb-ann-count').textContent = String(doc.items.length);
       tools.querySelector('[data-act="undo"]').disabled = !st.undo.length;
@@ -351,9 +351,23 @@
       else if (e.key === 'Escape') { e.preventDefault(); hideInline(); }
     });
 
+    /* 必要快捷键（「必要快捷键清单」唯一口径）：Ctrl/⌘+Z 撤销、
+       Ctrl/⌘+Shift+Z 与 Ctrl/⌘+Y 重做、Delete/Backspace 删选中批注。
+       输入框/文本域/下拉/contentEditable 聚焦时不劫持。 */
     var onKey = function (e) {
-      if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
-      if (e.key === 'Escape') {
+      if (e.target && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName || ''))) return;
+      var mod = (e.ctrlKey || e.metaKey) && !e.altKey;
+      var k = String(e.key || '').toLowerCase();
+      if (mod && k === 'z') {
+        e.preventDefault(); e.stopPropagation();
+        if (e.shiftKey) redoAnn(); else undoAnn();
+      } else if (mod && k === 'y') {
+        e.preventDefault(); e.stopPropagation(); redoAnn();
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && !e.ctrlKey && !e.metaKey && !e.altKey && st.sel) {
+        e.preventDefault(); e.stopPropagation();
+        removeAnnot(st.sel);
+        st.sel = ''; hideInline();
+      } else if (e.key === 'Escape') {
         /* 输入框里的 Esc 已自己吃掉；这里只保存退出编辑态，不拦公共灯箱关窗 */
         finishAnnot(true);
       }

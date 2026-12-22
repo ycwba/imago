@@ -1830,17 +1830,41 @@ export function createEdit(E, document, window) {
     if (ctxInfo && !d) ctxInfo.time = time;
   }
 
+  /* 必要快捷键（「必要快捷键清单」唯一口径）：空格播放/暂停、
+     ←/→ 移播放头（Shift 一秒、否则一帧，长按连发）、Delete/Backspace 删选中片段；
+     Esc 退层照旧。输入框/文本域/下拉/contentEditable 聚焦时不劫持；
+     工具单键（M/[/]/+/-、Ctrl+B/D/M 等）不恢复。 */
   function onKeyDoc(e) {
     if (!host || !host.isConnected) return;
     try {
       if (!window.__spaActivity || !window.__spaActivity.visible('director.html')) return;
     } catch (err) { return; }
-    if (e.key !== 'Escape') return;
     const ae = document.activeElement;
-    if (ae && ae.closest && ae.closest('input,textarea,select,[contenteditable]')) return;
-    if (ctxInfo) { closeCtx(); return; }
-    if (panelOpen) { panelOpen = false; paintPanel(); return; }
-    if (Timeline.mode() !== 'select') Timeline.setMode('select');
+    if (ae && (ae.isContentEditable || (ae.closest && ae.closest('input,textarea,select,[contenteditable]')))) return;
+    const k = e.key;
+    if (k === 'Escape') {
+      if (ctxInfo) { closeCtx(); return; }
+      if (panelOpen) { panelOpen = false; paintPanel(); return; }
+      if (Timeline.mode() !== 'select') Timeline.setMode('select');
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (k === 'Delete' || k === 'Backspace') {
+      if (e.repeat) return;
+      e.preventDefault(); deleteSelected(); return;
+    }
+    if (k === ' ' || k === 'Spacebar') {
+      if (e.repeat) return;
+      /* 焦点在按钮上时空格归按钮激活（无障碍），不抢成播放/暂停。 */
+      if (e.target && e.target.closest && e.target.closest('button')) return;
+      e.preventDefault(); if (Play) Play.toggle(); return;
+    }
+    if (k === 'ArrowLeft' || k === 'ArrowRight') {
+      e.preventDefault();
+      const dir = k === 'ArrowLeft' ? -1 : 1;
+      const step = e.shiftKey ? 1 : 1 / 30;
+      Timeline.seekTo(Math.max(0, Timeline.playhead() + dir * step));
+    }
   }
 
   /* ---------------- 绑定与对外面 ---------------- */

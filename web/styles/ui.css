@@ -1920,8 +1920,6 @@ button.phead-chip { cursor: pointer; font-size: var(--fs-12); }button.phead-chip
 .asset-slot .maskbadge { position: absolute; top: var(--sp-4); left: var(--sp-4); padding: 0 var(--sp-4);
   border-radius: var(--radius-999); background: var(--acc-tint-18); color: var(--acc);
   font-size: var(--fs-11); line-height: var(--sz-chip); pointer-events: none; }
-/* 命令面板条目的悬停反馈（此前只有键盘选中态有样子，鼠标党悬停无任何变化） */
-
 /* ---------- 「生成全部分镜」统一配置 / 逐镜配置：布局整理 ----------
    第一行：型号池 · 模式；第二行：配置条（独占一行）；高级区再独占一行、网格排列。
    以前配置条与型号池挤在同一个 flex 行里且 align-items:center，

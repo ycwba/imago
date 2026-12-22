@@ -23,9 +23,12 @@ export function createToolbar(E, document, window) {
     scheduleSave,
     setStatus,
     uid,
+    undo,
   } = E;
 
 /* ---------- 工具栏事件 ---------- */
+/* 生成态撤销按钮：与 Ctrl/⌘+Z 同一份 undo 实现（剪辑态走时间线工具条那颗，此颗隐藏）。 */
+$('genUndoBtn').onclick = () => undo();
 $('addScene').onclick = () => {
   const sc = { id: uid(), name: `场景 ${projOf().scenes.length + 1}`, shots: [newShot()] };
   projOf().scenes.push(sc); projOf().curScene = projOf().scenes.length - 1; projOf().curShot = 0;

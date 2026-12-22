@@ -39,6 +39,8 @@ const rel = p => path.relative(root, p).replace(/\\/g, '/');
 /* ① 已删的说明行 / 点按指引：整个 web 层（含注释）都不该再出现 —— 注释只写当前事实。 */
 const BANNED = [
   'comboScopeNote', 'modeHead', 'CommandPalette', '命令面板',
+  /* 已删快捷键不恢复（必要快捷键清单唯一口径）：命令面板唤起、侧栏/助手开合、导演台工具组合键的键名标注不许回归。 */
+  'Ctrl/Cmd+K', 'Ctrl/⌘+K', 'Ctrl/⌘+\\', 'Ctrl/⌘+/', 'Ctrl/⌘+B', 'Ctrl/⌘+D', 'Ctrl/⌘+M',
   '放哪一批素材就是哪一种请求', '这一档收：', '换模式只改', '点这里', '点击选择',
 ];
 /* ② 数量句两头写死：`已有 3 / 9`（max 不来自声明）。动态的 `已有 ${n} / ${max}` 与

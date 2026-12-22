@@ -164,7 +164,7 @@
           <button type="button" class="ghost" data-act="follow">${icon('sparkles', 13)} ${InlinePolish.FOLLOW.again}</button>
         </div>` : ''}
         <div class="pinl-ft">
-          <button type="button" class="pri" data-act="apply">${window.esc(o.applyLabel || '替换原提示词')}</button>
+          <button type="button" class="pri" data-act="apply" title="Ctrl/⌘+Enter 提交">${window.esc(o.applyLabel || '替换原提示词')}</button>
           ${o.onReask ? '<button type="button" class="ghost" data-act="reask">' + icon('sparkles', 13) + ' 改回答</button>' : ''}
           <button type="button" class="ghost" data-act="retry">${icon('refresh', 13)} 重新润色</button>
           <button type="button" class="ghost" data-act="close">放弃</button>
@@ -245,6 +245,8 @@
         window.InlinePolish.clear(host);
       }
       applyBtn.onclick = apply;
+      /* 必要快捷键：润色面板 Ctrl/⌘+Enter 提交（走 click，busy 时按钮 disabled 不重复提交）。 */
+      ta.onkeydown = e => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === 'Enter') { e.preventDefault(); applyBtn.click(); } };
       el.querySelector('[data-act="close"]').onclick = () => { if (o.onClose) o.onClose(); window.InlinePolish.clear(host); };
       const reask = el.querySelector('[data-act="reask"]');
       if (reask) reask.onclick = () => { if (o.onReask) o.onReask(); };
@@ -358,7 +360,7 @@
         ${o.intro ? `<div class="pinl-note" style="display:block">${window.esc(o.intro)}</div>` : ''}
         <div class="pinl-qs"></div>
         <div class="pinl-ft">
-          <button type="button" class="pri" data-act="go">${window.esc(o.submitLabel || '按回答继续润色')}</button>
+          <button type="button" class="pri" data-act="go" title="Ctrl/⌘+Enter 提交">${window.esc(o.submitLabel || '按回答继续润色')}</button>
           <button type="button" class="ghost" data-act="skip">${window.esc(o.skipLabel || '跳过，直接润色')}</button>
           <span class="pinl-len"></span>
         </div>
@@ -424,6 +426,11 @@
         return v ? (q.q + ' → ' + v) : (q.q + ' → （未回答）');
       }).join('\n');
       goBtn.onclick = () => { goBtn.disabled = true; const t = text(); if (o.onSubmit) o.onSubmit(t); };
+      /* 必要快捷键：问答面板 Ctrl/⌘+Enter 提交。走 click() 而不是直调 onclick：
+         提交后按钮已 disabled，click() 不会再触发，直调会让 onSubmit 跑两遍。 */
+      el.addEventListener('keydown', e => {
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === 'Enter') { e.preventDefault(); goBtn.click(); }
+      });
       el.querySelector('[data-act="skip"]').onclick = () => { if (o.onSkip) o.onSkip(); };
       count();
       return el;
