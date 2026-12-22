@@ -70,7 +70,7 @@ const lazy = loader => defineAsyncComponent({ loader, loadingComponent: ViewLoad
    页面自己的 ESM 图（`src` + 路由表点名的 `chunk`）在进 loader 前就先发了：
    modulepreload 只取字节不执行，执行时机仍由那次 import() 定。needs 补载与 import 求值并行走、
    没有先后依赖 —— needs 的全局没有一处被页面模块在求值期硬读（导演台右栏那枚 ROLE_ZH
-   由 engine/panel.js 改成迟取，用时现查），页面运行后才用到的都带 `window.Capabilities &&` 守卫。
+   由 engine/panel/model.js 改成迟取，用时现查），页面运行后才用到的都带 `window.Capabilities &&` 守卫。
    这一页自己的样式表也从路由表读（`css`）：挂载点只有下面这一处，页面组件里不再各写一句
    `ensureCss`（路径只存一份，预取与真正切页共用的也是这一格）。 */
 const VIEWS = {};

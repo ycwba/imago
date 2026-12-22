@@ -32,13 +32,21 @@ function webSources() {
     .filter(p => !/[\\/]render[\\/]/.test(p) && !/[\\/]vendor[\\/]/.test(p) && !/vue\.runtime/.test(p))
     .sort();
 }
-/* 导演台 engine 层的文件清单：engine.js（状态与接线）+ engine/<域>.js（按域搬出去的函数）。
+/* 导演台 engine 层的文件清单：engine.js（状态与接线）+ engine/<域>.js（按域搬出去的函数）
+   + engine/gen/ 与 engine/panel/ 的子域文件（gen / panel 两域再按域拆的那一层）。
    备份文件 `.pre-<域>` 不是源码，不进这一份。 */
 function engineFiles() {
   const dir = abs('web/director/engine');
   const mods = fs.existsSync(dir)
     ? fs.readdirSync(dir).filter(f => /^[a-z0-9-]+\.js$/.test(f)).sort().map(f => 'web/director/engine/' + f)
     : [];
+  for (const sub of ['gen', 'panel']) {
+    const subDir = path.join(dir, sub);
+    if (fs.existsSync(subDir)) {
+      mods.push(...fs.readdirSync(subDir).filter(f => /^[a-z0-9-]+\.js$/.test(f)).sort()
+        .map(f => 'web/director/engine/' + sub + '/' + f));
+    }
+  }
   return ['web/director/engine.js'].concat(mods);
 }
 /* 钉「engine 这一层只有一份实现」的文本判据读这一份，不读裸 engine.js —— 函数搬进域模块之后

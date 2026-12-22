@@ -174,7 +174,7 @@ async function polishRun(answers) {
     renderPolishPanel(curShot());
   }
 }
-/* 单镜润色的「按镜构造」—— 单镜面板（polishPrompt）与批量「润色全部文案」（gen.js 的
+/* 单镜润色的「按镜构造」—— 单镜面板（polishPrompt）与批量「润色全部文案」（gen/polish.js 的
    runPolishAll）共用这一份：素材清单 / 变量 / 系统提示词 / prep 只有这一处算。
    `original` 是这一轮润的原文（单镜是输入框里那句，批量是那条候选自己的描述）。
    run 与流式落点不在这里：单镜要摆面板、批量自己收字，两家的出口不一样。 */

@@ -33,7 +33,11 @@ ok('G2 圆角 14 只给弹窗 / 浮动面板', !g2.length, g2.join('；'));
 ok('G3 页面样式不重写禁用态透明度', !g3.length, g3.join('；'));
 
 const nativeHits = [];
-for (const f of ['web/director/engine/gen.js', 'web/director/engine/apply.js', 'web/director/engine/panel.js']) {
+/* gen / panel 已按域拆到 engine/gen/ 与 engine/panel/，门面与域文件合看（预期不变）。 */
+const nativeFiles = ['web/director/engine/gen.js', 'web/director/engine/apply.js', 'web/director/engine/panel.js',
+  ...fs.readdirSync(path.join(root, 'web/director/engine/gen')).filter(f => f.endsWith('.js')).map(f => 'web/director/engine/gen/' + f),
+  ...fs.readdirSync(path.join(root, 'web/director/engine/panel')).filter(f => f.endsWith('.js')).map(f => 'web/director/engine/panel/' + f)];
+for (const f of nativeFiles) {
   const s = read(f);
   if (/data-native/.test(strip(s).replace(/removeAttribute\('data-native'\)|select\[data-native\]/g, ''))) nativeHits.push(f);
 }

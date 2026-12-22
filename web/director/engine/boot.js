@@ -105,7 +105,7 @@ if (dirLayout) Wb.split.enable({
   try { Gen.reconcilePendingPics(); } catch (e) { /* 待建占位补不上不影响启动 */ }
   loadCredits();
   // 后台补齐（都不阻塞首屏）
-  Panel.installCapRepaint();   // 一家能力落定就补画一次右栏（实现在 engine/panel.js）
+  Panel.installCapRepaint();   // 一家能力落定就补画一次右栏（实现在 engine/panel/editor.js）
   restoreLocalBlobs().then(() => { try { renderAll(); } catch { /* 首屏重画抛错不打断后面的恢复流程 */ } }).catch(() => {});
   hydrateThumbFrames();        // 上次抽好的缩略图首帧：读出来直接当图片用，不再等视频出画
   healStaleUrls();             // 存过期的签名外链：后台按任务号换新地址并写回工作区

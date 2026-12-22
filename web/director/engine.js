@@ -1120,7 +1120,7 @@ const Media = createMedia({
 }, document, window);
 const { applyRefSyntax, chainSlotOf, compositionOf, filmSize, freshUrl, refTokenize, saveBlob } = Media;
 
-/* Panel域（engine/panel.js）：这一段（7206-9191）搬进模块，这里只留访问器包与一条解构。
+/* Panel域（engine/panel.js 门面，实现按域在 engine/panel/）：这一段（7206-9191）搬进模块，这里只留访问器包与一条解构。
    接线放回区间原位，是让这一层其余代码读到的名字顺序不变；E 里每一位都包成箭头，
    因为建包时后面的 const 还没初始化，直接引用会撞 TDZ（临时死区）。 */
 const Panel = createPanel({
@@ -1164,7 +1164,7 @@ const Panel = createPanel({
   setPolishUI: v => setPolishUI(v),
   renderPolishPanel: (...a) => renderPolishPanel(...a),
   /* 拆分镜 / 改分镜的问答与过程面板（apply 域的状态）：编辑器整列重画后也要按 splitUI 拼回来，
-     与上面那颗润色面板同一个重画钩子位（panel.js 的 renderEditor 尾部先后各调一次）。 */
+     与上面那颗润色面板同一个重画钩子位（panel/editor.js 的 renderEditor 尾部先后各调一次）。 */
   renderSplitPanel: (...a) => renderSplitPanel(...a),
   polishPrompt: (...a) => polishPrompt(...a),
   toDataURL: (...a) => toDataURL(...a),
@@ -1378,7 +1378,7 @@ createToolbar({
    注意筛选条件是「没有非草稿候选」而不是「没有候选」——新建镜头默认带一条 draft 占位，
    按后者判断的话每个新镜头都算「已有候选」，这个按钮就永远点不动了。 */
 const hasRealCandidate = sh => (sh.candidates || []).some(c => c && c.status !== 'draft');
-/* 生成域（engine/gen.js）：分镜提交、平台轮询、自动镜像与「生成全部分镜」的批量调度。
+/* 生成域（engine/gen.js 门面，实现按域在 engine/gen/）：分镜提交、平台轮询、自动镜像与「生成全部分镜」的批量调度。
    这里只把引擎的读写口递进去；轮询器、壳缓存、批次与等待表都由那一份自己持有。
    放在这一段（而不是原来 4359 那个位置）是因为访问器要读的 const 到这里才全部初始化完，
    早一步建包就撞上 TDZ（临时死区）—— 建包时读到的 const 还没值。 */
@@ -1425,7 +1425,7 @@ $('genAll').onclick = async () => {
     Gen.refreshGenAllBtn();
   }
 };
-/* 「润色全部文案」的批量入口（gen.js 的 runPolishAll）。
+/* 「润色全部文案」的批量入口（gen/polish.js 的 runPolishAll）。
    运行中再点 = 停止（那一行的换面归 refreshPolishAllBtn 管，这里只转一手）。 */
 $('polishAll').onclick = () => { Gen.runPolishAll(); };
 /* 导出域（engine/export.js）：成片指纹与导出 / FCPXML / 工程目录。

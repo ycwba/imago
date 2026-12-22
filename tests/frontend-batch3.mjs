@@ -207,7 +207,7 @@ const ok = (c, m) => { n += 1; assert.ok(c, m); };
   /* 存量只减不增：下面这些是已盘点的存量（值来自本机资产号/已转义的上游），
      新增裸拼必须先过 esc/safeHref，不许往表里加。 */
   const ALLOW = new Set([
-    'web/director/engine/gen.js', 'web/director/engine/media.js', 'web/director/engine/panel.js',
+    'web/director/engine/media.js',
     'web/director/engine/render.js', 'web/domain/asset-picker.js', 'web/domain/chars.js',
     'web/features/chat.js', 'web/pages/assets.js', 'web/pages/chars.js', 'web/pages/favorites.js',
     'web/pages/settings.js', 'web/pages/usage.js', 'web/ui/forms.js',

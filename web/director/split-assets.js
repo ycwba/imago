@@ -301,7 +301,7 @@ const SplitAssets = {
   /* 落盘：AI 点的那几张随附图（图号已翻成下标）挂进对应镜头的参考图槽。
      与 `bind` 是并列的两层，不是一回事 —— `bind` 认提示词里的 `@名字`（素材库条目），
      这里认 AI 挑的「图N」（这次拆分镜随附的原始图）；同一个镜头两层各挂各的，
-     闸门都在 panel.js 那一份（`bindShotPics`）。 */
+     闸门都在 panel/refs.js 那一份（`bindShotPics`）。 */
   bindPics(pairs, pics) {
     const r = { n: 0, shots: 0, dup: 0, why: '', unknown: 0 };
     (pairs || []).forEach(pr => {

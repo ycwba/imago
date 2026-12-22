@@ -118,7 +118,7 @@ async function resolveChainFrame(sh, c) {
      确定规则，不随候选数组的排序漂。 */
   const pc = tailCandOf(prev);
   if (pc && pc.lastFrame) return { src: pc.lastFrame, from: '上一镜的结尾画面' };
-  /* 删除中的切片不接（k.deleted 与 panel.js 的 shotKeyframes 同一口径）：用户刚删掉的那张,
+  /* 删除中的切片不接（k.deleted 与 panel/model.js 的 shotKeyframes 同一口径）：用户刚删掉的那张,
      生成循环结束才从数组移除 —— 这几天窗里接它等于把「删了」当「没删」 */
   const kf = ((pc && pc.keyframes) || []).filter(k => k && k.assetId && !k.deleted).pop();
   if (kf) return { src: await assetToDataURL(kf.assetId), from: '上一镜的画面切片' };
@@ -202,7 +202,7 @@ const AT_TAIL = /[，,。.、；;：:！!？?()（）\[\]【】"'“””《》
 const SplitAssets = createSplitAssets({
   BOARD_CTX_SHORT, BOARD_CTX_PROMPT, PICK_SOFT_MAX, RULE_WITHOUT, RULE_WITH, AT_TAIL,
   libIdx, nameKey: window.nameKey, TextAI: window.TextAI,
-  /* 这两位搬进了 panel.js，本层要到 6504 行才把名字接回来；这里直接引用会在建包那一下撞 TDZ
+  /* 这两位搬进了 panel 域（engine/panel/），本层要到 6504 行才把名字接回来；这里直接引用会在建包那一下撞 TDZ
      （导演台整页挂不起来），所以照别处一样包成箭头，等真被调用时再读。
      bindShotPics 同理（E 里已经是箭头，直接递下去即可）。 */
   libPicChoices: (...a) => libPicChoices(...a),

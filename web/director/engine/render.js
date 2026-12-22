@@ -504,7 +504,7 @@ function sortCandidates(sh) {
 /* 平台对象一律来自注册表。**认不出就返回 null**，不兜底到别家 ——
    `Api.prov('video')` 那个兜底是同一个病的另一个实例：它会把「这一条候选属于 A 家」
    悄悄改成「按 B 家的接口去问」，于是轮询拿 B 的字段名读 A 的任务 —— 永远读不到状态。
-   调用方本来都写了 `if (!prov) ...`（engine/gen.js 的 pollOne 那处会标 failed 并说清原因），
+   调用方本来都写了 `if (!prov) ...`（engine/gen/poll.js 的 pollOne 那处会标 failed 并说清原因），
    去掉兜底反而让它们走到本来准备好的那条路上。 */
 function provById(id) {
   if (window.Api && Api.prov) return Api.prov(id);

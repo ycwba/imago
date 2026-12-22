@@ -6,7 +6,7 @@
    ② 「回答是硬约束」的契约写进了两份指令的要求清单（split 第 10 条 / board_edit 第 12 条）；
    ③ split / board_edit / split_follow 仍在 NO_ASK：反问走单独一轮 askPolish，正文指令永不接 ASK_NOTE；
    ④ askPolish 的 focus 真的拼进系统提示词（带 focus 有、不带没有），问答 JSON 能解析出来；
-   ⑤ 接线在位：apply.js 的 splitUI / askRound / renderSplitPanel、engine.js 与 panel.js 的
+   ⑤ 接线在位：apply.js 的 splitUI / askRound / renderSplitPanel、engine.js 与 panel/editor.js 的
      重画钩子、设置页那一档的文案覆盖拆分镜；
    ⑥ 确认弹窗的「按这句再改」：split_follow 契约四处登记（SKILL_CONTRACT / 服务端 CONTRACTS /
      SKILL_VARS / SKILL_SCENES）+ SKILL.md 同步 + 弹窗与两路调用方的接线。 */
@@ -99,9 +99,9 @@ const engineSrc = read('web/director/engine.js');
 assert.ok(/renderSplitPanel: \(\.\.\.a\) => renderSplitPanel\(\.\.\.a\)/.test(engineSrc)
   && /const \{\s*aiStoryboard,\s*renderSplitPanel,/.test(engineSrc),
   'engine.js 没把 renderSplitPanel 接进 Panel 域 / 没从 Apply 解构');
-const panelSrc = read('web/director/engine/panel.js');
+const panelSrc = read('web/director/engine/panel/editor.js');
 assert.ok(/const\s*\{[\s\S]*?\brenderSplitPanel\s*,[\s\S]*?\}\s*=\s*E;/.test(panelSrc),
-  'panel.js 没从 E 解构 renderSplitPanel');
+  'panel/editor.js 没从 E 解构 renderSplitPanel');
 assert.ok(/renderPolishPanel\(sh\);[\s\S]{0,400}?renderSplitPanel\(\);/.test(panelSrc),
   'renderEditor 尾部没在润色面板之后拼拆分镜面板');
 /* 空态分支只认「没有镜头那一条路里调了 renderSplitPanel」：

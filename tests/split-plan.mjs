@@ -87,9 +87,9 @@ const studio = read('web/pages/studio.js') + '\n' + read('web/pages/studio/polis
 });
 assert.ok(studio.includes('window.SplitPlan.html'), 'studio.js 那一排选项不是 SplitPlan 画的');
 assert.ok(studio.includes('window.SplitPlan.userLines'), 'studio.js 没走 SplitPlan.userLines（自己又拼了一遍那两行）');
-const panel = read('web/director/engine/panel.js');
-assert.ok(panel.includes("SplitPlan.ids('dir')"), 'panel.js 没按 SplitPlan.ids 取名字（硬编码就会和表漂开）');
-assert.ok(panel.includes("SplitPlan.html('dir'"), 'panel.js 那一排选项不是 SplitPlan 画的');
+const panel = read('web/director/engine/panel/editor.js');
+assert.ok(panel.includes("SplitPlan.ids('dir')"), 'panel/editor.js 没按 SplitPlan.ids 取名字（硬编码就会和表漂开）');
+assert.ok(panel.includes("SplitPlan.html('dir'"), 'panel/editor.js 那一排选项不是 SplitPlan 画的');
 
 /* ---- ② 那两行的口径 ---- */
 assert.equal(SplitPlan.userLines(SplitPlan.selOf('wb', { count: '3', dimKey: '按场景变化' })),

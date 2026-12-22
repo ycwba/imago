@@ -36,7 +36,7 @@ export function shotPlacement(scenes) {
 /* 上一镜是否已经有一张能当首帧的画面（静态尾帧 / 画面切片 / 已成功的候选）。
    只回答「有没有」，取哪一张由 engine 的 resolveChainFrame 决定。
    ⚠ 画面切片要**跳过删除中的那几张**（`k.deleted`：生成循环结束才从数组移除，
-   panel.js 的 shotKeyframes 同一口径）—— 判定不滤，接续镜就会拿一张用户已经删掉的
+   panel/model.js 的 shotKeyframes 同一口径）—— 判定不滤，接续镜就会拿一张用户已经删掉的
    切片当首帧提交，或在该等上一镜的时候被判成「能接」。 */
 export function hasTailFrame(sh) {
   if (!sh) return false;

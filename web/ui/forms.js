@@ -946,7 +946,7 @@ window.CfgStrip = (function () {
     sum.className = 'pr-sum';
     /* 修改一份已有分镜时给两个视图：只看这一趟动过的 / 看改完后的全部。
        没有「改」这回事时（纯新增 / 平铺弹窗）不画这一档 —— 全是改动，分了也没意义。
-       复用公共 `.ui-seg`（gen.js 的候选筛选同款），不另起组件。 */
+       复用公共 `.ui-seg`（gen/dialog.js 的候选筛选同款），不另起组件。 */
     const canSeg = (o.items || []).some(x => x && (x.kept || x.upd));
     let view = 'changed';
     const isChanged = r => !!(r && (r.edited || (r.raw && (r.raw.upd || r.raw.kept !== true))));

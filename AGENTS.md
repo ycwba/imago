@@ -79,6 +79,10 @@ web/
   media-backend.js        浏览器内媒体后端（info / frame / thumbs）
   media-export.js         浏览器内离线导出（合成 / 混音 / 编码）
   director/               index + template.html + engine.js + engine/<域>.js + 纯算法模块 / worker
+  director/engine/gen.js  生成域门面（只装配）：实现按域在 engine/gen/（chain-wait / poll /
+                          submit / plan / dialog / polish / run / recover），跨域件经 S 传递
+  director/engine/panel.js 右栏门面（只装配）：实现按域在 engine/panel/（model / adv /
+                          gate / refs / lines / editor），跨域件经 S 传递、renderEditor 晚绑
   render/                 预编译 render 函数（工具生成，不手改）
   ui/                     ui-pure（无状态层：转义/图标/格式化/文件名/媒体类型）/ ui（有状态层：
                           Dropdowns/Chips/PickSel/偏好/LS）/ forms / net / store / kv / toast /
@@ -391,8 +395,8 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 - `index.js`（Vue 壳 + 作用域岛）、`template.html`（真实 DOM 模板 + 内嵌 `<style>`）、`engine.js`（命令式热路径）。
 - 模板内嵌样式由 `style-scope.js` 的 `scopeCss` 加 `:where(.director-page)` 前缀后注入；取值走令牌。
 - 页头同样走 `.phead` 四槽；整页不滚；横向留白取 `--shell-px`。
-- engine 按域拆到 `web/director/engine/*.js`：`gen` / `shots` / `frames` / `timeline` / `strip` / `edit` / `play` / `caption` / `voice` / `render` / `mid` / `panel` / `script` / `split` / `apply` / `estimate` / `api` / `import` / `ref` / `media` / `export` / `shell` / `toolbar` / `projectfile` / `exportwire` / `sanitize` / `boot` / `bridge`。
-- engine 新增依赖名必须与模块顶部解构逐名对齐（`tests/director-e-deps.cjs`）。
+- engine 按域拆到 `web/director/engine/*.js`：`gen`（门面，域文件在 `engine/gen/`）/ `shots` / `frames` / `timeline` / `strip` / `edit` / `play` / `caption` / `voice` / `render` / `mid` / `panel`（门面，域文件在 `engine/panel/`）/ `script` / `split` / `apply` / `estimate` / `api` / `import` / `ref` / `media` / `export` / `shell` / `toolbar` / `projectfile` / `exportwire` / `sanitize` / `boot` / `bridge`。
+- engine 新增依赖名必须与模块顶部解构逐名对齐（`tests/director-e-deps.cjs`，含 `engine/gen/` 与 `engine/panel/` 子域对门面 E 的逐名核对）。
 - 纯算法按域拆模块；engine 只调用。改算法先改模块。
 
 ### 时间线

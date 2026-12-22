@@ -88,20 +88,30 @@ function assemblyMap(file) {
   return out;
 }
 
-const files = fs.readdirSync(DIR).filter(f => f.endsWith('.js')).sort();
+const files = fs.readdirSync(DIR).filter(f => f.endsWith('.js')).sort()
+  .map(f => ({ rel: 'engine/' + f, full: path.join(DIR, f), parent: null }));
+/* gen / panel 两域已按域拆到 engine/gen/ 与 engine/panel/：子域工厂仍从同一只 E 解构，
+   逐名对 engine.js 递给门面（createGen / createPanel）的那只对象判，判据强度不变。 */
+for (const [sub, parent] of [['gen', 'createGen'], ['panel', 'createPanel']]) {
+  const dir = path.join(DIR, sub);
+  if (!fs.existsSync(dir)) continue;
+  for (const f of fs.readdirSync(dir).filter(x => x.endsWith('.js')).sort()) {
+    files.push({ rel: 'engine/' + sub + '/' + f, full: path.join(dir, f), parent });
+  }
+}
 const asm = assemblyMap(ENGINE);
 const bad = [];
 let nNames = 0;
-for (const f of files) {
-  const face = moduleFace(path.join(DIR, f));
-  if (!face) { bad.push('engine/' + f + '：找不到 `export function createX(E, …)` 这一面'); continue; }
-  const got = asm.get(face.creator);
-  if (!got) { bad.push(face.creator + '（engine/' + f + '）：engine.js 里没有这一只接线对象'); continue; }
+for (const { rel: f, full, parent } of files) {
+  const face = moduleFace(full);
+  if (!face) { bad.push(f + '：找不到 `export function createX(E, …)` 这一面'); continue; }
+  const got = asm.get(parent || face.creator);
+  if (!got) { bad.push(face.creator + '（' + f + '）：engine.js 里没有这一只接线对象'); continue; }
   if (face.hasRest) { console.log('  · ' + face.creator + '：顶上用了 `...` 解构，这一档判不了「缺谁」，跳过'); continue; }
   nNames += face.names.length;
   const miss = face.names.filter(n => !got.keys.has(n));
   if (miss.length) {
-    bad.push(face.creator + '（engine/' + f + '）：E 里没递进来 ' + miss.length + ' 位 → ' + miss.join(', '));
+    bad.push(face.creator + '（' + f + '）：E 里没递进来 ' + miss.length + ' 位 → ' + miss.join(', '));
     continue;
   }
   if (got.loose) console.log('  · ' + face.creator + '：E 里有展开 / 计算键，只能按点到的名字判（本轮 ' + face.names.length + ' 位全在）');

@@ -570,7 +570,7 @@ const g19 = (async () => {
      · 开机 / 导入后的历史补扫（announceDoneCandidates）不许带 fresh；
      · 「投过了」记在内存 WeakSet 里，不许再写回候选对象（否则随工程序列化到新机器）。 */
 const g20 = (async () => {
-  const src = fs.readFileSync(path.join(root, 'web/director/engine/gen.js'), 'utf8');
+  const src = fs.readFileSync(path.join(root, 'web/director/engine/gen/poll.js'), 'utf8');
   ok('只有候选刚出结果那一路打 mustSave', /announceAssetDone\(c, sh, true\)/.test(src), '');
   ok('历史补扫不带 fresh', /announceAssetDone\(c, sh\)/.test(src), '');
   ok('mustSave 由 fresh 决定，不是写死 true', /mustSave:\s*!!fresh/.test(src), '');
