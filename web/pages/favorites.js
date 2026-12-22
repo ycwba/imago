@@ -24,7 +24,7 @@ export default {
     const activeFile = inject('spaActiveFile', null);
     /* 前台判据只有公共层那一份：core/activity.js（外壳挂在 window.__spaActivity）。
        这里原来自己读 `spaActiveFile`：那只说明「路由选中的是这一页」，整个标签页切到后台时
-       它照样为真，于是看不见的收藏页还在接拖拽、还在处理快捷键。 */
+       它照样为真，于是看不见的收藏页还在接拖拽、还在处理 Esc。 */
     const isActive = window.__spaActivity.forPage('favorites.html');
     /* 下面这一支不是「前台判据」的第二份：它只在**路由切到本页**那一刻再画一遍
        （从设置页改了「卡片标识」再切回来时，卡片 HTML 要按新开关重画）。 */

@@ -460,7 +460,7 @@ console.log('✓ 导演台时间线编辑纯件：切刀融合 / 裁剪滑移滑
 
 /* ---- 源码级：标记面板的文本格只认 change（失焦落账）----
    input 也派给 onPanelInput 的话，每敲一个字 commit 一次（撤销栈逐字灌满）+
-   panelPatch 里 paintPanel 整片重画 → 焦点回 body，第二个字落在 document 快捷键上。 */
+   panelPatch 里 paintPanel 整片重画 → 焦点回 body，第二个字落在 document 上。 */
 {
   const editSrc = fs.readFileSync(path.join(root, 'web', 'director', 'engine', 'edit.js'), 'utf8');
   assert.ok(editSrc.includes("if (e.type !== 'change') return;"), '标记面板文本格只认 change（不逐键重画）');

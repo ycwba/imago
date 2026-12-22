@@ -204,7 +204,6 @@ function keepBodyScroll(el, fn) {
       ta.value = o.after || '';
       paintLen(); grow();
       ta.oninput = () => { paintLen(); grow(); if (o.onEdit) o.onEdit(ta.value); };
-      ta.onkeydown = e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); apply(); } };
       const applyBtn = el.querySelector('[data-act="apply"]');
       const retry = el.querySelector('[data-act="retry"]');
       const fbtn = el.querySelector('[data-act="follow"]');
@@ -447,11 +446,6 @@ function keepBodyScroll(el, fn) {
       }).join('\n');
       goBtn.onclick = () => { goBtn.disabled = true; const t = text(); if (o.onSubmit) o.onSubmit(t); };
       el.querySelector('[data-act="skip"]').onclick = () => { if (o.onSkip) o.onSkip(); };
-      el.addEventListener('keydown', e => {
-        /* 走 click() 而不是直调 onclick：提交后按钮已 disabled，click() 不会再触发，
-           直调会让 onSubmit 跑两遍、两路流式并发写同一块面板。 */
-        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); goBtn.click(); }
-      });
       count();
       return el;
     },

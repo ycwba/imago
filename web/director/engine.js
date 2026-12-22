@@ -172,7 +172,7 @@ const {
    现在设置页 / 资产库页 / 保存落点用的是同一份）。库/表名也不在这里抄：
    Kv.at('ws') = 导演台工作区与本地视频。 */
 const wsKv = Kv.at('ws');
-/* ---------- 撤销 / 重做（**只追加的操作日志 + 当前状态指针**，Ctrl+Z / Ctrl+Y）----------
+/* ---------- 撤销 / 重做（**只追加的操作日志 + 当前状态指针**）----------
    历史是一条**只追加**的日志：每做一次编辑就往末尾记一条（带那一刻的完整快照）。
    「现在是哪一版」由一个**指针**说 —— 回退**不删任何记录**，只在日志末尾追一条
    「回退到「xxx」」并把指针指回那条记录的状态。于是：
@@ -196,7 +196,7 @@ const undoStack = [], redoStack = [];
 let lastSavedJson = '';
 /* 快照是整份工作区 JSON（含内联图片），必须限总量：以前无上限保留 50 份，大工程会吃掉上百 MB 内存。
    **两档上限都不在界面上**（README 与项目介绍曾写「最多 50 步」，实际是 30 步 / 24 MB），
-   所以按 Ctrl+Z 突然「没有可撤销的操作」时用户不会知道是触了步数还是触了内存 ——
+   所以撤销时突然「没有可撤销的操作」时用户不会知道是触了步数还是触了内存 ——
    那一瞬看起来就像坏了。工具条上常驻一句「撤销 N/30」，耗尽时说清是哪一档顶到了。 */
 const UNDO_MAX_BYTES = 24 * 1024 * 1024, UNDO_MAX_COUNT = 30;
 /* 「为什么存不下」—— 记一步的两处早退各有一个原因，耗尽时照实报出去。
@@ -418,7 +418,7 @@ function historyGoTo(i, kind, verb, opts) {
 function snapOf() {
   /* 游标不进快照。`curScene` / `curShot` / `curCand` 是「我现在在看哪一个」，
      不是「作品是什么」—— 以前它们被一起序列化，于是点6 次候选缩略图比较效果，
-     再按 Ctrl+Z，第一下退回去的是「我刚才在看第 2 条候选」，真正的编辑还排在后面。
+     再撤销，第一下退回去的是「我刚才在看第 2 条候选」，真正的编辑还排在后面。
      而撤销上限只有 30 步，翻看几次就能把真正的改动挤出栈。
      剔掉它们之后，「翻看」不再消耗撤销次数；撤销回去时视口停在当前这一镜
      （restoreSnap 进门先把三个游标按**身份**记一份、恢复完再放回去 —— 快照里没有
@@ -430,7 +430,7 @@ function snapOf() {
      撤销恢复的是作品内容，不恢复「你刚才看到哪一秒」。 */
   if (!proj) return '';
   /* `groups` 一起进快照：项目组是一次编辑（建组 / 归组 / 删组），
-     不进快照的话 Ctrl+Z 撤不回去 —— 那条组关系就再也回不来了。 */
+     不进快照的话撤销撤不回去 —— 那条组关系就再也回不来了。 */
   return JSON.stringify({ curId: WS.curId, project: proj, roles: WS.roles, groups: WS.groups },
     (k, v) => (k === 'progress' || k === 'queue_position'
       /* `_mirrorAnnounced` 是「这一条已经投过自动镜像」的纯内存标记（现在改放 WeakSet，
@@ -526,9 +526,9 @@ function restoreSnap(json) {
    日志里每一条都要说清做了什么，所以没名字的那一份**不进日志**（字节照旧落盘）。 */
 function editLabelInFlight() { return pendingEdit ? pendingEdit.label : (saveLabelNext || ''); }
 /* 500ms 合并窗口还没到期的那份改动，先结算成一步可撤销的编辑。
-   scheduleSave 的定时器到期才把「改动前」压进撤销栈 —— 窗口没到就按 Ctrl+Z，
+   scheduleSave 的定时器到期才把「改动前」压进撤销栈 —— 窗口没到就撤销，
    栈顶要么是空的（回一句「可撤销的已经用完了」的假话），要么是**更早那一步**
-   （一次 Ctrl+Z 把刚输入的内容整段丢掉、还额外退掉一步更早的编辑）。
+   （一次撤销把刚输入的内容整段丢掉、还额外退掉一步更早的编辑）。
    轮询那一轮的静默保存（saveQuietRound）不算用户编辑，不结算。 */
 /* `known`：定稿那一步刚 snapOf 过的同状态快照，直接接住，不再重串一次。 */
 function settlePendingEdit(known) {
@@ -559,7 +559,7 @@ function undo() {
     setStatus('<span class="err">撤销失败：这份快照没能恢复，工作区保持原样</span>');
     return;
   }
-  setStatus('<span class="ok">✓ 已撤销（Ctrl+Y 重做）</span>');
+  setStatus('<span class="ok">✓ 已撤销</span>');
 }
 function redo() {
   settlePendingEdit(historyFinalizePending());
@@ -577,18 +577,6 @@ function redo() {
   }
   setStatus('<span class="ok">✓ 已重做</span>');
 }
-document.addEventListener('keydown', e => {
-  if (!(e.ctrlKey || e.metaKey)) return;
-  /* 页面没在前台就放行：KeepAlive 池里这份监听永远活着，不挡的话
-     在工作台按 Ctrl+Z 撤的是看不见的导演台时间线（还把别的撤销路径吞掉）。 */
-  const act = window.__spaActivity;
-  if (act && act.visible && !act.visible('director.html')) return;
-  const t = e.target;
-  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;   // 输入框内保留浏览器原生撤销
-  const k = e.key.toLowerCase();
-  if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
-  else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redo(); }
-});
 
 /* 候选时长（镜头行 / 总时长 / 各域共用的退路）：候选自带时长优先，退镜头声明，再退 5 秒。 */
 const candDur = (c, sh) => Math.max(0.1, Number(c && c.duration) || Number(c && c.dur)

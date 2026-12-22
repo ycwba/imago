@@ -87,7 +87,7 @@ export function createCaptionDomain(E, document, window) {
 
   /* ---------------- 批量：按配音补字幕 / 重切 ---------------- */
   /* 只补「还没有字幕挂着」的那些配音块 —— 已经存在的字幕一条都不覆盖：
-     用户手改过的字、导入的 SRT、识别出来的结果都是他的数据。整条重做走 Ctrl+Z 或先删。 */
+     用户手改过的字、导入的 SRT、识别出来的结果都是他的数据。整条重做走撤销或先删。 */
   function capGenerate() {
     const f = filmOf();
     const timed = (f.voices || []).filter(x => x && String(x.text || '').trim());

@@ -364,7 +364,6 @@ run('tests/data-pack.cjs', process.execPath, ['tests/data-pack.cjs']);
    整份在 os.tmpdir 的探针目录里跑，不写共享 .data。 */
 run('tests/data-hub.cjs', process.execPath, ['tests/data-hub.cjs']);
 run('tests/server-hardening.cjs', process.execPath, ['tests/server-hardening.cjs']);
-run('tests/command-palette.cjs', process.execPath, ['tests/command-palette.cjs']);
 /* 静态预压缩：br→gzip→原文 退档、ETag 带表示名、缓存命中不再压。
    常驻这一档不起实例（进程内驱动 serveStatic）；线上响应头与体积比对在同一条文件的 `--live` 档，
    登记在下面 e2e 段。 */
@@ -461,7 +460,7 @@ run('tests/static-encoding.cjs', process.execPath, ['tests/static-encoding.cjs',
   /* 剪辑核的交互面（新片模型）：四档各管一路 ——
      ① 落点与选择（点块 / 空白 / 轨名 / 刻度尺的归属 · 六档选择工具 · 滑移与滑动）；
      ② 拖动（把手 trim · 块体换行换序 · 吸附线 · 波纹那一句回执 · 锁定行拒绝）；
-     ③ 标记一族（M / Shift+M / 面板过滤 · 拎块体与拎止点 · 范围两条读数）与转场浮层（预设 / 时长 / 去掉）；
+     ③ 标记一族（面板加标记 / 过滤 · 拎块体与拎止点 · 范围两条读数）与转场浮层（预设 / 时长 / 去掉）；
      ④ 工具条全量（剪子 / 合并 / 复制 / 新增一段 / 摘掉一段 / 缩短拉长 / 回到播放头 / 缩放三颗 / 撤销重做）。 */
   run('tests/e2e/director-edit.cjs', process.execPath, ['tests/e2e/director-edit.cjs'], { tier: 'browser' });
   /* 播放核：seek 落在成片秒 / 转场窗口内出层出效果 / 字幕按起止进出 / 播放推进时画面与配音随主时钟对齐 /
@@ -470,7 +469,7 @@ run('tests/static-encoding.cjs', process.execPath, ['tests/static-encoding.cjs',
   /* 导演台装配窗口里的关标签保存：没装配完不许把工作区写成空的（IndexedDB 与 .data/workspace.json 两份）。 */
   run('tests/e2e/director-boot-flush.cjs', process.execPath, ['tests/e2e/director-boot-flush.cjs'], { tier: 'browser' });
   /* 导演台开机结算：按声明补齐参数 = 静默落盘（不占撤销、不推进修订号），
-     把存过的非法值收正 = 一次真编辑（撤销 + 标签 + 修订号 + 状态行那句「可 Ctrl+Z 退回」）。 */
+     把存过的非法值收正 = 一次真编辑（撤销 + 标签 + 修订号 + 状态行那句「可撤销退回」）。 */
   run('tests/e2e/director-boot-quiet.cjs', process.execPath, ['tests/e2e/director-boot-quiet.cjs'], { tier: 'browser' });
   /* 原始请求折叠条：脱敏 / 默认收起 / 导演台重画后仍展开 / 工作台三型标签。 */
   run('tests/e2e/raw-request.cjs', process.execPath, ['tests/e2e/raw-request.cjs'], { tier: 'browser' });

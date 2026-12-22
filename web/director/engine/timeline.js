@@ -230,8 +230,8 @@ export function createTimeline(E, document, window) {
   function undoCountText() { const u = undoStateNow(); return u ? u.n + '/' + u.max : ''; }
   function undoTitle() {
     const u = undoStateNow();
-    if (!u) return '撤销（Ctrl/⌘+Z）';
-    return '撤销（Ctrl/⌘+Z）· 可撤销 ' + u.n + ' / ' + u.max + ' 步' + (u.why ? ' · ' + u.why : '');
+    if (!u) return '撤销';
+    return '撤销 · 可撤销 ' + u.n + ' / ' + u.max + ' 步' + (u.why ? ' · ' + u.why : '');
   }
 
   /* 工具条分三组（与参考项目同一条排法）：
@@ -253,15 +253,15 @@ export function createTimeline(E, document, window) {
       <i class="tl-sep"></i>
       <div class="tl-tgroup">
         ${tb('undo', 'undo', undoTitle())}
-        ${tb('redo', 'redo', '重做（Ctrl/⌘+Shift+Z）')}
+        ${tb('redo', 'redo', '重做')}
         <span class="tl-undocount" id="tlUndoVal" title="${esc(undoTitle())}">${esc(undoCountText())}</span>
       </div>
       <i class="tl-sep"></i>
       <i class="tl-sep"></i>
       <div class="tl-tgroup">
-        ${tb('delete', 'trash', '删掉选中的那几段（Del）')}
-        ${tb('duplicate', 'copy', '复制选中的那一段（Ctrl/⌘+D）')}
-        ${tb('cut', 'scissors', '在播放头处切开（Ctrl/⌘+B）')}
+        ${tb('delete', 'trash', '删掉选中的那几段')}
+        ${tb('duplicate', 'copy', '复制选中的那一段')}
+        ${tb('cut', 'scissors', '在播放头处切开')}
         ${tb('merge', 'merge', '与下一段融合成一段')}
       </div>
       <i class="tl-sep"></i>
@@ -280,7 +280,7 @@ export function createTimeline(E, document, window) {
       ${tb('link', 'link', '字幕与配音关联', st.linkOn)}
       <i class="tl-sep"></i>
       <div class="tl-tgroup">
-        <button type="button" class="tl-tb tl-play" data-tl="play" title="播放 / 暂停（空格）">${icon(playStateOf && playStateOf() ? 'pause' : 'play', 15)}</button>
+        <button type="button" class="tl-tb tl-play" data-tl="play" title="播放 / 暂停">${icon(playStateOf && playStateOf() ? 'pause' : 'play', 15)}</button>
         ${tb('add-seg', 'segAdd', '在播放头处新增一段')}
         ${tb('remove-seg', 'segRemove', '摘掉播放头指着的那一段')}
         ${tb('shorten', 'shorten', '把指着的那一段缩短 1 秒')}

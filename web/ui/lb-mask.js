@@ -353,17 +353,7 @@
 
     var onKey = function (e) {
       if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
-      var mod = e.ctrlKey || e.metaKey;
-      if (mod && (e.key === 'z' || e.key === 'Z')) {
-        e.preventDefault(); e.stopPropagation();
-        if (e.shiftKey) redoAnn(); else undoAnn();
-      } else if (mod && (e.key === 'y' || e.key === 'Y')) {
-        e.preventDefault(); e.stopPropagation(); redoAnn();
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && st.sel) {
-        e.preventDefault(); e.stopPropagation();
-        removeAnnot(st.sel);
-        st.sel = ''; hideInline();
-      } else if (e.key === 'Escape') {
+      if (e.key === 'Escape') {
         /* 输入框里的 Esc 已自己吃掉；这里只保存退出编辑态，不拦公共灯箱关窗 */
         finishAnnot(true);
       }

@@ -619,18 +619,18 @@ async function boot3(proxy, browser) {
   const st = async () => page.eval(() => window.__P.state());
   eq(await page.eval(() => window.__P.txt('#tlMarkerCount')), '2', '③：工具条那枚计数该写着两枚标记');
 
-  /* —— M 加一枚（播放头处） —— */
+  /* —— 标记面板「加一枚」（播放头处） —— */
   await page.eval(async () => window.__P.seek(3));
   eq((await st()).pin, '00:03', '③：点刻度尺那一下该把播放头放到 3 秒');
-  await page.eval(() => window.__P.key('m'));
-  re(await status(page), /^✓ 已在 00:03 加一枚标记$/, '③：M 那一下的回执');
+  await page.eval(() => window.__P.tool('markers-panel'));
+  await page.eval(() => window.__P.click('[data-mp="add"]'));
+  re(await status(page), /^✓ 已在 00:03 加一枚标记$/, '③：「加一枚」那一下的回执');
   let r = await st();
   eq(r.markers.length, 3, '③：加了一枚，轨道上该画出三枚');
   eq(await page.eval(() => window.__P.txt('#tlMarkerCount')), '3', '③：计数徽标跟着变成 3');
 
-  /* —— Shift+M 开面板：列表 / 筛选 / 跳过去 —— */
-  await page.eval(() => window.__P.key('M', { shift: true }));
-  must(await page.eval(() => !!document.querySelector('#tlMPanel')), '③：Shift+M 该把标记面板打开');
+  /* —— 面板已开：列表 / 筛选 / 跳过去 —— */
+  must(await page.eval(() => !!document.querySelector('#tlMPanel')), '③：标记面板该开着');
   eq(await page.eval(() => document.querySelectorAll('#tlMPanel .tl-mp-row').length), 3, '③：面板列表该有三行');
   await page.eval(() => window.__P.click('[data-mp-filter="range"]'));
   eq(await page.eval(() => document.querySelectorAll('#tlMPanel .tl-mp-row').length), 1, '③：筛到「范围」只剩一行');
@@ -899,12 +899,12 @@ async function boot4(proxy, browser) {
   await sleep(400);
   eq((await kinds())[0], '重做', '④：重做之后最上面那条该是「重做」');
 
-  /* —— 快捷键那一路：Del 删选中 —— */
+  /* —— 工具条删选中 —— */
   await page.eval(async () => window.__P.tap({ sel: '[data-clip="c4"]' }));
   const delCount = (await st()).clips.length;
-  await page.eval(() => window.__P.key('Delete'));
+  await page.eval(() => window.__P.tool('delete'));
   await sleep(400);
-  eq((await st()).clips.length, delCount - 1, '④：按 Delete 该删掉选中那一段');
+  eq((await st()).clips.length, delCount - 1, '④：删除那颗该删掉选中那一段');
 
   /* —— 针停在末尾、连着删掉末尾两段：不许露出「到不了的那一截」，也不许留一把按旧视野挑的刻度 ——
      成片一短，浏览器就把横滚位夹回来（落点比画的时候更靠左），这一族盯着两个病根：
@@ -952,7 +952,7 @@ async function boot4(proxy, browser) {
      没有网格、没有行底色、还能滚进去的空道，页脚读数同时念着成片里根本没有的那一秒。
      先把标记清掉：标记钉在成片秒、会把导航跨度撑住，跨度不缩短就判不到夹针。
      再把末尾那一段复制四份接到片尾：摘掉这四份，跨度才收得动到「针原先那一秒」之外。 */
-  await page.eval(() => window.__P.key('M', { shift: true }));
+  await page.eval(() => window.__P.tool('markers-panel'));
   await sleep(250);
   await page.eval(() => window.__P.click('[data-mp-filter="all"]'));
   for (let guard = 0; guard < 6; guard++) {

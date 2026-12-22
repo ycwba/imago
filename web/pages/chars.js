@@ -29,7 +29,7 @@ export default {
     const PAGE_FILE = 'chars.html';
     /* 前台判据只有公共层那一份：core/activity.js（外壳挂在 window.__spaActivity）。
        这里原来自己读 `spaActiveFile`：那只说明「路由选中的是这一页」，整个标签页切到后台时
-       它照样为真，于是隐藏着的素材库还在收指针、还在处理快捷键。 */
+       它照样为真，于是隐藏着的素材库还在收指针、还在处理 Esc。 */
     const isActive = window.__spaActivity.forPage(PAGE_FILE);
     let offActivity = null;
     /* 页面常驻（v-show）：切回来时重数一次「被 N 镜引用」。订阅在 setup 里登记，卸载时退掉。

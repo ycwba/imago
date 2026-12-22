@@ -1645,7 +1645,7 @@ export function createEdit(E, document, window) {
         </div>
       </div>` : ''}
       <div class="tl-mpanel-foot">
-        <button type="button" class="tl-mp-chip" data-mp="add" title="在播放头处加一枚标记（M）">${icon('plus', 12)}加一枚</button>
+        <button type="button" class="tl-mp-chip" data-mp="add" title="在播放头处加一枚标记">${icon('plus', 12)}加一枚</button>
         <button type="button" class="tl-mp-chip${Timeline.markersOpen() ? ' is-on' : ''}" data-mp="rail" title="标记条显示 / 收起">${icon(Timeline.markersOpen() ? 'chevronDown' : 'chevronUp', 12)}标记条</button>
         <span class="tl-grow"></span>
         <span class="tl-mp-sum">${counts.marker} 标记 · ${counts.chapter} 章节 · ${counts.range} 范围 · ${counts.note} 便签</span>
@@ -1735,7 +1735,7 @@ export function createEdit(E, document, window) {
     if (!id) return;
     /* 标题 / 备注 / 起点 / 止点只改 `change`（失焦）落账：以前 input 也派到这里，
        每敲一个字 commit 一次（撤销栈逐字灌满）+ panelPatch 里 paintPanel 整片重画
-       → 正在打的框被换掉、焦点回 body、第二个字落在 document 快捷键上
+       → 正在打的框被换掉、焦点回 body、第二个字落在 document 上
        （标题带 m = 凭空建一枚标记）。 */
     if (e.type !== 'change') return;
     if (el.id === 'mpTitle') { const m = markerById(id); panelPatch(id, { title: el.value }, `把标记标题改成「${ctxClip(el.value, 12)}」`); return; }
@@ -1835,49 +1835,12 @@ export function createEdit(E, document, window) {
     try {
       if (!window.__spaActivity || !window.__spaActivity.visible('director.html')) return;
     } catch (err) { return; }
-    if (e.repeat && !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    if (e.key !== 'Escape') return;
     const ae = document.activeElement;
     if (ae && ae.closest && ae.closest('input,textarea,select,[contenteditable]')) return;
-    const k = e.key;
-    const lower = String(k || '').toLowerCase();
-    if (k === 'Escape') {
-      if (ctxInfo) { closeCtx(); return; }
-      if (panelOpen) { panelOpen = false; paintPanel(); return; }
-      if (Timeline.mode() !== 'select') { Timeline.setMode('select'); return; }
-      return;
-    }
-    if ((e.ctrlKey || e.metaKey) && lower === 'b') { e.preventDefault(); cutAtPlayhead(); return; }
-    if ((e.ctrlKey || e.metaKey) && lower === 'd') { e.preventDefault(); duplicateSelected(); return; }
-    if ((e.ctrlKey || e.metaKey) && lower === 'm') { e.preventDefault(); mergeSelected(); return; }
-    if ((e.ctrlKey || e.metaKey) && (k === 'Delete' || k === 'Backspace')) { e.preventDefault(); deleteSelected(); return; }
-    if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); deleteSelected(); return; }
-    if (lower === 'm' && !e.ctrlKey && !e.metaKey) {
-      e.preventDefault();
-      if (e.shiftKey) { panelOpen = !panelOpen; paintPanel(); return; }
-      if (addMarkerAt) addMarkerAt(Timeline.playhead());
-      paintPanel();
-      return;
-    }
-    if (k === '[') { e.preventDefault(); adjustWeight(-1); return; }
-    if (k === ']') { e.preventDefault(); adjustWeight(1); return; }
-    if (k === '+' || k === '=') { e.preventDefault(); Timeline.zoomIn(); return; }
-    if (k === '-' || k === '_') { e.preventDefault(); Timeline.zoomOut(); return; }
-    if (k === ' ' || k === 'Spacebar') {
-      if (e.target && e.target.closest && e.target.closest('button')) return;
-      e.preventDefault(); if (Play) Play.toggle(); return;
-    }
-    if (k === 'ArrowLeft' || k === 'ArrowRight') {
-      e.preventDefault();
-      const dir = k === 'ArrowLeft' ? -1 : 1;
-      const step = e.shiftKey ? 1 : 1 / 30;
-      if (Timeline.mode() === 'edit-point' && focus.kind === 'clip') {
-        const idx = indexOfItem('clip', focus.id);
-        const r = rollClipsBoundary(filmOf().clips, dir > 0 ? idx + 1 : idx, dir * step * 4);
-        if (r.delta) commit({ ...currentWork(), clips: r.clips }, `把${clipTitle(filmOf().clips[idx])}旁边的切点动了 ${fmtTenth(Math.abs(r.delta))} 秒`);
-        return;
-      }
-      Timeline.seekTo(Math.max(0, Timeline.playhead() + dir * step));
-    }
+    if (ctxInfo) { closeCtx(); return; }
+    if (panelOpen) { panelOpen = false; paintPanel(); return; }
+    if (Timeline.mode() !== 'select') Timeline.setMode('select');
   }
 
   /* ---------------- 绑定与对外面 ---------------- */

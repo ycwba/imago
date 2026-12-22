@@ -121,9 +121,7 @@ function updateArBadge(media) {
   el.textContent = ratioLabel(w, h);
   el.title = w + '×' + h;
 }
-/* 撤销 / 重做那两颗按钮已删（2026-10 用户点名）：它们埋在候选条下面那一排里，
-   笔记本 / 外接键盘没有 Ctrl 的场景用不上，而剪辑态左栏的「历史编辑记录」本来就能点着退回去。
-   快捷键（Ctrl+Z / Ctrl+Y）与那一处历史都还在。 */
+/* 撤销 / 重做走时间线工具条那两颗与剪辑态左栏的「历史编辑记录」（点着退回去）。 */
 /* 拖动中途被推迟的那一次中栏重建（见 renderMid 开头那一条）：只留一个待补的定时器 */
 let midDeferT = 0;
 /* 中栏上一轮画的是哪个镜头（id）：换了镜头才做一次候选游标找回（见 renderMid 里的 restoreCurCandOf）。 */
@@ -206,7 +204,7 @@ function renderMid() {
         <span class="meta">${esc(sc.name)} · ${shotDurText(sh)} · ${sel ? '已选用' : '未选用'}</span>
         <span class="sp"></span>
         <!-- 工作模式只剩「剪辑」一枚开关（用户点名去掉「顺序」）：镜头顺序条已经常驻在栏底，
-             不再需要先点开才看得到。撤销 / 重做走 Ctrl+Z / Ctrl+Y 与剪辑态左栏的历史记录。 -->
+             不再需要先点开才看得到。撤销 / 重做走时间线工具条与剪辑态左栏的历史记录。 -->
         <span class="ui-seg mid-mode" role="tablist" aria-label="工作模式">
           <button type="button" class="${midEditTrimOf() ? 'on' : ''}" id="trimBtn" role="tab" aria-selected="${midEditTrimOf() ? 'true' : 'false'}">${icon('scissors', 13)} 剪辑</button>
         </span>
@@ -256,7 +254,7 @@ function renderMid() {
     }
     // 事件
     col.querySelector('.sname').oninput = e => { sh.name = e.target.value; renderScenesSoon(); scheduleSave('改镜头名'); };
-    /* 切镜走左栏的分镜列表，撤销 / 重做走 Ctrl+Z / Ctrl+Y 与剪辑态左栏的「历史编辑记录」。
+    /* 切镜走左栏的分镜列表，撤销 / 重做走时间线工具条与剪辑态左栏的「历史编辑记录」。
        「导出成片 / 导出素材」的出口住在页头（绑一次就好）：这一排每 3 秒随整列重建，
        绑在这里等于每次重建都重绑，导出中的按钮文案会被下一次重画冲掉。 */
     bindCandidateStrip(col);       // 候选瓦片 / 占位卡 / 「加一条候选」都要绑上（没有候选时也要能点）
@@ -288,8 +286,7 @@ function renderMid() {
       if (!boardBody.__boundEdit) { Edit.bind(boardBody); boardBody.__boundEdit = true; }
     } else if (board) {
       board.hidden = true;
-      /* 生成态里那块板看不见，板上没有手势可言，Edit 那一份**文档级**键盘监听更要摘掉 ——
-         否则 Delete / M / 空格 会在「正在写提示词」的那一栏后面剪到一条看不见的轨道。
+      /* 生成态里那块板看不见，板上没有手势可言，Edit 那一份**文档级** Esc 监听也要摘掉。
          摘掉之后 `__bound` 仍然留着（Timeline 那一份不挂文档级监听，重画时接着用）。 */
       if (boardBody && boardBody.__boundEdit) { Edit.unbind(); boardBody.__boundEdit = false; }
     }

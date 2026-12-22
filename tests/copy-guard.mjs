@@ -38,7 +38,7 @@ const rel = p => path.relative(root, p).replace(/\\/g, '/');
 
 /* ① 已删的说明行 / 点按指引：整个 web 层（含注释）都不该再出现 —— 注释只写当前事实。 */
 const BANNED = [
-  'comboScopeNote', 'modeHead',
+  'comboScopeNote', 'modeHead', 'CommandPalette', '命令面板',
   '放哪一批素材就是哪一种请求', '这一档收：', '换模式只改', '点这里', '点击选择',
 ];
 /* ② 数量句两头写死：`已有 3 / 9`（max 不来自声明）。动态的 `已有 ${n} / ${max}` 与

@@ -261,7 +261,7 @@ function bindCandActs(col) {
   };   // 选用后不自动锁定，可手动加锁（换候选 = 成片内容变了）
   const un = col.querySelector('#unsel');
   if (un) un.onclick = () => {
-    /* 不设二次确认：撤选用一步可逆（重新点「选用」或 Ctrl/⌘+Z 都回得来），
+    /* 不设二次确认：撤选用一步可逆（重新点「选用」或撤销都回得来），
        这排里带「确认…」的只有删除那颗 —— 它真的删字节。 */
     beginEdit(`把「${sh.name || '这一镜'}」从成片里撤掉（取消选用第 ${Math.max(1, (sh.candidates || []).findIndex(x => x.vid === sh.selId) + 1)} 条候选）`);
     setSelectedCandidate(sh, null);
@@ -1196,7 +1196,7 @@ function toolAction(act) {
   if (act === 'to-playhead') return Timeline.scrollToTime(Timeline.playhead(), 0.3);
   return Edit.toolAction(act);
 }
-/* 在某一秒加一枚标记（工具条那颗 flag 与快捷键 M 同一个出口）。 */
+/* 在某一秒加一枚标记（标记面板「加一枚」走这个出口）。 */
 function addMarkerAt(time, type) {
   const film = ensureFilm();
   const t = Math.max(0, Number(time) || 0);

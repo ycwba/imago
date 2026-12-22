@@ -4,7 +4,7 @@
    播放器元数据也会回填时长（`web/director/engine/mid.js` 的 `onloadedmetadata`），
    接续那一档还会先挑一个支持首帧的型号（`ensureChainModel`）。
    以前这一路统一走非静默的 `scheduleSave`：打开一页谁都没动，500ms 保存窗口到期就压一枚
-   「编辑」进历史日志 —— Ctrl+Z 退回去只是把字段变回从来没存过的样子，
+   「编辑」进历史日志 —— 撤销退回去只是把字段变回从来没存过的样子，
    助手与历史面板也凭空看见一次「工程又改过」（`tests/e2e/editing-assistant.cjs` 那条
    「只读工具不许动工程」正是被这种时序撞红的）。新桥按身份对账，没有修订号这一层：
    静默的判据是「撤销条数一直是 0，历史日志末尾没有多出一条」。
@@ -94,7 +94,7 @@ const 静默 = r => r.samples.every(s => !s.undo && s.最近 === '');
 
     /* ── B 拿 A 补齐出来的那一份原样再开一次：每个字段都存过且合法 ────────
        这一档盯的是另一件事：收正判定不能把「已经等于声明默认值」也算成一次改写，
-       否则每次开机都多一枚撤销步数，Ctrl+Z 退的是自己刚填进去的值。 */
+       否则每次开机都多一枚撤销步数，撤销退的是自己刚填进去的值。 */
     const same = await bootWith({ candidates: [f] }, 'same');
     must(!same.got.errs.length, '第二档开机页面抛错：' + same.got.errs.join(' | '));
     must(静默(same), '一份参数已经全部合法的工程，开机又把它记成改过一次：'
@@ -112,7 +112,7 @@ const 静默 = r => r.samples.every(s => !s.undo && s.最近 === '');
        所以右栏第一次重画就会把它收正成声明里的那一档。 */
     const drift = await bootWith({ res: '9999p' }, 'drift');
     const last = drift.samples[drift.samples.length - 1];
-    must(Number(last.undo) >= 1, '存过的非法值被收正了，却没进撤销栈（Ctrl+Z 退不回去）：undo=' + last.undo);
+    must(Number(last.undo) >= 1, '存过的非法值被收正了，却没进撤销栈（撤销退不回去）：undo=' + last.undo);
     must(String(last.最近 || '').indexOf('收正') >= 0,
       '撤销栈顶那一步该报出收正的名字，而不是空的「编辑」：' + JSON.stringify(last.最近));
     must(drift.got.cand.res !== '9999p', '非法的分辨率没有落到盘上（说明这一路压根没跑，上面三条是空对空）：' + drift.got.cand.res);

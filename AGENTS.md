@@ -378,7 +378,6 @@ frame-ancestors 'none'; worker-src 'self' blob:
 | 业务数据 / 原子写 / 索引写入口 | `server/data-hub.js` / `atomicWrite` 一族 / `server/index-store.js` |
 | 素材身份键 | `AssetLib.entryKey` / `Wb.taskKey` |
 | 整包备份 | `PACK_VERSION` / `assertPack` / `describePack` |
-| 命令面板 | `window.CommandPalette` |
 
 ## Vue SPA
 - `web/app.js` 是唯一外壳：hash 路由 + `<KeepAlive>` 页面池；切页只离屏、不销毁。

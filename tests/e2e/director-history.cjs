@@ -3,7 +3,7 @@
      ① 每一步都有**精确描述**（哪一镜的哪一段、从几秒到几秒 / 切在哪一秒），不是「编辑」两个字；
      ② 日志**只追加**：做过什么全在，条数只增不减；
      ③ 回退**不删记录**：回退后在末尾追一条「回退到「xxx」」，并把「当前生效」的指针挪回去；
-     ④ 撤销 / 重做走同一套：Ctrl+Z 追一条回退记录，Ctrl+Y 追一条重做记录；
+     ④ 撤销 / 重做走同一套：工具条撤销追一条回退记录，重做追一条重做记录；
      ⑤ 桥上的 `history().最近` 念的是**日志末尾那一条**（刚做完的事），不是「下一步要退掉的那一条」。
    判据跑的是产品自己的那一行（`.hist-row`）与工具条上那几颗按钮，不绕开界面。
    走的全是真实路径：点「选用」把候选接进成片（建段）→ 点尺子放针 → 剪子切一刀 → 复制那一段。 */
@@ -141,22 +141,22 @@ const cand = (vid, dur, shotId) => ({ vid, provider: 'local', status: 'succeeded
 
     /* ---------------- ⑤ 撤销 / 重做也走同一套：各追一条，条数继续只增 ---------------- */
     const n3 = afterRows.length;
-    await page.eval(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })));
+    await page.eval(() => { const b = document.querySelector('[data-tl="undo"]'); if (b) b.click(); });
     await sleep(900);
     const afterUndo = await rows();
-    if (afterUndo.length <= n3) throw new Error('Ctrl+Z 该追一条回退记录：' + n3 + ' → ' + afterUndo.length);
-    if (afterUndo[0].kind !== '回退') throw new Error('Ctrl+Z 之后末尾那条该是回退记录：' + JSON.stringify(afterUndo[0]));
+    if (afterUndo.length <= n3) throw new Error('撤销该追一条回退记录：' + n3 + ' → ' + afterUndo.length);
+    if (afterUndo[0].kind !== '回退') throw new Error('撤销之后末尾那条该是回退记录：' + JSON.stringify(afterUndo[0]));
     const undone = await clips();
     if (undone.length !== 0) throw new Error('一路退到底就是「这一镜还没进成片」，画面轨该是空的：'
       + JSON.stringify(undone) + ' rows=' + JSON.stringify(afterUndo) + ' hist=' + JSON.stringify(await hist())
      );
 
     const n4 = afterUndo.length;
-    await page.eval(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'y', ctrlKey: true, bubbles: true })));
+    await page.eval(() => { const b = document.querySelector('[data-tl="redo"]'); if (b) b.click(); });
     await sleep(900);
     const afterRedo = await rows();
-    if (afterRedo.length <= n4) throw new Error('Ctrl+Y 该追一条重做记录：' + n4 + ' → ' + afterRedo.length);
-    if (afterRedo[0].kind !== '重做') throw new Error('Ctrl+Y 之后末尾那条该是重做记录：' + JSON.stringify(afterRedo[0]));
+    if (afterRedo.length <= n4) throw new Error('重做该追一条重做记录：' + n4 + ' → ' + afterRedo.length);
+    if (afterRedo[0].kind !== '重做') throw new Error('重做之后末尾那条该是重做记录：' + JSON.stringify(afterRedo[0]));
     if (!/^重做到「/.test(afterRedo[0].label)) throw new Error('重做记录该写明重做到哪一条：' + afterRedo[0].label);
 
     /* ---------------- ⑥ 日志里一条都没被删（最早那几步的名字都还在） ---------------- */

@@ -938,7 +938,7 @@ function renderVoiceCol(col, sh) {
           <b>${esc(String(v.who || v.text || '配音').slice(0, 14))}</b>
           <span>成片 ${round1(pos(v.start))} 秒起 · 念 ${round1(pos(v.duration))} 秒 · 第 ${drawnLaneOf(v.id) + 1} 行${vol === 100 ? '' : ' · 音量 ' + vol + '%'}${rate === 1 ? '' : ' · 倍速 ' + spdTxt(rate)}</span>
           <button type="button" class="ghost mini" data-vplay="${esc(v.id)}" title="本机试听（不发请求、不计费）">${icon('play', 11)}</button>
-          <button type="button" class="ghost mini" data-vdel="${esc(v.id)}" title="删掉这一句配音（可 Ctrl+Z 退回）">${icon('trash', 11)}</button>
+          <button type="button" class="ghost mini" data-vdel="${esc(v.id)}" title="删掉这一句配音（可撤销退回）">${icon('trash', 11)}</button>
         </div>`;
       }).join('')}</div>` : `
       <div class="ed-label"><span>这一镜上的配音</span><span class="cnt">还没有</span></div>
@@ -1244,7 +1244,7 @@ function renderVoiceCol(col, sh) {
      都由那一份账处理，这里不写第二遍。 */
   col.querySelectorAll('.vc-row [data-vdel]').forEach(b => b.onclick = e => {
     e.stopPropagation();
-    if (Confirm.arm(b, '确认删掉？', { note: '只删这一句配音，画面不动；可 Ctrl+Z 退回' })) return;
+    if (Confirm.arm(b, '确认删掉？', { note: '只删这一句配音，画面不动；可撤销退回' })) return;
     if (!Edit.selectItem('voice', b.dataset.vdel)) { setStatus('这一句已经不在轨道上了'); return; }
     Edit.toolAction('delete');
   });

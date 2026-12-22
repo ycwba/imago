@@ -30,7 +30,7 @@
     /* 内容页：套在外壳里时让外壳那一份独一份，两个实例会各存一份记录、各画一个球 */
     try { if (window.top && window.top !== window.self && window.top.__SB_SHELL) return; } catch (e) {}
   }
-  /* 设置页把 AI 助手关掉了就不装：球不画、抽屉不挂、Ctrl+/ 也不注册，对话记录一条都不碰。
+  /* 设置页把 AI 助手关掉了就不装：球不画、抽屉不挂，对话记录一条都不碰。
      和「执行前不用我点确认」同一套「默认开 = 不存键」的写法 —— 只有明确存了 '1' 才算关，
      所以老用户升级后不用做任何事，助手照旧在。
      这一项是本机窗口的事，不跟着云同步（`UI_PREFS` 的同步名单判它 false）：
@@ -1066,7 +1066,7 @@
     return { rec, dropped };
   }
   /* 追加那一行引用标记。用 setRangeText（保留 textarea 的原生撤销栈），不要 el.ta.value = …：
-     后者会让用户按 Ctrl+Z 退不回刚打的字。 */
+     后者会让输入框的原生撤销退不回刚打的字。 */
   function addRefText(r) {
     const { rec, dropped } = addRef(r);
     if (!rec) { note('这条素材没带可用的号或地址，没能引用', 'warn'); return null; }
@@ -3735,7 +3735,7 @@
        **中文选词上屏那一下必须放行**：合成中的 Enter 还会再触发一次 keydown
        （isComposing 为 true，老浏览器上 keyCode 是 229），挡不住就是「刚选完字直接发出去」——
        在中文下几乎人人第一次都会踩到，所以这两个判据都要。
-       Ctrl/⌘+Enter 也照旧能发（同一分支，没写 shiftKey 就走发送）。 */
+       Shift+Enter 换行不发。 */
     el.ta.onkeydown = e => {
       if (e.key !== 'Enter' || e.shiftKey) return;
       if (e.isComposing || e.keyCode === 229) return;
@@ -3814,11 +3814,11 @@
        夹回上限 —— 表现是「滚到底下那几段会话，输入框里删一个字，列表弹回顶」。 */
     Wb.viewport.keep(box, () => {
         box.innerHTML = items.map(s => '<button type="button" class="ac-hs' + (s.id === SESS.cur ? ' on' : '') + '" data-sid="' + esc(s.id)
-          + '" title="切到这段会话（按 Delete 删除）">'
+          + '" title="切到这段会话">'
           + '<div class="ac-hs-t">' + esc(s.title || '（还没说话）') + '</div>'
           + '<div class="ac-hs-m">' + esc(when(s.at)) + ' · ' + (s.msgs || []).length + ' 条'
           + (s.id === SESS.cur ? '<em class="ac-hs-cur">当前</em>' : '') + '</div>'
-          /* ✕ 只是那一点的视觉落点，键盘删由整行的 Delete 负责（见下面 onkeydown）：
+          /* ✕ 是删除的落点：
              所以它不再挂 role="button" —— 一个 Tab 不到的按钮角色比没有更难骗过读屏。 */
           + '<span class="ac-hs-x" data-del="' + esc(s.id) + '" title="删除这段会话" aria-hidden="true">✕</span></button>').join('');
     });
@@ -3830,11 +3830,6 @@
            但**只在真切过去时收** —— 被 canLeave() 拦下时那是没换成的，
            列表跟着消失就成了「点了、关了、什么都没发生」，比不收更让人怀疑自己点歪了。 */
         if (gotoSession(b.dataset.sid)) closeHist();
-      };
-      /* ✕ 在按钮里面，键盘 Tab 到不了它：焦点停在这一行时按 Delete 就是删这段会话
-         （delSession 自己带二次确认，非空的那段不会一按就没）。 */
-      b.onkeydown = ev => {
-        if (ev.key === 'Delete' || ev.key === 'Backspace') { ev.preventDefault(); delSession(b.dataset.sid); }
       };
     });
     box.querySelectorAll('[data-del]').forEach(x => x.onclick = ev => {
@@ -3849,7 +3844,7 @@
     if (el.body && !msgs.length) paint();
   }
 
-  /* ---------- 快捷键：Ctrl/⌘ + / 开合（在输入框里不抢按键）；Esc 收抽屉 ---------- */
+  /* ---------- Esc 收抽屉 ---------- */
   document.addEventListener('keydown', e => {
     /* Esc 关抽屉：与全站 dialog 的关闭判据一致。
        焦点归还交给 setOpen(false) —— 那条路里已经把焦点还给悬浮球（键盘用户不丢）。
@@ -3861,13 +3856,7 @@
       /* 一层一层退：历史浮层开着时，第一条 Esc 只收它（与点遮罩同一效果），面板留着。 */
       if (el.histBox && !el.histBox.hidden) { closeHist(); return; }
       closePanel();
-      return;
     }
-    if (!(e.ctrlKey || e.metaKey) || e.key !== '/') return;
-    const t = e.target;
-    if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '')) return;
-    e.preventDefault();
-    if (isOpen()) closePanel(); else openPanel();
   });
 
   /* 工具循环与动作目录住在 chat-tools.js：这一层只留外壳、会话、渲染与发送。

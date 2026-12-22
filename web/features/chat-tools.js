@@ -1985,7 +1985,7 @@
     undo_edit: {
       arg: '{ "mode": "undo|redo", "steps": 1 }',
       title: '撤销 / 重做最近一步（导演台）',
-      doc: '撤销或重做导演台最近的时间线编辑（与 Ctrl+Z / Ctrl+Y 是同一份撤销栈），steps 最多 5。'
+      doc: '撤销或重做导演台最近的时间线编辑（与工具条同一份撤销栈），steps 最多 5。'
         + '助手刚改过时间线、或用户在导演台改坏了，都用这一条退回去 —— 不要去点侧栏或刷新页面。'
         + '一次批量剪辑（timeline_apply）每条 op 各占一个撤销条目，要整批退回就把 steps 给到条数。',
       check: a => directorCheck('undo', a), run: a => directorRun('undo', a),

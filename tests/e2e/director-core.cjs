@@ -91,7 +91,7 @@ function seed() {
     c = await ctx();
     must(c.段数 === 3 && c.可撤销 === 1, '切完的读数不对（段数 3 / 可撤销 1）：' + JSON.stringify(c));
 
-    /* ③ 撤销：回到两段（Ctrl+Z 同一条路，这里走桥） */
+    /* ③ 撤销：回到两段（走桥） */
     const undo = await bridge('undo', { mode: 'undo', steps: 1 });
     must(undo && undo.ok, '撤销失败：' + JSON.stringify(undo));
     must(await page.eval(() => document.querySelectorAll('#tlBoard .tl-clip').length === 2), '撤销后板上不是两段');
@@ -103,10 +103,11 @@ function seed() {
     must(tr && tr.ok, '设转场失败：' + JSON.stringify(tr));
     must(await page.eval(() => document.querySelectorAll('#tlBoard .tl-junction.has-tr').length === 1), '连接点上没出现转场 ◇');
 
-    /* ⑤ 键盘 M 加标记：轨道上多一枚 */
-    await page.eval(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true, cancelable: true })));
+    /* ⑤ 标记面板「加一枚」：轨道上多一枚 */
+    await page.eval(() => { const b = document.querySelector('[data-tl="markers-panel"]'); if (b) b.click(); });
+    await page.eval(() => { const b = document.querySelector('[data-mp="add"]'); if (b) b.click(); });
     await page.waitFor(() => document.querySelectorAll('#tlBoard .tl-marker').length >= 1, 8000, 100).catch(() => {});
-    must(await q('#tlBoard .tl-marker') === 1, '按 M 没有加出一枚标记：' + await q('#tlBoard .tl-marker'));
+    must(await q('#tlBoard .tl-marker') === 1, '「加一枚」没有加出一枚标记：' + await q('#tlBoard .tl-marker'));
 
     /* ⑥ 桥写字幕（成片秒）→ 字幕块出现 */
     const sub = await bridge('set', { kind: 'subtitle', entries: [{ start: 0.2, end: 1.5, text: '核冒烟字幕' }] });

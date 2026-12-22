@@ -79,9 +79,6 @@
 <script src="web/domain/fav.js"></script>
 <script src="web/domain/ai-find.js"></script>
 <script src="web/ui/sidebar.js"></script>
-<!-- 全局命令面板：外壳级公共件，七页都能唤起。排在路由表与 GoPage 之后、页面模块之前，
-     求值期只挂一枚全局键盘监听，浮层等第一次唤起才画。 -->
-<script src="web/ui/command.js"></script>
 <!-- 徽标判据与徽标标记（本机 / 云端 / 两者都有）只有一份：这里以 module 方式带进来，
      它顺带把 badgeOf / badgeHTML 挂成全局，供那几个只能拼字符串的经典脚本用（asset-picker）。 -->
 <script type="module" src="web/ui/badge-state.js"></script>

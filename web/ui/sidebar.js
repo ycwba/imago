@@ -366,12 +366,6 @@
     grip.addEventListener('pointercancel', end);
     grip.addEventListener('dblclick', () => { saveW(OPEN_W); setMode('open'); });
   }
-  /* Ctrl/⌘ + \ 收起 / 展开（输入框里不抢） */
-  document.addEventListener('keydown', e => {
-    if (!(e.ctrlKey || e.metaKey) || e.key !== '\\' || e.altKey || e.shiftKey) return;
-    e.preventDefault();
-    toggle();
-  });
   /* 折叠态取消后，品牌块不再是开关：点它回导演台（与 Vercel 左上角回首页同一种直觉） */
   const logo = sb.querySelector('.sb-logo');
   if (logo) logo.removeAttribute('title');

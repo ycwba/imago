@@ -1582,7 +1582,7 @@ function renderEditor() {
     ensureChainModel(sh, cfg(sh));
     /* 与下面的参数回写同一把尺子：原来没存过型号 = 程序第一次挑一个能收首帧的填上，静默落盘；
        原来是用户选的那一型号被换掉 = 真的动了他的数据，进撤销栈、推进修订号，标签写明为什么换。
-       以前两种都走无标签的普通 scheduleSave：接续镜一打开就先欠一枚「编辑」，Ctrl+Z 退回去
+       以前两种都走无标签的普通 scheduleSave：接续镜一打开就先欠一枚「编辑」，撤销退回去
        只是把型号变回从来没选过。 */
     if (modelBefore !== cfg(sh).model) {
       if (modelBefore === undefined || modelBefore === null || modelBefore === '') scheduleSaveQuiet();
@@ -1604,7 +1604,7 @@ function renderEditor() {
      · 补齐（原来是空）——程序第一次把型号声明的默认填进来，用户一个字节都没改过：
        静默落盘（scheduleSaveQuiet），不占撤销步数、不推进助手的修订号。
        以前它走普通 scheduleSave：打开一页谁都没碰，撤销栈里就多了一枚「编辑」，
-       Ctrl+Z 退回去只是把字段变回空白，助手的 CAS 也凭空看见一次「工程又改过」。 */
+       撤销退回去只是把字段变回空白，助手的 CAS 也凭空看见一次「工程又改过」。 */
   const drift = [];
   const fill = [];
   const empty = v => v === undefined || v === null || v === '';
@@ -1629,7 +1629,7 @@ function renderEditor() {
     put(sh, 'draw', vk.count.list.length ? vk.count.value : 1, '条数', true);
     if (drift.length) {
       scheduleSave('参数按型号声明收正');
-      setStatus('「' + (sh.name || '这一镜') + '」的部分参数不在当前型号的声明里，已收正：' + drift.join('；') + '（可 Ctrl+Z 退回）');
+      setStatus('「' + (sh.name || '这一镜') + '」的部分参数不在当前型号的声明里，已收正：' + drift.join('；') + '（可撤销退回）');
     } else if (fill.length) scheduleSaveQuiet();
   }
   /* 剪辑模式打开时右栏整片换成「声音栏」（用户点名的形状：像工作台那样合成一句配音，
