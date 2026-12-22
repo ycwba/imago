@@ -129,8 +129,7 @@
   --sz-nav:32px;          /* 侧栏导航行高（demo .nav a min-height） */
   --sz-brand:28px;        /* 品牌砖边长（demo .brick） */
   --sz-tabs:56px;         /* 手机底部切换条高（.m-tabs；与页头高无关，不借 --sz-head） */
-  --main-w:1180px;        /* 内容区限宽（demo main max-width；普通页） */
-  --main-w-wide:1440px;   /* 密排页限宽（导演台 / 工作台整页不滚，1180 会挤坏三栏，取更宽上限） */
+  /* 内容区不限宽：七页铺满可用宽度，只留 --shell-px 横向留白（宽屏不再左右大片空白）。 */
   --sz-pname:320px;       /* 导演台页头那颗「当前短片名」按钮的宽度上限（名字再长也截断，全文在 title 里） */
   --sz-tile:132px;        /* 素材磁贴宽 */
   --sz-thumb-h:96px;      /* 缩略图高（与 --sz-tile 配对） */

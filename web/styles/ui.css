@@ -856,7 +856,9 @@ button.armed { min-width: 4.6em; }
 .toolbar > .ui-search { flex: 0 1 320px; }
 .pgroup .ui-search { flex: 0 1 260px; }
 .ui-search > svg, .ui-search > .ic { position: absolute; left: var(--sp-10); top: 50%; transform: translateY(-50%); color: var(--faint); pointer-events: none; }
-.ui-search .ui-inp, .ui-search input[type="search"] { width: 100%; padding-left: var(--sp-32); }
+/* ⚠ 选择器要压过上面 .pgroup input:not([type="number"]) 的 width:150px（0,2,1）：
+   压不过时搜索壳按 flex-basis 占 260、输入框只有 150，壳内留一截死空白、整排被顶歪。 */
+.ui-search > input.ui-inp[type="search"] { width: 100%; min-width: 0; padding-left: var(--sp-32); }
 .ui-search > svg { width: var(--sp-16); height: var(--sp-16); }
 .ui-search kbd { position: absolute; right: calc(var(--sp-8) + var(--hair)); top: 50%; transform: translateY(-50%);
   font-size: var(--fs-11); color: var(--faint); border: var(--hair) solid var(--line2); border-bottom-width: var(--hair-2);
@@ -1789,13 +1791,11 @@ dialog.ui-dlg:has(.pl-scope) .pr-foot { justify-content: flex-end; }
 .card-surface:hover { border-color: var(--line2); }
 /* 拖起来的那张卡压暗：三页（素材库 / 资产库 / 收藏）的拖动源共用这一档反馈。 */
 .card-surface.dragging { opacity: .45; }
-/* 页面外壳（**唯一一份**）：定位 + 滚动 + 盒模型 + 留白 + 限宽居中（demo main）。
-   普通页（素材库 / 资产库 / 收藏 / 用量 / 设置）max-width --main-w（1180）居中、
-   padding 0 --shell-px（28）--sp-72；导演台 / 工作台是整页不滚的密排页，
-   限宽取 --main-w-wide（1440，见 wb.css / spa-director.css）——1180 会把三栏挤坏，
-   这是与 demo 的登记差异。导演台是作用域岛，不吃这一份。 */
+/* 页面外壳（**唯一一份**）：定位 + 滚动 + 盒模型 + 留白。
+   七页一律铺满可用宽度、不限宽不居中（宽屏左右大片空白就是限宽居中留下的），
+   横向只留 padding 0 --shell-px（28）--sp-72；导演台 / 工作台密排页同口径
+   （见 wb.css / spa-director.css）。导演台是作用域岛，不吃这一份。 */
 .page-shell { position: absolute; inset: 0; overflow: auto; box-sizing: border-box;
-  max-width: var(--main-w); margin-inline: auto;
   /* 页头高度：由 Wb.pageHead.track 量出来写进这一枚（页头不存在时就是 0）。 */
   --phead-h: 0px;
   padding: 0 var(--shell-px) var(--sp-72); }

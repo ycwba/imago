@@ -186,4 +186,13 @@ sanitizeTakes(many);
 assert.equal(many.candidates[0].origin, 'auto', '第一条是默认候选');
 assert.equal(many.candidates[1].origin, 'manual', '其余归 manual');
 
+/* 回归（2026-12-22 工作区装载失败）：anyPromptOf 回布尔，左栏副行曾把布尔当文字 .slice，
+   有描述的镜头一渲染就抛、boot 与恢复路径双双失败。副行摘要必须走 promptTextsOf。 */
+{
+  const { readFileSync } = await import('node:fs');
+  const renderSrc = readFileSync(new URL('../web/director/engine/render.js', import.meta.url), 'utf8');
+  assert.ok(!/anyPromptOf\([^)]*\)\s*\|\|/.test(renderSrc), 'anyPromptOf 是布尔，不许当文字用');
+  assert.ok(renderSrc.includes('promptTextsOf(sh)[0]'), '左栏副行摘要走 promptTextsOf');
+}
+
 console.log('✓ director-takes');

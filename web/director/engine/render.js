@@ -5,7 +5,7 @@
 
 import { createMarker } from '../tl-markers.js';
 import { chosenCandOf, deriveTimeline, normalizeTransition, transitionNameOf } from '../film.js';
-import { cloneTakeOf, defaultTakeOf, takePromptOf, anyPromptOf } from '../takes.js';
+import { cloneTakeOf, defaultTakeOf, takePromptOf, anyPromptOf, promptTextsOf } from '../takes.js';
 import { matchSceneOf } from '../board.js';
 import { num, debounce } from '../util.js';
 
@@ -886,7 +886,7 @@ function renderScenes() {
           : st.html.includes('errc') ? 'is-fail' : (sh.candidates || []).length ? 'is-wait' : 'is-queue';
         const prog = runC ? Math.max(0, Math.min(100, Number(runC.progress) || 0)) : 0;
         const pbarHTML = runC ? `<span class="pbar"><i style="width:${prog}%"></i></span>` : '';
-        const durTxt = shotDur(sh) ? fmtDur(shotDur(sh)) : (anyPromptOf(sh) || '').slice(0, 24);
+        /* anyPromptOf 回的是布尔（有没有文字），不是文字本身——副行要显示描述摘要得取 promptTextsOf。 */        const durTxt = shotDur(sh) ? fmtDur(shotDur(sh)) : (promptTextsOf(sh)[0] || '').slice(0, 24);
         it.innerHTML = `<span class="num">${String(n).padStart(2, '0')}</span>
           <div class="sthumb-wrap">${thumb}${pbarHTML}</div>
           <div class="sinfo"><div class="sname">${esc(sh.name)}</div>

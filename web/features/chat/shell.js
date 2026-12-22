@@ -115,10 +115,29 @@ export function createChatShell(deps) {
     const a = Number.isFinite(v) && v > 0 ? v : 0;
     return Math.max(a, real);
   };
-  const clampXY = (x, y) => ({
-    x: Math.max(8 + sbW(), Math.min(window.innerWidth - BALL - 6, x)),
-    y: Math.max(6, Math.min(window.innerHeight - BALL - 6, y)),
-  });
+  /* 页头标题避让区：标题左缘在侧栏 + --shell-px 处、页头带高 --sz-head，
+     球吸到左上角（snap 左边 + y 靠顶）正好压住标题首字（用户截图「工作台」只剩「作台」）。
+     球心落进标题区横向范围时，y 不许进页头带 —— 往下让到带底之下；
+     标题区之外（中部 / 右侧）不受影响，照旧可停靠。clampXY 是摆放 / 拖动 /
+     吸附 / resize / 侧栏切换的唯一出口，存过的坏位置下一次摆放也被挪正并写回。 */
+  const headAvoid = () => {
+    const cs = getComputedStyle(document.documentElement);
+    const px = parseFloat(cs.getPropertyValue('--shell-px'));
+    const hh = parseFloat(cs.getPropertyValue('--sz-head'));
+    return {
+      /* 标题 + 副行横向占位上限：三字标题 19px 约 60px，副行更长，给 200px 封顶区 */
+      right: sbW() + (Number.isFinite(px) && px > 0 ? px : 28) + 200,
+      bottom: Number.isFinite(hh) && hh > 0 ? hh : 72,
+    };
+  };
+  const clampXY = (x, y) => {
+    const cx = Math.max(8 + sbW(), Math.min(window.innerWidth - BALL - 6, x));
+    const maxY = Math.max(6, window.innerHeight - BALL - 6);
+    let cy = Math.max(6, Math.min(maxY, y));
+    const av = headAvoid();
+    if (cx < av.right && cy < av.bottom) cy = Math.min(maxY, av.bottom + 6);
+    return { x: cx, y: cy };
+  };
   /* 拖到边上就「吸」住（设置页 AI 助手那一卡可关，键 ai_chat_snap，默认开）：
      球是 46px 的小目标，停在离边 20px 的位置上既难点中也容易和窗口边缘的滚动条打架，
      贴边摆反而一眼能看到、也腾出了中间的位置。

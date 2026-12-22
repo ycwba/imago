@@ -32,9 +32,27 @@
 /* 翻页（上一页 · 第几页 · 下一页 · 跳页 · 跳转）与搜索 / 多选 / 刷新住在同一排 .pgroup 里 ——
    都只影响这一屏列表。pgrow 只负责排位，按钮高度跟组内控件一致（直接写 .pgroup > button
    匹配不到孙子这一层）。动态加载档整行藏起来，hidden 要压过下面的 display。 */
-.studio-page .pgroup .pgrow { display: inline-flex; align-items: center; gap: var(--sp-4); }
+.studio-page .pgroup .pgrow { display: inline-flex; align-items: center; gap: var(--sp-4); flex: 0 0 auto; }
 .studio-page .pgroup .pgrow[hidden] { display: none; }
-.studio-page .pgroup .pgrow > .ghost { height: var(--sz-ctl); padding: 0 var(--sp-8); font-size: var(--fs-12); white-space: nowrap; }
+.studio-page .pgroup .pgrow > .ghost { height: var(--sz-ctl-sm); padding: 0 var(--sp-8); font-size: var(--fs-12); white-space: nowrap; }
+/* 工具栏整行与卡片网格同宽同缘：以前 .tasks-head 里一枚 .sp 把 .pgroup 挤成收缩宽靠右，
+   组内再换行就成了「搜索悬在中间、跳页单独掉一行、左边一大片空白」。
+   现在 .sp 不占位、.pgroup 铺满整行：搜索框弹性吃掉余宽，AI 搜索 / 多选 / 刷新 /
+   翻页 / 跳页同行靠右；右缘让出网格的滚动槽（padding-right + scrollbar-gutter），
+   与卡片右缘对齐（≤1100 网格不自滚、槽没了，这截也收回，见文件末媒体查询）。 */
+.studio-page .col-right .tasks-head { flex-wrap: nowrap; margin-right: calc(var(--sp-4) + var(--sz-scroll)); }
+.studio-page .col-right .tasks-head > .sp { display: none; }
+.studio-page .col-right .tasks-head > .pgroup { flex: 1 1 auto; min-width: 0; justify-content: flex-end; }
+/* 搜索弹性宽（封顶 560，宽屏不涨成一条横幅）：靠左、动作组靠右，中间余宽归搜索；
+   先缩搜索、缩到下限还放不下才让动作组换行（换行后仍靠右，不留左空白）。
+   组内控件统一 --sz-ctl-sm 高：输入框原是 38、按钮 28，一行两种高度。 */
+.studio-page .pgroup .ui-search { flex: 1 1 180px; min-width: 120px; max-width: 560px; margin-right: auto; }
+.studio-page .pgroup input { height: var(--sz-ctl-sm); padding-top: 0; padding-bottom: 0; }
+.studio-page .pgroup > button, .studio-page .pgroup .pgsep,
+.studio-page .pgroup input[type="number"] { flex: 0 0 auto; }
+/* AI 条件芯片那一格空着时不占位（占位会多出两道 gap）；有芯片时可缩、放不下换行。 */
+.studio-page .pgroup [data-fb="aiChip"]:empty { display: none; }
+.studio-page .pgroup [data-fb="aiChip"]:not(:empty) { flex: 0 1 auto; min-width: 0; }
 
 /* ---------- 左栏顶部：类型切换（左） + 模型下拉（右） ----------
    页面标题已提到全宽顶排（公共 .phead），左栏顶部让给类型切换与型号下拉。 */
@@ -132,6 +150,10 @@
 .studio-page.wb .col-right #result .task .timg audio { cursor: auto; }
 .studio-page.wb .col-right #result > .empty { grid-column: 1 / -1; }
 
+@media (max-width: 1100px) {
+  /* 这一档 #result 不自滚（wb.css），没有滚动槽可对齐，工具栏右缘回到整行。 */
+  .studio-page .col-right .tasks-head { margin-right: 0; }
+}
 @media (max-width: 760px) {
   .studio-page .prompt-box textarea { min-height: 112px; font-size: var(--fs-13); }
   .studio-page .st-top { flex-wrap: wrap; }
