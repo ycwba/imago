@@ -60,13 +60,19 @@ const must = (cond, msg) => { ++n; if (!cond) throw new Error('第 ' + n + ' 项
     must(usageBits.on.length === 1 && usageBits.on[0] === '30 天', '时间范围默认应停在 30 天：' + JSON.stringify(usageBits.on));
 
     /* 点「7 天」：选中态只剩一颗且移到 7 天 */
-    const picked = await page.eval(() => {
+    const clicked = await page.eval(() => {
       const seg = document.querySelector('.usage-page .ui-seg[aria-label="时间范围"]');
       const btn = [...seg.querySelectorAll('button')].find(b => b.textContent.trim() === '7 天');
       if (!btn) return { err: '分段里没有「7 天」' };
       btn.click();
-      return { on: [...seg.querySelectorAll('button.on')].map(b => b.textContent.trim()) };
+      return {};
     });
+    must(!clicked.err, clicked.err || '');
+    const picked = await readWhen(() => {
+      const seg = document.querySelector('.usage-page .ui-seg[aria-label="时间范围"]');
+      const on = [...seg.querySelectorAll('button.on')].map(b => b.textContent.trim());
+      return on.length === 1 && on[0] === '7 天' ? { on } : null;
+    }, 8000).catch(() => ({ on: [] }));
     must(!picked.err, picked.err || '');
     must(picked.on.length === 1 && picked.on[0] === '7 天', '点 7 天后选中态不对：' + JSON.stringify(picked.on));
 
