@@ -36,6 +36,7 @@ import {
 } from '../tl-resize.js';
 import { compactLanes, dropIndexAt, moveClipToLane, moveTimedToLane, reorderClips } from '../tl-reorder.js';
 import { rippleDeltaOf } from '../tl-ripple.js';
+import { canonicalOf, fingerprintOf, hashOf } from '../op-identity.js';
 
 export function createBridge(E, document, window) {
   const {
@@ -68,6 +69,7 @@ export function createBridge(E, document, window) {
     setStatus,
     scheduleSave,
     shotModels,
+    wsRevisionOf,
     Export,
   } = E;
 
@@ -76,8 +78,9 @@ export function createBridge(E, document, window) {
   /* 前台判据只有公共层那一份（core/activity.js，外壳挂在 window.__spaActivity）。
      只看路由的话，整个标签页切到后台时照样为真，助手就能在用户看不见的时候动时间线。 */
   const ACTIVE = () => {
-    try { return window.__spaActivity.visible('director.html'); }
-    catch (e) { return true; }
+    try {
+      return !!(window.__spaActivity && window.__spaActivity.visible('director.html'));
+    } catch (e) { return false; }   // 判不出前台就不写，不盲改
   };
   const capTxt = (s, n) => { s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) + '…' : s; };
   const loose = msg => ({ ok: false, err: msg });
@@ -178,8 +181,10 @@ export function createBridge(E, document, window) {
     }
     if (a.at != null) {
       const t = num(a.at);
+      if (!Number.isFinite(t) || t < 0) return loose('at 要是成片第几秒（0 起）');
       const at = blocks.findIndex(b => t >= b.start - 0.001 && t < b.end - 0.001);
-      return blocks[at >= 0 ? at : blocks.length - 1];
+      if (at < 0) return loose('at（' + sec(t) + ' 秒）没有落在任何' + KIND_ZH[kind] + '上（可能在空隙里或超出成片）');
+      return blocks[at];
     }
     if (a.index != null) {
       const n = Number(a.index);
@@ -422,8 +427,9 @@ export function createBridge(E, document, window) {
     const id = it.id;
     const desc = Edit.describeItem(kind, id);
     const multi = fields.length > 1;
-    const w = multi ? undoWindow('AI 改' + KIND_ZH[kind] + '（' + fields.map(k => FIELD_ZH[k] || k).join('、') + '）', () => null) : null;
-    if (w && w.err) return w;
+    if (multi && !Edit.openUndoWindow('AI 改' + KIND_ZH[kind] + '（' + fields.map(k => FIELD_ZH[k] || k).join('、') + '）')) {
+      return loose('上一步编辑还没收尾，等一下再试');
+    }
     try {
       const bits = [];
       /* muted 走编辑器自己的 toggleMute（它的标签就是「静音 / 恢复 … 的原声」）；
@@ -458,22 +464,28 @@ export function createBridge(E, document, window) {
         if (!patchData) patchData = { clips: list.map(x => (x && x.id === id ? cur : x)) };
         label = '把' + desc + '的' + fields.map(k => FIELD_ZH[k] || k).join('、') + '改掉（' + bits.join(' · ') + '）';
       } else {
-        if (next.speed != null) { cur = withPlaybackRate(cur, next.speed); bits.push('倍速 → ' + spdTxt(next.speed) + '（折回成片里占 ' + sec(srcUsedOf(cur) / rateOf(cur)) + ' 秒）'); }
+        if (next.speed != null) {
+          const beforeVoice = cur;
+          cur = withPlaybackRate(cur, next.speed);
+          bits.push('倍速 → ' + spdTxt(next.speed) + '（折回成片里占 ' + sec(srcUsedOf(cur) / rateOf(cur)) + ' 秒）');
+          var speedCaptions = followCaptions(f.captions || [], id, beforeVoice, cur);
+        }
         if (next.volume != null) { cur = { ...cur, volume: next.volume }; bits.push('音量 → ' + Math.round(next.volume * 100) + '%'); }
         if (next.fadeIn != null) { cur = { ...cur, fadeIn: next.fadeIn }; bits.push('淡入 → ' + sec(next.fadeIn) + ' 秒'); }
         if (next.fadeOut != null) { cur = { ...cur, fadeOut: next.fadeOut }; bits.push('淡出 → ' + sec(next.fadeOut) + ' 秒'); }
         if (next.lane != null) {
-          const merged = moveTimedToLane((f.voices || []), id, next.lane);
+          const merged = moveTimedToLane((f.voices || []).map(x => (x && x.id === id ? cur : x)), id, next.lane);
           if (!merged.moved) return loose('就在第 ' + (next.lane + 1) + ' 行：没有要挪的');
           const byId = new Map(compactLanes(merged.items).items.map(x => [x.id, Math.max(0, Math.round(pos(x.lane)))]));
           patchData = {
-            voices: (f.voices || []).map(x => (x && byId.has(x.id) ? { ...x, lane: byId.get(x.id) } : x)),
+            voices: merged.items.map(x => (x && byId.has(x.id) ? { ...x, lane: byId.get(x.id) } : x)),
           };
           bits.push('挪到第 ' + (byId.get(id) + 1) + ' 行');
         }
         if (!patchData) patchData = { [key]: list.map(x => (x && x.id === id ? cur : x)) };
         label = '把' + desc + '的' + fields.map(k => FIELD_ZH[k] || k).join('、') + '改掉（' + bits.join(' · ') + '）';
       }
+      if (typeof speedCaptions !== 'undefined' && speedCaptions) patchData.captions = speedCaptions;
       Edit.patch(patchData, label);
       return { ok: true, text: '已改' + desc + '：' + bits.join(' · ') + '。要退回就说「撤销最近一步」。' };
     } finally { if (multi) Edit.closeUndoWindow(); }
@@ -842,6 +854,18 @@ export function createBridge(E, document, window) {
      两边的目标对不上（换工程 / 块被删或换了）就当场拒掉，让模型按新状态重读。
      用户批准的是那一块，不是「第几块」—— 下标是活的，id 才是身份。 */
   let lastCheck = null;
+  /* 批准绑定：check 记下 op + 规范参数指纹 + 目标身份 + 工程状态指纹 + 过期时刻；
+     run 逐项比对，任一对不上就拒，要求重新 check。状态指纹只取与写入相关的面
+     （工程 id、film、镜头选用与候选身份），轮询进度不进指纹。 */
+  const CHECK_TTL_MS = 10 * 60 * 1000;
+  function stateFingerprint() {
+    const proj = projOf();
+    const shots = allShots().map(sh => [sh.id, sh.selId || '',
+      (sh.candidates || []).map(c => [c.vid, c.model || '', c.modelKey || ''].join('/')).join(',')].join(':'));
+    return hashOf(canonicalOf({ id: proj && proj.id, film: filmOf(), shots,
+      rev: typeof wsRevisionOf === 'function' ? undefined : undefined }));
+  }
+  const paramsFingerprint = a => fingerprintOf(a || {});
   function targetOf(p) {
     if (!p || p.err) return null;
     if (p.kind === 'select') return ['select', (p.sh && p.sh.id) || '', (p.c && p.c.vid) || ''];
@@ -870,7 +894,8 @@ export function createBridge(E, document, window) {
     try {
       const p = planOf(op, a);
       if (p.err) { lastCheck = null; return p; }
-      lastCheck = { op, target: targetOf(p) };
+      lastCheck = { op, target: targetOf(p), params: paramsFingerprint(a),
+        state: stateFingerprint(), expires: Date.now() + CHECK_TTL_MS };
       if (op === 'select') {
         return { ok: true,
           text: '把「' + capTxt(p.sh.name, 30) + '」第 ' + (p.i + 1) + ' 条候选设为选用' + (p.already ? '（现在已经是）' : ''),
@@ -952,6 +977,13 @@ export function createBridge(E, document, window) {
     const prior = lastCheck;
     lastCheck = null;
     if (!prior || prior.op !== op) return loose('执行之前要先 check 同一个动作（先校验、给用户过目、再执行）');
+    if (Date.now() > prior.expires) return loose('这次 check 已经过期：重新 check 一次再执行');
+    if (prior.params !== paramsFingerprint(a)) {
+      return loose('run 的参数与 check 时批准的不一致：按原参数执行，或重新 check');
+    }
+    if (prior.state !== stateFingerprint()) {
+      return loose('check 之后工程状态变过了：重新读 context，再 check 一次');
+    }
     try {
       const p = planOf(op, a);
       if (p.err) return p;
@@ -960,8 +992,9 @@ export function createBridge(E, document, window) {
       }
       if (op === 'select') {
         if (p.already) return { ok: true, text: '它本来就是选用的那条，数据没动', changedIds: [] };
-        const w = undoWindow('AI 选片：把「' + capTxt(p.sh.name, 30) + '」第 ' + (p.i + 1) + ' 条设为选用', () => null);
-        if (w && w.err) return w;
+        if (!Edit.openUndoWindow('AI 选片：把「' + capTxt(p.sh.name, 30) + '」第 ' + (p.i + 1) + ' 条设为选用')) {
+          return loose('上一步编辑还没收尾，等一下再试');
+        }
         try {
           focus(p.sc, p.sh, p.i);
           setSelectedCandidate(p.sh, p.c);
@@ -973,8 +1006,9 @@ export function createBridge(E, document, window) {
         return { ok: true, text, changedIds: [p.sh.id] };
       }
       if (op === 'shot') {
-        const w = undoWindow('AI 改镜头配置：' + capTxt(p.sh.name, 30), () => null);
-        if (w && w.err) return w;
+        if (!Edit.openUndoWindow('AI 改镜头配置：' + capTxt(p.sh.name, 30))) {
+          return loose('上一步编辑还没收尾，等一下再试');
+        }
         try {
           /* 唯一写入口（`shot-cfg.js`）：只写这一条候选的型号 / 标准字段 / `opts` / `adv`。 */
           ShotCfg.applyToTake(p.take, p.cfg);
@@ -987,8 +1021,9 @@ export function createBridge(E, document, window) {
         return { ok: true, text: text, changedIds: [p.sh.id] };
       }
       if (op === 'shots') {
-        const w = undoWindow('AI 批量改配置：' + p.plans.length + ' 镜', () => null);
-        if (w && w.err) return w;
+        if (!Edit.openUndoWindow('AI 批量改配置：' + p.plans.length + ' 镜')) {
+          return loose('上一步编辑还没收尾，等一下再试');
+        }
         try {
           /* 与单镜共用唯一写入口；一个撤销窗口包住整批，用户一句话就能全退。 */
           p.plans.forEach(x => ShotCfg.applyToTake(x.take, x.cfg));
@@ -1145,7 +1180,10 @@ export function createBridge(E, document, window) {
     const rec = { id, format, state: 'running', at: Date.now(), endedAt: 0,
       progress: 0, renderId: '', out: '', err: '', text: '', counts: null };
     expJobs.set(id, rec);
-    while (expJobs.size > 20) expJobs.delete(expJobs.keys().next().value);
+    for (const [k, v] of expJobs) {
+      if (expJobs.size <= 20) break;
+      if (v.state !== 'running') expJobs.delete(k);
+    }
     return rec;
   }
   function expView(r) {
@@ -1156,6 +1194,7 @@ export function createBridge(E, document, window) {
       可取消: r.state === 'running' && !!(ExportFormats.of(r.format) || {}).cancelable && !!r.renderId };
   }
   function expSettle(rec, ok, extra) {
+    if (rec.state !== 'running') return;   // 终态不可被底层晚到结果覆盖
     rec.state = ok ? 'done' : (extra && extra.cancelled ? 'canceled' : 'error');
     rec.endedAt = Date.now();
     if (extra) {
@@ -1226,7 +1265,8 @@ export function createBridge(E, document, window) {
     const rec = expOf(a && a.jobId);
     if (!rec) return loose('没有这次导出记录');
     if (rec.state !== 'running') return loose('这次导出已经不在跑（可能已经结束）');
-    Export.cancelJob();
+    if (!rec.renderId) return loose('这次导出还没开始渲染，取消不了（等它开始或等它结束）');
+    Export.cancelJob(rec.renderId);
     expSettle(rec, false, { cancelled: true, err: '已取消' });
     return { ok: true, text: '已取消这次导出（已经落盘的部分不受影响）' };
   }
@@ -1276,7 +1316,12 @@ export function createBridge(E, document, window) {
       : (f.voices || []).includes(first) ? 'voice' : 'clip';
     if (o.focus !== false) {
       sel(kind, first);
-      Timeline.seekTo(num(first.start), { playNow: false });
+      let at = num(first.start);
+      if (kind === 'clip') {
+        const row = (deriveTimeline(f.clips).rows || []).find(r => r.clip && r.clip.id === first.id);
+        at = row ? num(row.start) : 0;
+      }
+      Timeline.seekTo(at, { playNow: false });
       renderAll();
       requestAnimationFrame(() => requestAnimationFrame(flash));
     } else {

@@ -117,7 +117,7 @@ export function createCaptionDomain(E, document, window) {
     }
     const n = Math.max(8, Math.min(120, Math.round(Number(maxChars) || RESEGMENT_DEFAULT_CHARS)));
     const next = resegment(list, n);
-    if (next.length === list.length) {
+    if (!next.changed) {
       if (setStatus) setStatus(`<span class="meta">已经是每行不超过 ${n} 个字，没有可再切的字幕</span>`);
       return false;
     }
@@ -133,11 +133,17 @@ export function createCaptionDomain(E, document, window) {
       inp.type = 'file';
       inp.accept = accept || '';
       inp.style.display = 'none';
-      inp.onchange = () => {
-        const f = inp.files && inp.files[0];
+      let done = false;
+      const fin = f => {
+        if (done) return; done = true;
+        window.removeEventListener('focus', onFocus);
         try { inp.remove(); } catch (e) { /* 临时输入框已经不在 DOM 里就没有可移除的 */ }
         resolve(f || null);
       };
+      const onFocus = () => setTimeout(() => { if (!inp.files || !inp.files.length) fin(null); }, 300);
+      inp.onchange = () => fin(inp.files && inp.files[0]);
+      inp.oncancel = () => fin(null);
+      window.addEventListener('focus', onFocus);
       document.body.appendChild(inp);
       inp.click();
     });
@@ -179,7 +185,9 @@ export function createCaptionDomain(E, document, window) {
      落盘与计数只在 `capImportSrtText` 这一处：文件选择那一层（`capImportSrt`）与助手
      （桥的 `subtitle_write`）都走它，两边各写一份就会一份并一份覆盖。 */
   function capImportSrtText(text, name) {
+    if (String(text || '').length > 5 * 1024 * 1024) return { ok: false, why: '字幕文本超过 5MB' };
     const parsed = srtParse(text);
+    if (parsed.length > 5000) return { ok: false, why: '字幕超过 5000 条' };
     if (!parsed.length) return { ok: false, why: '这份 SRT 里没有解析出字幕（时间行要写成 00:00:00,000 --> 00:00:02,000）' };
     const list = parsed.map(e => createCaption({ text: e.text, start: e.start, end: e.end }));
     const before = (filmOf().captions || []).length;
@@ -191,6 +199,10 @@ export function createCaptionDomain(E, document, window) {
   async function capImportSrt() {
     const file = await pickTextFile('.srt,.txt,text/plain,application/x-subrip');
     if (!file) return false;
+    if (file.size > 5 * 1024 * 1024) {
+      if (setStatus) setStatus('<span class="err">字幕文件超过 5MB，没有导入</span>');
+      return false;
+    }
     let text = '';
     try { text = await file.text(); } catch (e) {
       if (setStatus) setStatus('<span class="err">读这个文件失败：' + esc(String(window.errText(e))) + '</span>');
@@ -270,6 +282,10 @@ export function createCaptionDomain(E, document, window) {
         onStage: s => { if (!ctl.signal.aborted && setStatus) setStatus('<span class="meta">' + esc(window.Asr.stageText(s)) + '</span>'); },
       });
       asrJob = r.jobId || '';
+      if (ctl.signal.aborted) {
+        if (asrJob && window.Asr.cancel) { try { await window.Asr.cancel(asrJob); } catch (e) { /* 已取消 */ } }
+        throw new Error('已取消');
+      }
       renderEditor();
       const job = await window.Asr.wait(r.jobId, j => {
         if (!ctl.signal.aborted && setStatus) setStatus('<span class="meta">正在识别这一段素材的语音… ' + Math.round((j.progress || 0) * 100) + '%</span>');

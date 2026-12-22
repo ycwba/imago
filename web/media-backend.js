@@ -225,7 +225,7 @@
         hasAudio: !!at, chain: 'mediabunny',
       };
     } finally {
-      try { input.disposeInput(); } catch (e) { /* dispose 失败不影响结果 */ }
+      try { (input.disposeInput ? input.disposeInput() : input.dispose && input.dispose()); } catch (e) { /* dispose 失败不影响结果 */ }
     }
   }
 
@@ -239,7 +239,7 @@
     const first = which === 'first' || which === 'start';
     const input = new M.Input({ source: mbSourceOf(M, src), formats: M.ALL_FORMATS });
     let disposed = false, timedOut = false, to = 0;
-    const disposeInput = () => { if (!disposed) { disposed = true; try { input.disposeInput(); } catch (e) { /* 同上 */ } } };
+    const disposeInput = () => { if (!disposed) { disposed = true; try { (input.disposeInput ? input.disposeInput() : input.dispose && input.dispose()); } catch (e) { /* 同上 */ } } };
     try {
       const work = (async () => {
       const vt = await input.getPrimaryVideoTrack();
@@ -328,7 +328,7 @@
     const input = new M.Input({ source: mbSourceOf(M, src), formats: M.ALL_FORMATS });
     const made = [];
     let disposed = false, timedOut = false, to = 0;
-    const disposeInput = () => { if (!disposed) { disposed = true; try { input.disposeInput(); } catch (e) { /* dispose 失败不影响结果 */ } } };
+    const disposeInput = () => { if (!disposed) { disposed = true; try { (input.disposeInput ? input.disposeInput() : input.dispose && input.dispose()); } catch (e) { /* dispose 失败不影响结果 */ } } };
     try {
       const work = (async () => {
       const vt = await input.getPrimaryVideoTrack();
@@ -564,7 +564,7 @@
       const blob = new Blob([wavHead(rate, 1, 16, dataLen)].concat(parts), { type: 'audio/wav' });
       return { blob, seconds: outCount / rate, rate };
     } finally {
-      try { input.disposeInput(); } catch (e) { /* 收尾清理，失败也要走完 */ }
+      try { (input.disposeInput ? input.disposeInput() : input.dispose && input.dispose()); } catch (e) { /* 收尾清理，失败也要走完 */ }
     }
   }
 

@@ -12,6 +12,8 @@ export const TL_SNAP_PX = 10;
 export function collectTimelineSnapPoints(o = {}) {
   const out = [];
   const excludeId = o.exclude && (o.exclude.clipId || o.exclude.itemId) || '';
+  const excludeIds = new Set([...(o.exclude && Array.isArray(o.exclude.ids) ? o.exclude.ids : []),
+    ...(excludeId ? [excludeId] : [])].map(String));
   const total = Math.max(0, num(o.total));
   out.push({ time: 0, kind: 'boundary', id: 'start' });
   if (total > 0) out.push({ time: total, kind: 'boundary', id: 'end' });
@@ -19,27 +21,27 @@ export function collectTimelineSnapPoints(o = {}) {
     out.push({ time: num(o.playhead), kind: 'playhead', id: 'playhead' });
   }
   (Array.isArray(o.rows) ? o.rows : []).forEach(row => {
-    if (!row || !row.clip || row.clip.id === excludeId) return;
+    if (!row || !row.clip || excludeIds.has(String(row.clip.id))) return;
     out.push({ time: num(row.start), kind: 'start', id: row.clip.id });
     out.push({ time: num(row.end), kind: 'end', id: row.clip.id });
   });
   const timed = Array.isArray(o.voices) ? o.voices : [];
   timed.forEach(it => {
-    if (!it || it.id === excludeId) return;
+    if (!it || excludeIds.has(String(it.id))) return;
     out.push({ time: num(it.start), kind: 'start', id: it.id });
     out.push({ time: num(it.start) + num(it.duration), kind: 'end', id: it.id });
   });
   (Array.isArray(o.captions) ? o.captions : []).forEach(c => {
-    if (!c || c.id === excludeId) return;
+    if (!c || excludeIds.has(String(c.id))) return;
     out.push({ time: num(c.start), kind: 'start', id: c.id });
     out.push({ time: num(c.end), kind: 'end', id: c.id });
   });
   (Array.isArray(o.markers) ? o.markers : []).forEach(m => {
-    if (!m) return;
+    if (!m || excludeIds.has(String(m.id))) return;
     out.push({ time: num(m.time), kind: 'marker', id: m.id });
     if (m.type === 'range') out.push({ time: num(m.endTime, num(m.time)), kind: 'marker', id: m.id });
   });
-  return out;
+  return out.filter(p => Number.isFinite(p.time) && p.time >= 0 && (total <= 0 || p.time <= total + 0.001));
 }
 
 /* 最近的一个吸附点：`{ time, point, distance }`，超过阈值给 null。 */

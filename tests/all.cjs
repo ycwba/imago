@@ -318,6 +318,8 @@ run('tests/polish-bi.mjs', process.execPath, ['tests/polish-bi.mjs']);
 run('tests/task-detail.mjs', process.execPath, ['tests/task-detail.mjs']);
 /* 候选镜头语义：一镜 = 一组候选镜头，每条自带描述与拍摄配置；克隆、批量口径与旧形状的一次性转换。 */
 run('tests/director-takes.mjs', process.execPath, ['tests/director-takes.mjs']);
+/* 导演台批次 2 回归：异步身份 / 转场溢出重复 id / 克隆 modelKey / SRT / 项目包限额。 */
+run('tests/director-batch2.mjs', process.execPath, ['tests/director-batch2.mjs']);
 /* 拆分镜那一档的文案闸门：两档都只挡空（短要求也是有效要求）。 */
 run('tests/director-split-form.mjs', process.execPath, ['tests/director-split-form.mjs']);
 /* 剧本视图：分镜现算成稿、改稿只写回镜头上的画面（台词不在稿子里，也不跟着画面动）。 */

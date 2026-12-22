@@ -8,6 +8,7 @@ import { voiceBase, shotCtxOf } from '../naming.js';
 import { createVoiceClip, deriveTimeline, packVoiceLanes, filmTotal, filmId, withPlaybackRate, rateOf, pos, clamp, gainOf, fadeGain, srcHeadOf, srcUsedOf, srcLenOf, LANE_MAX, MIN_CLIP_SECONDS, estimateSpeechSeconds } from '../film.js';
 import { trimVoiceLeft, trimVoiceRight, trimClipLeft, trimClipRight, followCaptions } from '../tl-resize.js';
 import { moveClipToLane, moveTimedToLane, compactLanes } from '../tl-reorder.js';
+import { createInFlight, createOpSeq } from '../op-identity.js';
 
 export function createVoice(E, document, window) {
   const {
@@ -386,10 +387,11 @@ function applyTrimCard() {
 /* 本机字节回来了 → 把这一句的 `src` 换成本机地址。这是一次「同一份声音的更好读法」，不是用户的一步编辑：
    不压快照、不追历史行、不标脏（换地址不改成片里任何一秒的声音）。
    写的是轨道此刻真正拿着的那一条 —— 每次写入都过 `normalizeFilm` 重造对象，所以按 id 找，不认引用。 */
-function adoptLocalVoiceSrc(id, url) {
+function adoptLocalVoiceSrc(id, url, expectSrc) {
   const f = filmOf();
   const at = (f.voices || []).findIndex(x => x && x.id === id);
   if (at < 0 || !url || f.voices[at].src === url) return;
+  if (expectSrc != null && f.voices[at].src !== expectSrc) return;
   f.voices[at] = { ...f.voices[at], src: url };
   scheduleSave();
 }
@@ -446,7 +448,7 @@ function playPrev(id) {
     applyGain();
   }, 40);
   el.onended = () => { if (prevEl === el) stopPrev(); };
-  el.onerror = () => { stopPrev(); setStatus('<span class="err">这一句的字节取不到：先把它「存回本机」或回语音台重新合成</span>'); };
+  el.onerror = () => { if (prevEl !== el) return; stopPrev(); setStatus('<span class="err">这一句的字节取不到：先把它「存回本机」或回语音台重新合成</span>'); };
   setStatus('试听「' + esc(String(v.who || v.text || '这一句').slice(0, 14)) + '」：'
     + round1(used) + ' 秒音频 ÷ ' + spdTxt(rate) + '，增益 ' + Math.round(gain * 100) + '%'
     + ((pos(v.fadeIn) || pos(v.fadeOut)) ? '，按淡入淡出走' : ''));
@@ -516,6 +518,7 @@ function paintVoicePos() {
    「全部供应商选择」也就无从谈起。拉回来的并进本页这一份 REG 副本再交给 Chars.Pipe
    （那一份 REG 是素材库共用的，不在这儿改它的语义）。一家失败只用声明兜底，不连坐别家。 */
 let voiceLive = {};        // { 平台id: [型号id] }
+const voiceModelSeq = createOpSeq();
 let voiceLiveKey = '';
 async function loadVoiceModels() {
   const withEp = Api.pickable((REGOf().providers || []).filter(p => p.kind === 'audio'))
@@ -523,6 +526,7 @@ async function loadVoiceModels() {
   const key = withEp.map(p => p.id).join(',');
   if (key === voiceLiveKey) return;                 // 同一批平台只取一次（设置页补了密钥会换 key）
   voiceLiveKey = key;
+  const mySeq = voiceModelSeq.next();
   if (!withEp.length) return;
   const got = await Promise.all(withEp.map(async p => {
     try {
@@ -533,6 +537,7 @@ async function loadVoiceModels() {
       return [p.id, list.filter(id => (!re || re.test(id)) && !hidden(id))];
     } catch (e) { console.warn('[director] ' + (p.name || p.id) + ' 的型号接口不可用，用注册声明：', e.message); return null; }
   }));
+  if (!voiceModelSeq.isCurrent(mySeq) || voiceLiveKey !== key) return;
   const ok2 = got.filter(Boolean);
   if (!ok2.length) { voiceLiveKey = ''; return; }   // 一家都没取到：不记死签名，下次还能再试
   voiceLive = {};
@@ -626,8 +631,14 @@ async function generateShotLine(sh) {
 
 /* 「生成语音」：台词 + 说话人素材 → 该用克隆 / 声音描述 / 预设哪一种，由角色身上已有的料决定。
    合成落在这一镜画面段起点；同一句台词已经有配音时替换掉（保留第一条的 id，字幕链接不断）。 */
-async function generateLineVoice(sh) {
+const lineVoiceInFlight = createInFlight();
+function generateLineVoice(sh) {
+  if (!sh) return Promise.resolve();
+  return lineVoiceInFlight.run('line:' + sh.id, () => generateLineVoiceOnce(sh));
+}
+async function generateLineVoiceOnce(sh) {
   if (!sh) return;
+  const proj0 = projOf();
   const text = String(sh.line || '').trim();
   if (!text) { setStatus('<span class="err">先写一句台词</span>'); return; }
   const who = String(sh.lineWho || '').trim();
@@ -652,6 +663,9 @@ async function generateLineVoice(sh) {
     okLabel: '生成', cancelLabel: '取消',
   });
   if (!ok) return;
+  if (projOf() !== proj0 || String(sh.line || '').trim() !== text || String(sh.lineWho || '').trim() !== who) {
+    setStatus('<span class="err">台词或工程已变，这次没有合成</span>'); return;
+  }
   const vd = voiceDraftOf();
   vd.shotId = sh.id;
   vd.text = text;
@@ -1314,7 +1328,7 @@ async function addVoiceEntry(src, sh, extra) {
     autoLocalize([{
       entry: { kind: 'asset', provider: v.provider || 'remote', src: v.src, name: nm },
       name: nm,
-      apply: url => adoptLocalVoiceSrc(id, url),
+      apply: url => adoptLocalVoiceSrc(id, url, v.src),
     }]);
   }
   /* 加完这一句，右栏那张卡就该指着它：走 Edit.selectItem（与轨道上点那一块同一个出口），
@@ -1322,7 +1336,13 @@ async function addVoiceEntry(src, sh, extra) {
   Edit.selectItem('voice', id);
   return v;
 }
-async function addVoiceAtPin(opts) {
+const voiceSynthInFlight = createInFlight();
+function addVoiceAtPin(opts) {
+  const sh0 = curShot();
+  const key = 'voice:' + (sh0 ? sh0.id : '');
+  return voiceSynthInFlight.run(key, () => addVoiceAtPinOnce(opts));
+}
+async function addVoiceAtPinOnce(opts) {
   const replaceIds = (opts && opts.replaceIds) || [];
   const sh = curShot();
   if (!sh) { setStatus('<span class="err">先挑一个镜头</span>'); return; }
@@ -1338,7 +1358,15 @@ async function addVoiceAtPin(opts) {
       + '先把别处收掉一行（或把这句换个落点）再合成 —— 这一次没有发请求、没有计费</span>');
     return;
   }
-  const sayText = String(voiceDraftOf().text || '').trim();
+  const proj0 = projOf();
+  const draft0 = voiceDraftOf();
+  const snap = {
+    text: String(draft0.text || ''), who: String(draft0.who || ''),
+    design: String(draft0.design || ''), voice: String(draft0.voice || ''),
+    format: String(draft0.format || ''), ref: draft0.ref || null,
+    tb: JSON.parse(JSON.stringify(draft0.tb || {})),
+  };
+  const sayText = snap.text.trim();
   if (!sayText) { setStatus('<span class="err">先写上要念的话</span>'); return; }
   const way = voiceWayOf(voiceReg(), projOf().voiceModel || '');
   const tts2 = (way.target && way.target.prov && way.target.prov.tts) || {};
@@ -1346,7 +1374,7 @@ async function addVoiceAtPin(opts) {
      按钮禁用管的是「点不下去」，这里管的是「导入的旧草稿 / 别处改了的字」—— 两道同一份数。
      以前这里只查字数，于是「音色设计型号没写描述」也照样发出去（`{{style}}` 空值被模板整项省略），
      而界面上写着「这一家按描述定音色」。 */
-  const why0 = voiceSynthWhy(way, voiceDraftOf(), tts2);
+  const why0 = voiceSynthWhy(way, snap, tts2);
   if (why0) { setStatus('<span class="err">' + esc(why0) + ' —— 补好再合成</span>'); return; }
   if (way.mode === 'preset' || way.mode === 'design' || way.mode === 'clone') {
     const target = way.target;
@@ -1362,11 +1390,14 @@ async function addVoiceAtPin(opts) {
          预设递音色 id、设计递空串（描述另走 style）、**复刻递参考音频的 base64**。
          以前这里只有前两种，复刻档压根没入口 —— 现在补齐（取字节走公共通道 AssetTransfer）。 */
       let voiceValue = '';
-      if (way.mode === 'preset') voiceValue = voiceDraftOf().voice;
+      if (way.mode === 'preset') voiceValue = snap.voice;
       else if (way.mode === 'clone') {
         setStatus('<span class="meta">正在把参考音频交给平台…</span>');
-        try { voiceValue = await refAudioBase64(voiceDraftOf().ref); }
+        try { voiceValue = await refAudioBase64(snap.ref); }
         catch (e) { setStatus('<span class="err">这条参考音频取不到字节：' + esc(String(errText(e))) + '（换一条或先在资产库里把它存回本机）</span>'); return; }
+      }
+      if (projOf() !== proj0 || !allShots().includes(sh)) {
+        setStatus('<span class="err">工程已切换，这次没有合成</span>'); return;
       }
       r = await AiGen.synthTts(target.prov, {
         model: target.model.id || target.model.name, text: sayText,
@@ -1376,11 +1407,11 @@ async function addVoiceAtPin(opts) {
           const vctx = shotCtxOf(projOf(), sh);
           return vctx ? voiceBase(vctx) : '';
         })(),
-        style: way.mode === 'design' ? String(voiceDraftOf().design || '').trim() : '',
-        voice: voiceValue, format: voiceDraftOf().format,
+        style: way.mode === 'design' ? snap.design.trim() : '',
+        voice: voiceValue, format: snap.format,
         /* 合成设置里的顶层开关（create.topBools）：与工作台语音栏同一个读法（TtsAdv.read），
            只取这一家声明里「这一次没被藏掉」的那几项 —— 界面上没画的自然不该出现在请求体里。 */
-        bools: window.TtsAdv.read(target.prov, { mode: '', intent: '', caps: null }, voiceDraftOf().tb).topBools,
+        bools: window.TtsAdv.read(target.prov, { mode: '', intent: '', caps: null }, snap.tb).topBools,
       });
     } catch (e) {
       /* 余额 / 额度不够：除了那句人话（Api 的 ERROR_HINT 已经补了），
@@ -1401,11 +1432,15 @@ async function addVoiceAtPin(opts) {
     /* 合成成了：把「这一家刚报过余额不足」那笔账清掉，声音栏那张牌也收起来 */
     if (pid && window.Api) Api.balOut.clear(pid);
     if (voiceBalOut) { voiceBalOut = ''; }
+    if (projOf() !== proj0 || !allShots().includes(sh)) {
+      setStatus('<span class="err">工程已切换，音频已生成但没有落轨：' + esc(r.url) + '</span>');
+      return;
+    }
     await addVoiceEntry(r.url, sh, {
       text: sayText, provider: target.prov.id, model: target.model.id || target.model.name,
-      voice: way.mode === 'preset' ? voiceDraftOf().voice
+      voice: way.mode === 'preset' ? snap.voice
         : (way.mode === 'clone' ? '按参考音频复刻' : '按描述定音色'),
-      who: String(voiceDraftOf().who || '').trim(), replaceIds: replaceIds,
+      who: snap.who.trim(), replaceIds: replaceIds,
     });
     return;
   }
@@ -1421,7 +1456,15 @@ function voicePreviewBody() {
   const way = voiceWayOf(voiceReg(), projOf().voiceModel || '');
   if (!way || !way.target || !way.target.prov) return null;
   const target = way.target;
-  const sayText = String(voiceDraftOf().text || '').trim();
+  const proj0 = projOf();
+  const draft0 = voiceDraftOf();
+  const snap = {
+    text: String(draft0.text || ''), who: String(draft0.who || ''),
+    design: String(draft0.design || ''), voice: String(draft0.voice || ''),
+    format: String(draft0.format || ''), ref: draft0.ref || null,
+    tb: JSON.parse(JSON.stringify(draft0.tb || {})),
+  };
+  const sayText = snap.text.trim();
   if (!sayText) return null;
   /* 复刻那一档的参考音频是 base64（几百 KB）：预览里换一句占位说明，
      否则整段塞进 DOM 会把页面拖死（`Api.snapOf` 也会压，但先压一次更省）。 */
@@ -1429,8 +1472,8 @@ function voicePreviewBody() {
     : (way.mode === 'clone' ? '<参考音频（发送时才交给平台）>' : '');
   const pv = AiGen.previewTts(target.prov, {
     model: target.model.id || target.model.name, text: sayText,
-    style: way.mode === 'design' ? String(voiceDraftOf().design || '').trim() : '',
-    voice: voiceValue, format: voiceDraftOf().format,
+    style: way.mode === 'design' ? snap.design.trim() : '',
+    voice: voiceValue, format: snap.format,
     bools: window.TtsAdv.read(target.prov, { mode: '', intent: '', caps: null }, voiceDraftOf().tb).topBools,
   });
   return { label: '', provider: target.prov.id || '',
@@ -1505,6 +1548,7 @@ async function polishVoiceText(col) {
       onFollow: follow,
       followPlaceholder: '还要怎么改？例：再短一点 / 语气急一点 / 数字写成中文读法',
       onApply: v => {
+        if (!ta.isConnected) return;
         ta.value = v;
         voiceDraftOf().text = v;
         /* 字数闸门跟着重判一次：润完可能变短到这一家的最少字数以下，按钮要当场禁掉

@@ -41,6 +41,7 @@ export function createTimeline(E, document, window) {
     filmEdited,
     scheduleSaveQuiet,
     transitionSet,
+    patchFilm,
     toolAction,
     toolState,
     undoStateOf,
@@ -69,6 +70,8 @@ export function createTimeline(E, document, window) {
   let commitTimer = 0;
   let resizing = null;
   let popIndex = -1;
+  let popLeftId = '';
+  let popRightId = '';
   let selMenuOpen = false;
   let snapTime = null;
   let lastTicksLeft = 0;
@@ -586,7 +589,10 @@ export function createTimeline(E, document, window) {
     syncScroll();
     strip.paint(contentEl, film);
     if (popIndex >= 0) {
-      const j = qs(`[data-junction="${popIndex}"]`);
+      const clips = film.clips || [];
+      const samePair = clips[popIndex] && clips[popIndex + 1]
+        && clips[popIndex].id === popLeftId && clips[popIndex + 1].id === popRightId;
+      const j = samePair ? qs(`[data-junction="${popIndex}"]`) : null;
       if (j) openPopover(popIndex, j); else closePopover();
     }
     if (onBoardRender) onBoardRender();
@@ -805,6 +811,7 @@ export function createTimeline(E, document, window) {
     const right = film.clips[index + 1];
     if (!left || !right || !popEl) return;
     popIndex = index;
+    popLeftId = left.id; popRightId = right.id;
     const tr = transitionOf(left, right);
     const maxDur = transitionMax(left, right);
     const dur = tr ? tr.duration : Math.min(DEFAULT_TRANSITION_SECONDS, maxDur);
@@ -843,7 +850,7 @@ export function createTimeline(E, document, window) {
     popEl.style.top = Math.max(8, Math.min(Math.max(8, hostRect.height - ph - 8), y)) + 'px';
   }
   function closePopover() {
-    popIndex = -1;
+    popIndex = -1; popLeftId = ''; popRightId = '';
     if (popEl) { popEl.hidden = true; popEl.innerHTML = ''; }
   }
 
@@ -871,16 +878,19 @@ export function createTimeline(E, document, window) {
   /* ---------------- 行眼睛 / 锁 ---------------- */
   function toggleRowFlag(kind, key) {
     const film = filmNow();
-    const tracks = film.tracks || (film.tracks = { visibility: {}, locks: {} });
+    const tracks = JSON.parse(JSON.stringify(film.tracks || { visibility: {}, locks: {} }));
+    if (!tracks.visibility) tracks.visibility = {};
+    if (!tracks.locks) tracks.locks = {};
     const locked = kind === 'lock';
     if (locked) rowSet(tracks, 'lock', key, !(tracks.locks && tracks.locks[key] === true));
     else rowSet(tracks, 'vis', key, tracks.visibility && tracks.visibility[key] === false ? null : false);
-    if (scheduleSaveQuiet) scheduleSaveQuiet();
-    render();
-    if (setStatus) {
-      if (locked) setStatus(`${key}：${tracks.locks[key] ? '已锁定' : '已解锁'}`);
-      else setStatus(`${key}：${tracks.visibility[key] === false ? '已隐藏' : '已显示'}`);
-    }
+    const label = locked
+      ? `${key}：${tracks.locks[key] ? '已锁定' : '已解锁'}`
+      : `${key}：${tracks.visibility[key] === false ? '已隐藏' : '已显示'}`;
+    /* 眼睛/锁住在 film 里，就走唯一写入口：撤销、归一化、落盘同一套口径。 */
+    if (patchFilm) patchFilm({ tracks }, label);
+    else { film.tracks = tracks; if (scheduleSaveQuiet) scheduleSaveQuiet(); render(); }
+    if (setStatus) setStatus(label);
   }
 
   /* ---------------- 交互（整块委托在 host 上，重画不丢处理器） ---------------- */
@@ -892,7 +902,7 @@ export function createTimeline(E, document, window) {
       if (close) { closePopover(); return; }
       const preset = t.closest('[data-preset]');
       if (preset && popIndex >= 0 && transitionSet) {
-        transitionSet(popIndex, { id: preset.getAttribute('data-preset') });
+        transitionSet(popIndex, { id: preset.getAttribute('data-preset') }, { leftId: popLeftId, rightId: popRightId });
       }
       return;
     }
@@ -1001,12 +1011,12 @@ export function createTimeline(E, document, window) {
     const v = Math.max(0.1, num(el.value, 0.5));
     const val = qs('#tlPopDurVal');
     if (val) val.textContent = v.toFixed(1) + 's';
-    if (transitionSet) transitionSet(popIndex, { duration: v }, { live: true });
+    if (transitionSet) transitionSet(popIndex, { duration: v }, { live: true, leftId: popLeftId, rightId: popRightId });
   }
   function onPopChange(e) {
     const el = e.target;
     if (!el || el.id !== 'tlPopDur' || popIndex < 0) return;
-    if (transitionSet) transitionSet(popIndex, { duration: Math.max(0.1, num(el.value, 0.5)) });
+    if (transitionSet) transitionSet(popIndex, { duration: Math.max(0.1, num(el.value, 0.5)) }, { leftId: popLeftId, rightId: popRightId });
   }
 
   function timeAtClientX(clientX) {
@@ -1027,7 +1037,10 @@ export function createTimeline(E, document, window) {
   function onKeyDown(e) {
     if (e.target && e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return;
     if (e.key !== 'Escape') return;
-    if (popIndex >= 0) { closePopover(); e.stopPropagation(); }
+    if (popIndex >= 0) {
+      if (transitionSet) transitionSet(popIndex, { cancel: true }, { leftId: popLeftId, rightId: popRightId });
+      closePopover(); e.stopPropagation();
+    }
     if (selMenuOpen) { closeSelMenu(); e.stopPropagation(); }
   }
 

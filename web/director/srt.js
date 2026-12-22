@@ -35,6 +35,7 @@ export function srtParse(text) {
     const m = /(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})\s*-->\s*(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})/.exec(lines[ti]);
     if (!m) { skipped++; return; }
     const toMs = (h, mi, s, frac) => ((+h) * 3600 + (+mi) * 60 + (+s)) * 1000 + Number((frac + '000').slice(0, 3));
+    if (+m[2] >= 60 || +m[3] >= 60 || +m[6] >= 60 || +m[7] >= 60) { skipped++; return; }
     const a = toMs(m[1], m[2], m[3], m[4]);
     const b = toMs(m[5], m[6], m[7], m[8]);
     const body = lines.slice(ti + 1).join('\n').trim();
@@ -61,7 +62,7 @@ export function srtSerialize(list, opts) {
       + String(s).padStart(2, '0') + ',' + String(t % 1000).padStart(3, '0');
   };
   const rows = (Array.isArray(list) ? list : [])
-    .map(c => ({ a: num(c && c.start), b: num(c && c.end), text: String((c && c.text) == null ? '' : c.text).replace(/\r\n?/g, '\n').trim() }))
+    .map(c => ({ a: num(c && c.start), b: num(c && c.end), text: String((c && c.text) == null ? '' : c.text).replace(/\r\n?/g, '\n').replace(/\n{2,}/g, '\n').trim() }))
     .filter(x => x.text && x.b > x.a)
     .sort((x, y) => x.a - y.a || x.b - y.b);
   const parts = rows.map((x, i) => (i + 1) + nl + stamp(x.a) + ' --> ' + stamp(x.b) + nl + x.text.replace(/\n/g, nl));
@@ -107,13 +108,17 @@ export function resegment(captions, maxChars) {
         const len = Array.from(p).length;
         const to = k === pieces.length - 1 ? end : at + span * len / total;
         const piece = {
+          ...cap,
           text: p, start: round2(at), end: round2(Math.max(at + MIN_CAPTION_SECONDS, to)),
-          position: cap.position, style: cap.style, voiceId: cap.voiceId,
         };
         if (k === 0) piece.id = cap.id;
         out.push(piece);
         at = to;
       });
     });
+  Object.defineProperty(out, 'changed', {
+    value: out.length !== (Array.isArray(captions) ? captions.filter(c => c && String(c.text || '').trim()).length : 0),
+    enumerable: false,
+  });
   return out;
 }

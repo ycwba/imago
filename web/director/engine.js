@@ -32,6 +32,7 @@ import { createExportWire } from './engine/exportwire.js';
 import { createBoot } from './engine/boot.js';
 import { createShots } from './engine/shots.js';
 import { parseJsonLoose, round1, pct, num, BOARD_CTX_PROMPT, BOARD_CTX_SHORT } from './util.js';
+import { utf8Bytes } from './op-identity.js';
 
 import { scriptTextOf, parseScript, applyScript } from './script.js';
 import { cfgOf } from './takes.js';
@@ -94,6 +95,15 @@ let proj = null;        // 当前短片
    IndexedDB 与 .data/workspace.json 一起盖掉（「读不出来绝不等于本来就没有」的同一类）。
    所以两份落盘都必须先问这一枚：没装配完就一个字节都不写。 */
 let wsLoaded = false;
+/* 工作区修订号：任何一处声称改了数据（普通/静默保存请求）就递增；保存成功只清掉
+   自己那一版。当前项目快照没变不等于整个工作区没变（非当前工程的改名/删除/回填
+   只走静默保存），脏判定认修订号，不认当前项目快照相等。 */
+let wsRevision = 0;
+let savedRevision = 0;
+let saveSeq = 0;
+let saveRetryCount = 0;
+let saveRetryTimer = null;
+const markWsDirty = () => { wsRevision++; return wsRevision; };
 let REG = null;         // /registry：API 注册路由（提供商/模型/能力）
 let saveTimer = null;
 const uid = () => crypto.randomUUID().slice(0, 8);
@@ -192,62 +202,111 @@ const UNDO_MAX_BYTES = 24 * 1024 * 1024, UNDO_MAX_COUNT = 30;
 /* 「为什么存不下」—— 记一步的两处早退各有一个原因，耗尽时照实报出去。
    判据与 historyCommit 同一处，不在这里重算。 */
 let undoSkipWhy = '';
-/* 指针此刻对应的那份状态（面板、撤销、重做、助手读的都是它）。 */
+/* 历史条目按稳定 id + parentId 寻址：撤销沿父链走，撤销后新编辑挂在当前条目下，
+   旧分支留在日志里可见、但撤销不会再穿越它。回退/重做是流水记录，不带状态、
+   不占状态配额；指针永远按 id 找回，不按下标猜（淘汰前移后下标会错位）。 */
+const redoIds = [];
+const historyById = id => historyLog.find(e => e.id === id) || null;
+const historyCur = () => (historyCursor >= 0 ? historyLog[historyCursor] : null);
+function historyStateOf(entry) {
+  if (!entry) return historyBase;
+  if (entry.kind === 'edit') return entry.json;
+  const t = entry.target != null ? historyById(entry.target) : null;
+  return t ? t.json : historyBase;
+}
 function historyStateAt(i) {
   if (i == null || i < 0) return historyBase;
-  const e = historyLog[i];
-  return e ? e.json : historyBase;
+  return historyStateOf(historyLog[i]);
 }
-/* 把「日志 + 指针」同步成外面那几份账（桥与面板读的就是它们），并立刻重画面板。 */
+/* 字节账现算：只数编辑条目的唯一状态串 + 起点，流水不计、共享串不重复计。 */
+function historyRecount() {
+  const seen = new Set();
+  let n = 0;
+  if (historyBase) { seen.add(historyBase); n += utf8Bytes(historyBase); }
+  for (const e of historyLog) {
+    if (e.kind !== 'edit' || !e.json || seen.has(e.json)) continue;
+    seen.add(e.json);
+    n += utf8Bytes(e.json);
+  }
+  historyBytes = n;
+  return n;
+}
+const historyEditCount = () => historyLog.reduce((n, e) => n + (e.kind === 'edit' ? 1 : 0), 0);
+/* 当前条目的祖先链（不含自己、含起点标记 null），撤销步数与视图都从它派生。 */
+function historyAncestors() {
+  const out = [];
+  let e = historyCur();
+  const guard = new Set();
+  while (e && e.parentId != null && !guard.has(e.id)) {
+    guard.add(e.id);
+    const parent = historyById(e.parentId);
+    if (!parent) break;
+    out.push(parent);
+    e = parent;
+  }
+  if (historyCur()) out.push(null);   // 起点那一版也是一步
+  return out;
+}
 function historySync() {
   undoStack.length = 0; redoStack.length = 0;
-  for (let i = 0; i < historyLog.length; i++) {
-    const e = historyLog[i];
-    if (i < historyCursor) undoStack.push(e.json);
-    /* 重做只数**编辑记录**（回退 / 重做是流水记录，不是一版状态；redo() 自己也是这么跳的）——
-       数进来会让「可重做 N 步」比真的能重做的多。 */
-    else if (i > historyCursor && e.kind === 'edit') redoStack.push(e.json);
+  for (const a of historyAncestors().reverse()) undoStack.push(a ? a.json : historyBase);
+  for (const id of redoIds) {
+    const e = historyById(id);
+    if (e) redoStack.push(e.json);
   }
-  /* 起点（还没编辑过的那一版）也是一步可撤销的状态：指针落在某条记录上时，Ctrl+Z 退到 -1
-     退的就是它。以前视图只数「指针之前那几条记录」，于是**一次编辑之后撤销栈读数是 0** ——
-     助手照这个数回「没有可撤销的操作」，Ctrl+Z 却真的会退；一次真编辑被记成「没发生」。 */
-  if (historyCursor >= 0) undoStack.unshift(historyBase);
-  /* 面板跟着历史走：记一步 / 回退 / 重做都立刻重画左栏那块「历史编辑记录」——
-     否则剪完一刀要等下一次轮询（几秒）才看见新的一步，用户会以为「没记上」。 */
   try {
     const box = document.getElementById('editLeft');
     if (box && !box.hidden) renderEditLeft(box);
   } catch (e) { /* 面板画不出来不挡历史本身 */ }
-  /* 工具条上那枚「撤销 N/30」就地跟着换：编辑落账不必等下一次整块重画。
-     开机早期 Timeline 还没装配（板还没建出来）就跳过，下一次重画自然补上。 */
   try { Timeline.paintTimelineTools(); } catch (e) { /* 同上，不挡历史本身 */ }
 }
-/* 追一条记录（**只追加**，永不插队、永不删中间） */
+/* 追一条记录。编辑条目挂到当前条目之下（parentId），指针跟到它；
+   流水条目只留痕，指针不动。 */
 function historyAppend(label, json, kind, target) {
-  const when = Date.now();
-  const e = { id: historySeq++, at: when, label: label || '编辑', json: json || '',
-    kind: kind || 'edit', target: target == null ? null : target };
+  const cur = historyCur();
+  const e = { id: historySeq++, at: Date.now(), label: label || '编辑',
+    json: kind && kind !== 'edit' ? '' : (json || ''),
+    kind: kind || 'edit', target: target == null ? null : target,
+    parentId: kind && kind !== 'edit' ? null : (cur ? cur.id : null) };
   historyLog.push(e);
-  historyBytes += (json || '').length;
+  if (e.kind === 'edit') {
+    redoIds.length = 0;              // 新编辑之后旧重做分支作废
+    historyCursor = historyLog.length - 1;
+  }
   historyEvict();
-  historyCursor = historyLog.length - 1;      // 指针跟到这条（它就是刚做出来的那一版）
   return e;
 }
+function historyTooBig(json) {
+  if (utf8Bytes(json) <= UNDO_MAX_BYTES / 2) return false;
+  undoSkipWhy = '这一份工作区太大（' + window.fmtBytes(utf8Bytes(json)) + '，超过单份上限 '
+    + window.fmtBytes(UNDO_MAX_BYTES / 2) + '）';
+  return true;
+}
 /* 记一步编辑：把「刚开始那一步」定稿；走的是纯保存那一路就追加一条新的。
-   `known` 是调用方手里已经有的同状态快照（保存 tick 刚 snapOf 过），有就不再串一遍。 */
+   无净变化（定稿状态与父状态相同）不入历史，不留空撤销步。 */
 function historyCommit(label, at, known) {
   const json = known || snapOf();
   if (!json) return false;
-  if (json.length > UNDO_MAX_BYTES / 2) {
-    /* 单份就超预算一半：不存（避免一份快照把预算吃光） */
-    undoSkipWhy = '这一份工作区太大（' + window.fmtBytes(json.length) + '，超过单份上限 '
-      + window.fmtBytes(UNDO_MAX_BYTES / 2) + '）';
+  if (historyTooBig(json)) {
+    const cur0 = historyCur();
+    if (cur0 && cur0.pending) {   // 压不进去就把占位条目摘掉，不留半条
+      historyLog.splice(historyCursor, 1);
+      historyCursor = cur0.parentId != null ? historyLog.findIndex(e => e.id === cur0.parentId) : -1;
+      pendingEdit = null;
+      historyRecount(); historySync();
+    }
     return false;
   }
-  const cur = historyLog[historyCursor];
+  const cur = historyCur();
   if (cur && cur.pending) {
-    /* 刚开始那一条：状态换成改完之后的那一版，名字与时间也补上（日志条目本身不换位置）。 */
-    historyBytes += json.length - (cur.json || '').length;
+    const parent = cur.parentId != null ? historyById(cur.parentId) : null;
+    const parentJson = parent ? parent.json : historyBase;
+    if (json === parentJson) {
+      historyLog.splice(historyCursor, 1);
+      historyCursor = parent ? historyLog.indexOf(parent) : -1;
+      historyRecount(); historySync();
+      return true;
+    }
     cur.json = json;
     cur.pending = false;
     if (at) cur.at = at;
@@ -256,90 +315,102 @@ function historyCommit(label, at, known) {
     historySync();
     return true;
   }
-  /* 指针这一条记的就是这个状态 = 这一次保存没有产生新的一版（定稿之后又走了一趟保存）：
-     不再追加一条一模一样的记录 —— 追加了会让「退一步」退到同一条状态上（看起来没反应）。 */
   if (cur && cur.json === json) { historySync(); return true; }
+  if (!cur && json === historyBase) { historySync(); return true; }
   historyAppend(label || '编辑', json, 'edit', null);
   historySync();
   return true;
 }
-/* 上限两档各报各的：超了从**最旧**的一头丢（丢最老的那几条），
-   指针跟着往前挪同样的条数 —— 不挪的话指针会指到一条已经不存在的记录上。 */
+/* 上限两档：超了丢最旧的编辑条目（流水不占配额、只留最近 60 条）。
+   丢祖先时把它的状态交给起点、子条目改挂起点，撤销链不断；
+   当前条目永不丢，指针按 id 找回。 */
 function historyEvict() {
+  const curId = historyCur() ? historyCur().id : null;
   let evictWhy = '';
-  let dropped = 0;
-  while (historyLog.length > UNDO_MAX_COUNT || historyBytes > UNDO_MAX_BYTES) {
-    const old = historyLog[0];
-    if (!old) break;
-    /* 只剩一条时不再丢（否则连撤销都没了） */
-    if (historyLog.length <= 1) break;
-    evictWhy = historyLog.length > UNDO_MAX_COUNT
+  historyRecount();
+  while (historyEditCount() > UNDO_MAX_COUNT || historyBytes > UNDO_MAX_BYTES) {
+    const idx = historyLog.findIndex(e => e.kind === 'edit' && e.id !== curId && !e.pending);
+    if (idx < 0) break;
+    if (historyEditCount() <= 1) break;
+    evictWhy = historyEditCount() > UNDO_MAX_COUNT
       ? '撤销已用满上限（' + UNDO_MAX_COUNT + ' 步）'
       : '撤销内存已用满（' + window.fmtBytes(UNDO_MAX_BYTES) + '）';
-    historyBytes -= (old.json || '').length;
-    /* 丢掉最旧那一条之前，把它之前的状态留给起点：丢完之后指针 -1 仍然退得回「那之前」。 */
-    if (historyLog.length >= 1) historyBase = old.json || historyBase;
-    historyLog.shift();
-    dropped++;
+    const old = historyLog[idx];
+    historyBase = old.json || historyBase;
+    for (const e of historyLog) if (e.parentId === old.id) e.parentId = null;
+    const ri = redoIds.indexOf(old.id);
+    if (ri >= 0) redoIds.splice(ri, 1);
+    historyLog.splice(idx, 1);
+    historyRecount();
   }
-  if (dropped) historyCursor = Math.max(-1, historyCursor - dropped);
+  /* 流水封顶：只留最近 60 条，免得回退记录无限长。 */
+  let flow = historyLog.filter(e => e.kind !== 'edit').length;
+  for (let i = 0; flow > 60 && i < historyLog.length; i++) {
+    if (historyLog[i].kind !== 'edit') { historyLog.splice(i, 1); i--; flow--; }
+  }
+  historyCursor = curId != null ? historyLog.findIndex(e => e.id === curId) : -1;
+  historyRecount();
   if (evictWhy) undoSkipWhy = evictWhy;
 }
-/* 把「还没定稿」的那一步按**此刻**的状态定下来（落盘时 / 下一次 beginEdit 之前都要走一次）。 */
-/* 定稿那一格要用的快照原样交回给调用方：紧接着的 beginEdit / settlePendingEdit 压的是
-   **同一个状态**（两次调用之间没有数据变化），MB 级 stringify 不必做两遍。 */
+/* 把「还没定稿」的那一步按此刻的状态定下来；与定稿路径共用同一道大小闸。 */
 function historyFinalizePending() {
-  const cur = historyLog[historyCursor];
+  const cur = historyCur();
   if (!cur || !cur.pending) return '';
   const json = snapOf();
   if (!json) return '';
-  historyBytes += json.length - (cur.json || '').length;
+  if (historyTooBig(json)) return '';
+  const parent = cur.parentId != null ? historyById(cur.parentId) : null;
+  if (json === (parent ? parent.json : historyBase)) {
+    historyLog.splice(historyCursor, 1);
+    historyCursor = parent ? historyLog.indexOf(parent) : -1;
+    pendingEdit = null;
+    historyRecount();
+    return json;
+  }
   cur.json = json;
   cur.pending = false;
+  historyEvict();
   return json;
 }
-/* 日志末尾那一条的标签 = 「最近做过的那件事叫什么」（助手回执与面板读的都是它）。
-   指针之前的那一条叫「下一次 Ctrl+Z 要退掉的」，两者不是一个东西 —— 以前这里读的是后者，
-   于是刚切完一刀，回执上还在念上一步。 */
-function historyNewestLabel() { const e = historyLog[historyLog.length - 1]; return e ? e.label : ''; }
-/* 助手那几条时间线动作在改数据之前调它：**当场**记一条（用户点完执行马上说「撤销」也退得回去）。 */
-function beginEdit(label) {
-  /* 名字先记下（**这一步做了什么**：调用方给一句精确描述）。
-     记录**当场追加**（状态先记「改动前」那一版，落盘时再换成改完之后的那一版）——
-     否则「可撤销 N 步」会晚 500 ms 才加一，用户看着像没记上（也是那两条假话的来源）。 */
-  const finalized = historyFinalizePending();   // 上一步先按此刻的状态定稿（顺带拿到此刻的快照）
-  const before = finalized || snapOf();          // 定稿拿到的就是这一刻的状态，不再串第二遍
-  if (!before) return;
-  if (before.length > UNDO_MAX_BYTES / 2) {
-    undoSkipWhy = '这一份工作区太大（' + window.fmtBytes(before.length) + '，超过单份上限 '
-      + window.fmtBytes(UNDO_MAX_BYTES / 2) + '）';
-    return;
+function historyNewestLabel() {
+  for (let i = historyLog.length - 1; i >= 0; i--) {
+    if (historyLog[i].kind === 'edit') return historyLog[i].label;
   }
-  if (!historyBase) historyBase = before;      // 起点那一版
+  const e = historyLog[historyLog.length - 1];
+  return e ? e.label : '';
+}
+function beginEdit(label) {
+  const finalized = historyFinalizePending();
+  const before = finalized || snapOf();
+  if (!before) { pendingEdit = null; return; }
+  if (historyTooBig(before)) { pendingEdit = null; return; }
+  if (!historyBase) historyBase = before;
   pendingEdit = { label: label || '编辑', at: Date.now(), before: before };
   const e = historyAppend(label || '编辑', before, 'edit', null);
   e.pending = true;
   historySync();
 }
-/* 指针挪到日志里的第 i 条，并**追加一条「回退到 xxx」**（不删任何记录）。
-   这就是用户要的语义：回退也是一次「发生过的事」，日志里要留痕、所有记录始终可见；
-   而「当前生效」的指针指向 **xxx 那一条**（不是刚追的这条流水记录）。 */
-function historyGoTo(i, kind, verb) {
-  /* 先把手里那一步结算掉（与 undo / redo 进门那一句同一个出口，面板直接点一行也必须走）：
-     上一步还在 500ms 合并窗口里就让它带着**自己的**状态与名字定稿，
-     否则 `pendingEdit` 会一直挂在这儿，恢复之后那一次保存把旧名字盖在一个新状态上
-     （表现为：回退之后日志末尾冒出一条念着上一步名字的记录，指针还跟着它跑了）。 */
+/* 指针挪到目标条目（下标只作入口，内部按 id 定位），并追加一条流水留痕。
+   opts.redoId：撤销时把被退掉的条目压进重做链；重做时从链上摘掉。 */
+function historyGoTo(i, kind, verb, opts) {
   settlePendingEdit(historyFinalizePending());
-  const targetIdx = Math.max(-1, Math.min(historyLog.length - 1, i));
-  const target = targetIdx >= 0 ? historyLog[targetIdx] : null;
-  const want = historyStateAt(targetIdx);
-  if (!restoreSnap(want)) return false;
+  const o = opts || {};
+  let target = null;
+  if (i >= 0) {
+    const raw = historyLog[Math.min(historyLog.length - 1, i)];
+    if (!raw) return false;
+    target = raw.kind === 'edit' ? raw : (raw.target != null ? historyById(raw.target) : null);
+    if (raw.kind !== 'edit' && raw.target != null && !target) return false;
+  }
+  const want = target ? target.json : historyBase;
+  if (!want || !restoreSnap(want)) return false;
   const label = (verb || '回退到') + '「' + (target ? target.label : '起点')
     + '」' + (target ? '（' + window.fmtHM(target.at) + '）' : '');
-  /* 追一条流水记录（它自己不做状态变化）。historyAppend 会把指针带到末尾 ——
-     所以这里紧接着把它按语义摆回去：指针指向**目标那一条**（回退到的是它那一版）。 */
-  historyAppend(label, want, kind || 'rollback', target ? target.id : null);
-  historyCursor = targetIdx;
+  historyAppend(label, '', kind || 'rollback', target ? target.id : null);
+  historyCursor = target ? historyLog.findIndex(e => e.id === target.id) : -1;
+  if (o.pushRedo != null) redoIds.push(o.pushRedo);
+  if (o.popRedo) redoIds.pop();
+  if (o.clearRedo) redoIds.length = 0;
   historySync();
   return true;
 }
@@ -369,6 +440,7 @@ function snapOf() {
       || k === 'curScene' || k === 'curShot' || k === 'curCand') ? undefined : v);
 }
 function restoreSnap(json) {
+  const backup = { projects: WS.projects, curId: WS.curId, roles: WS.roles, groups: WS.groups, proj };
   try {
     /* 视口先按**身份**记一份（场景 id / 镜头 id / 候选 vid，不是下标）：快照剔掉了
        curScene / curShot / curCand 三个游标，sanitize 只能把缺失的游标兜到 0 ——
@@ -383,6 +455,9 @@ function restoreSnap(json) {
       } catch (e) { return { sc: null, sh: null, cd: null }; }
     })();
     const ws = JSON.parse(json);
+    if (!ws || (!(ws.project && ws.project.id) && !Array.isArray(ws.projects))) throw new Error('快照形状不对');
+    /* 先在副本上装配：projects 数组换新引用，原数组留作回滚。 */
+    WS.projects = WS.projects.slice();
     if (ws && ws.project && ws.project.id) {
       const at = WS.projects.findIndex(p => p && p.id === ws.project.id);
       if (at >= 0) WS.projects[at] = ws.project; else WS.projects.unshift(ws.project);
@@ -413,21 +488,35 @@ function restoreSnap(json) {
        留着的话，恢复之后飘出来的那一次保存会把**上一步**的名字盖在一个新状态上
        （日志末尾冒出一条念着旧名字的记录，指针还跟着它跑了）。 */
     pendingEdit = null; saveLabelNext = ''; saveQuietRound = true;
-    try { $('saveState').textContent = '已保存到本地'; } catch (e) { /* 取不到那个节点也只丢一句提示，保存本身已经成了 */ }
     const snap = snapOf();
     const wsRec = { projects: WS.projects, curId: WS.curId, roles: WS.roles, groups: WS.groups, ts: Date.now() };
-    wsKv.put('workspace', wsRec);
+    const rev = markWsDirty();
+    const seq = ++saveSeq;
+    try { $('saveState').textContent = '保存中…'; } catch (e) { /* 节点不在只丢提示 */ }
+    Promise.resolve(wsKv.put('workspace', wsRec)).then(() => {
+      if (seq !== saveSeq) return;   // 已有更新的一趟保存，旧结果不许盖状态
+      lastSavedJson = snap;
+      if (rev >= savedRevision) savedRevision = rev;
+      saveRetryCount = 0;
+      try { $('saveState').textContent = wsRevision === savedRevision ? '已保存到本地' : '保存中…'; } catch (e) { /* 同上 */ }
+    }).catch(e => {
+      if (seq !== saveSeq) return;
+      try { $('saveState').textContent = '保存失败'; } catch (e2) { /* 同上 */ }
+      setStatus('<span class="err">本地保存失败：' + errText(e) + '（撤销已生效，但还没落盘）</span>');
+      armSaveRetry();
+    });
     /* 撤销 / 重做也是一次落盘：数据文件要跟上同一份状态。以前这里只写 IndexedDB，
        `.data/workspace.json` 还停在退之前那一版 —— 本地看着退干净了，刷新或从数据文件
        恢复时旧配置又回来（助手「一句话退回整批」退了个寂寞）。和普通保存同一条镜像出口。 */
     if (window.DataSync) {
       try { window.DataSync.mirrorWs(JSON.stringify({ v: 1, data: wsRec, ts: wsRec.ts })); } catch { /* 镜像尽力而为，本机 IndexedDB 那一份才算数 */ }
     }
-    lastSavedJson = snap;
     return true;
   } catch (e) {
-    /* 恢复失败必须让调用方知道：快照已经弹出来了，若不压回去再报一句「已撤销」，
-       用户看到的是「撤销成功」但画面没变，而且那一步再也退不回去。 */
+    /* 恢复失败原样回滚：内存回到恢复前那一份，不留半恢复状态。 */
+    WS.projects = backup.projects; WS.curId = backup.curId;
+    WS.roles = backup.roles; WS.groups = backup.groups; proj = backup.proj;
+    try { renderAll(); } catch (e2) { /* 回滚重画失败也不掩盖恢复失败本身 */ }
     return false;
   }
 }
@@ -458,36 +547,31 @@ function settlePendingEdit(known) {
    不删任何记录：回退本身也是一次「发生过的事」，日志里留痕（用户点名）。
    指针前面什么都没了（指针 = -1，生效的是起点那版）就是「没有可撤销的操作」。 */
 function undo() {
-  /* 还没定稿的那一步先按此刻的状态定下来（否则退一步会退过头：那一格记的还是「改动前」）；
-     定稿拿到的快照原样交给结算，同一状态不串两遍。 */
   settlePendingEdit(historyFinalizePending());
-  if (historyCursor < 0) {
-    /* 真·空栈只报一句临时状态（不挂常驻错误横幅）：以前那句带 class="err" 的长文案
-       会走 ErrBanner 常驻横幅，「撤销按快了」这一下的分量被放大成一次故障。 */
+  const cur = historyCur();
+  if (!cur) {
     setStatus('没有可撤销的操作' + (undoSkipWhy ? '（' + undoSkipWhy + '）' : ''));
     return;
   }
   undoSkipWhy = '';
-  const from = historyCursor;
-  /* 往回挪一条；挪到 -1 = 起点那一版。回退记录追加在末尾，指针停在**它**上。 */
-  if (!historyGoTo(from - 1, 'rollback', '回退到')) {
+  const parentIdx = cur.parentId != null ? historyLog.findIndex(e => e.id === cur.parentId) : -1;
+  if (!historyGoTo(parentIdx, 'rollback', '回退到', { pushRedo: cur.id })) {
     setStatus('<span class="err">撤销失败：这份快照没能恢复，工作区保持原样</span>');
     return;
   }
   setStatus('<span class="ok">✓ 已撤销（Ctrl+Y 重做）</span>');
 }
-/* 重做一步 = 指针往后挪一条（挪向「刚才回退掉的那一条」），同样追加一条「重做到 xxx」。 */
 function redo() {
-  /* 窗口内还有没结算的编辑 = 一次新编辑：先定稿再结算（它会挡住重做），
-     否则重做会把一份旧状态盖在刚输入、还没落盘的内容上 —— 与 undo 那一侧同一个坑。 */
   settlePendingEdit(historyFinalizePending());
-  /* 指针后面最近的那一条**编辑记录**（跳过回退 / 重做这类流水记录，它们不是一版状态）。 */
-  let next = -1;
-  for (let i = historyCursor + 1; i < historyLog.length; i++) {
-    if (historyLog[i].kind === 'edit') { next = i; break; }
+  const nextId = redoIds[redoIds.length - 1];
+  const next = nextId != null ? historyById(nextId) : null;
+  const cur = historyCur();
+  if (!next || (next.parentId || null) !== (cur ? cur.id : null)) {
+    redoIds.length = 0;
+    setStatus('没有可重做的操作');
+    return;
   }
-  if (next < 0) { setStatus('没有可重做的操作'); return; }
-  if (!historyGoTo(next, 'redo', '重做到')) {
+  if (!historyGoTo(historyLog.indexOf(next), 'redo', '重做到', { popRedo: true })) {
     setStatus('<span class="err">重做失败：这份快照没能恢复，工作区保持原样</span>');
     return;
   }
@@ -567,6 +651,7 @@ const Timeline = createTimeline({
   filmEdited: (...a) => filmEdited(...a),
   scheduleSaveQuiet: () => scheduleSaveQuiet(),
   transitionSet: (...a) => transitionSet(...a),
+  patchFilm: (...a) => Edit.patch(...a),
   toolAction: (...a) => toolAction(...a),
   strip: Strip,
   /* 工具条播放/暂停那颗的换面真值（Play 在这之后才建，必须是箭头） */
@@ -758,7 +843,7 @@ window.__spaFlush = () => {
      直接当「没有未落盘改动」交出去 —— 装配完成后首屏那一次 renderAll 会自己排上一次真保存。 */
   if (!wsLoaded) { wsFlushOk = true; return; }
   let dirty = false;
-  try { dirty = !!saveTimer || !lastSavedJson || snapOf() !== lastSavedJson; } catch (e) { dirty = true; }
+  try { dirty = !!saveTimer || wsRevision !== savedRevision || !lastSavedJson || snapOf() !== lastSavedJson; } catch (e) { dirty = true; }
   if (!dirty) { wsFlushOk = true; return; }
   clearTimeout(saveTimer);
   saveTimer = null;
@@ -775,7 +860,7 @@ window.__spaFlush = () => {
 };
 window.__spaDirty = () => {
   if (wsFlushOk) return false;
-  try { return !!saveTimer || !!(lastSavedJson && snapOf() !== lastSavedJson); } catch (e) { return false; }
+  try { return !!saveTimer || wsRevision !== savedRevision || !!(lastSavedJson && snapOf() !== lastSavedJson); } catch (e) { return true; }
 };
 try { if (window.__spaRegister) window.__spaRegister(window.__spaFlush, window.__spaDirty); } catch (e) { /* 不在 SPA 外壳里（裸页面 / 探针）就没有这两个钩子 */ }
 /* 快照正文（不含开头的 curId）：切短片只动 curId、不动任何内容，
@@ -787,6 +872,7 @@ function scheduleSave(label) {
   /* 装配窗口里的重排/重画（换页、resize、下拉重建）也会叫到这里：那时 WS 还是空的默认值，
      排下去的就是「把工作区存成没有工程」——和 __spaFlush 同一道闸，没装配完直接不排。 */
   if (!wsLoaded) return;
+  markWsDirty();
   if (label) saveLabelNext = label;
   saveQuietRound = false;          // 这一轮里有过「用户编辑」的保存请求 → 到期照旧压撤销
   wsFlushOk = false;
@@ -798,9 +884,16 @@ function scheduleSave(label) {
    同一轮里只要混进过一次普通 scheduleSave（用户真的改了东西），到期还是照旧压。 */
 function scheduleSaveQuiet() {
   if (!wsLoaded) return;
+  markWsDirty();
   wsFlushOk = false;
   $('saveState').textContent = '保存中…';
   armSaveTimer();
+}
+function armSaveRetry() {
+  if (saveRetryTimer || saveRetryCount >= 6) return;
+  saveRetryCount++;
+  const wait = Math.min(30000, 2000 * saveRetryCount);
+  saveRetryTimer = setTimeout(() => { saveRetryTimer = null; armSaveTimer(); }, wait);
 }
 function armSaveTimer() {
   clearTimeout(saveTimer);
@@ -808,43 +901,37 @@ function armSaveTimer() {
   (async () => {
     saveTimer = null;
     const snap = snapOf();
+    const rev = wsRevision;
+    const seq = ++saveSeq;
     const quiet = saveQuietRound;
-    /* 这一步叫什么要在这里取：紧接着 saveLabelNext 就被清空了。 */
     const label = editLabelInFlight();
     saveQuietRound = true; saveLabelNext = '';
-    /* 一个字节都没变（轮询到「还是生成中」、或者重画顺手调了一次）：不写 IndexedDB、
-       不做镜像、也不往撤销栈里再压一份。以前这里无条件 stringify + put + mirrorWs，
-       一次 3 秒的轮询就是一次整份工作区的序列化与落盘。 */
-    if (lastSavedJson && snap === lastSavedJson) {
+    /* 当前项目没变且修订号已落盘：真没变化，不写。修订号没落盘时哪怕当前项目
+       快照相同也要写整份工作区——变化可能在非当前工程里。 */
+    if (lastSavedJson && snap === lastSavedJson && rev === savedRevision) {
       $('saveState').textContent = '已保存到本地';
       return;
     }
-    /* 压撤销的门槛有三道：这一轮不是静默的（有过用户编辑），变的不是只有 curId
-       （切短片不消耗撤销次数），而且**这一步叫得出名字**（见 editLabelInFlight）。 */
     if (lastSavedJson && !quiet && snapBodyOf(snap) !== snapBodyOf(lastSavedJson)) {
-      /* 记一步 = 往**只追加**的日志末尾追一条（老的记录一条都不动）。
-         没名字的那一份只落盘不进日志：重画顺手补的字段（画幅组合 / 时长收正 / 参数默认值）
-         不是用户的一次编辑，记进日志就是那句没说清做了什么的话。 */
       if (label && historyCommit(label, pendingEdit ? pendingEdit.at : Date.now(), snap)) pendingEdit = null;
     }
     try {
       const wsRec = { projects: WS.projects, curId: WS.curId, roles: WS.roles, groups: WS.groups, ts: Date.now() };
       await wsKv.put('workspace', wsRec);
+      if (seq !== saveSeq) return;   // 更新的一趟已开始：旧结果不更新状态、不镜像
       lastSavedJson = snap;
-      $('saveState').textContent = '已保存到本地';
-      /* 同时写一份到代理的数据目录（.data/workspace.json）：浏览器存储被清掉时还能从磁盘恢复。
-         这里只有**引用**（每条素材指向本机资产库里的一个资产号），视频字节不在 JSON 里 ——
-         所以这一份备份认得工程与时间线，字节能不能取回，看那一根还在不在库根里
-         （库根默认在系统下载下的 成像\，见设置页「本机资产库」那一格）。
-         （原来这句写的是「Blob 在 IndexedDB 里按 blobKey 存」—— 那个键全项目没有一处赋值，
-          见下面 exportProject 那一段的注释。） */
-      if (window.DataSync) {
-        try { window.DataSync.mirrorWs(JSON.stringify({ v: 1, data: wsRec, ts: wsRec.ts })); } catch { /* 镜像是尽力而为，本机 IndexedDB 那一份才算数 */ }
+      if (rev > savedRevision) savedRevision = rev;
+      saveRetryCount = 0;
+      $('saveState').textContent = wsRevision === savedRevision ? '已保存到本地' : '保存中…';
+      /* 镜像只发最新一版：期间又有新编辑时等那一趟发，避免旧镜像后到回滚。 */
+      if (window.DataSync && rev === wsRevision) {
+        try { window.DataSync.mirrorWs(JSON.stringify({ v: 1, data: wsRec, ts: wsRec.ts })); } catch { /* 镜像尽力而为 */ }
       }
     } catch (e) {
-      // 配额不足 / 事务失败：明确报错，别一直停在「保存中…」
+      if (seq !== saveSeq) return;
       $('saveState').textContent = '保存失败';
       setStatus('<span class="err">本地保存失败：' + errText(e) + '（工作区可能过大，可先导出项目备份）</span>');
+      armSaveRetry();   // 脏标记保留，退避重试
     }
   }, 500);
 }
@@ -1378,7 +1465,7 @@ const { sanitize } = Sanitize;
 createBoot({
   Gen, K_WS_UNLOAD, Panel, allShots,
   healStaleUrls, hydrateThumbFrames, loadCredits, newShot, projOf: () => proj, regOf: () => REG,
-  renderAll, restoreLocalBlobs, sanitize, setLastSavedJson: v => { lastSavedJson = v; },
+  renderAll, restoreLocalBlobs, sanitize, setLastSavedJson: v => { lastSavedJson = v; savedRevision = wsRevision; },
   setProj: v => { proj = v; }, setReg: v => { REG = v; }, setStatus,
   setWs: v => { WS = v; }, setWsLoaded: v => { wsLoaded = v; }, snapOf, uid, wsKv,
   wsOf: () => WS,
@@ -1419,6 +1506,7 @@ createBridge({
   scheduleSave: (...a) => scheduleSave(...a),
   /* 「改某一镜的型号与配置」要读型号目录（助手 shot_models 同一份）。 */
   shotModels: (...a) => shotModels(...a),
+  wsRevisionOf: () => wsRevision,
   Export: Export,
 }, document, window);
 

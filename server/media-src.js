@@ -128,8 +128,10 @@ function createMediaSrc(deps) {
       return own ? { Cookie: SESSION_COOKIE + '=' + SESSION_TOKEN } : undefined;
     } catch (e) { return undefined; }
   }
-  async function downloadTo(url, dest, hops) {
-    const depth = hops || 0;
+  async function downloadTo(url, dest, hops, opts) {
+    const o = (hops && typeof hops === 'object') ? hops : (opts || {});
+    const depth = typeof hops === 'number' ? hops : 0;
+    const maxBytes = Math.min(DOWNLOAD_MAX, Number(o.maxBytes) > 0 ? Number(o.maxBytes) : DOWNLOAD_MAX);
     if (depth > 4) throw new Error('素材下载重定向次数过多（已中止）');
     if (!internalFetchHeaders(url)) {
       try { url = await guardOutboundUrl(url); }
@@ -155,14 +157,14 @@ function createMediaSrc(deps) {
         try { next = await guardOutboundUrl(next); }
         catch (e) { throw new Error('素材重定向目标不允许：' + e.message); }
       }
-      return downloadTo(next, dest, depth + 1);
+      return downloadTo(next, dest, depth + 1, o);
     }
     if (r.statusCode < 200 || r.statusCode >= 300) {
       try { r.resume(); } catch {}
       throw new Error('素材下载失败 HTTP ' + r.statusCode);
     }
     const len = Number(r.headers['content-length'] || 0);
-    if (len && len > DOWNLOAD_MAX) { try { r.destroy(); } catch {}; throw new Error('素材超过 ' + Math.round(DOWNLOAD_MAX / 1073741824) + ' GiB，已拒绝下载'); }
+    if (len && len > maxBytes) { try { r.destroy(); } catch {}; throw new Error('素材超过这一单剩余额度，已拒绝下载'); }
     const src = r;
     let size = 0;
     await new Promise((resolve, reject) => {
@@ -181,7 +183,7 @@ function createMediaSrc(deps) {
       src.on('data', c => {
         armIdle();
         size += c.length;
-        if (size > DOWNLOAD_MAX) finDl(new Error('素材超过 ' + Math.round(DOWNLOAD_MAX / 1073741824) + ' GiB，已中止下载'));
+        if (size > maxBytes) finDl(new Error('素材超过这一单剩余额度，已中止下载'));
       });
       src.on('end', () => clearTimeout(idle));
       src.on('error', e => finDl(new Error('素材下载中断：' + e.message)));

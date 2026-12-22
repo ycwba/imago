@@ -13,7 +13,9 @@ export const TL_FPS = 30;
 const ZOOM_IN_CURVE = Math.log(TL_VISIBLE_DEFAULT / TL_VISIBLE_MIN) / Math.log(TL_ZOOM_MAX);
 
 export function tlClampZoom(zoom) {
-  return Math.max(TL_ZOOM_MIN, Math.min(TL_ZOOM_MAX, zoom));
+  const z = Number(zoom);
+  if (!Number.isFinite(z)) return 1;
+  return Math.max(TL_ZOOM_MIN, Math.min(TL_ZOOM_MAX, z));
 }
 
 /* zoom → 视野秒数：zoom ≤ 1 在「整部超长片」与 10 秒之间对数滑，> 1 按幂曲线收紧。 */
@@ -127,8 +129,10 @@ export function tlTickLabel(value, mode = 'seconds') {
   const s = Math.max(0, Number.isFinite(value) ? value : 0);
   const m = Math.floor(s / 60);
   const sec = Math.floor(s % 60);
-  const frame = Math.round((s - Math.floor(s)) * TL_FPS);
-  const centi = Math.round((s - Math.floor(s)) * 100);
+  const totalFrames = Math.round(s * TL_FPS);
+  const frame = totalFrames % TL_FPS;
+  const totalCenti = Math.round(s * 100);
+  const centi = totalCenti % 100;
   const clock = `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
   if (mode === 'frames' && frame > 0) return `${clock}:${String(frame).padStart(2, '0')}f`;
   if (mode === 'subseconds' && centi > 0) return `${clock}.${String(centi).padStart(2, '0')}`;

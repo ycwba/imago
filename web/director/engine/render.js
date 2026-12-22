@@ -1094,7 +1094,7 @@ function renderEditLeft(box) {
       b.onclick = () => {
         const i = Number(b.dataset.histI);
         if (!Number.isFinite(i) || i === historyCursorOf()) return;
-        if (!historyGoTo(i, 'rollback', '回退到')) {
+        if (!historyGoTo(i, 'rollback', '回退到', { clearRedo: true })) {
           setStatus('<span class="err">退不回去：这份快照没能恢复，工作区保持原样</span>');
           return;
         }
@@ -1136,23 +1136,53 @@ function setTrimMode(on) {
 }
 /* 连接点那一颗 ◇ 的唯一写口：转场挂在**左段**身上（进入下一段）。
    `live` 是拖动时长滑块那一刻（只刷新、不压撤销快照），松手那一下才定稿。 */
+let transitionDrag = null;   // { leftId, rightId, before }：拖动开始那一版，取消时恢复
 function transitionSet(index, patch, opts) {
   const film = ensureFilm();
   const left = film.clips[index], right = film.clips[index + 1];
   if (!left || !right) return false;
+  if (opts && opts.leftId && (left.id !== opts.leftId || right.id !== opts.rightId)) return false;
   const live = !!(opts && opts.live);
+  if (patch && patch.cancel) {
+    if (!transitionDrag) return false;
+    const before = transitionDrag.before;
+    transitionDrag = null;
+    const clips = ensureFilm().clips.map(c => (c.id === left.id
+      ? (before ? { ...c, transition: before } : (() => { const x = { ...c }; delete x.transition; return x; })())
+      : c));
+    Edit.patch({ clips }, '取消转场拖动');
+    Edit.closeUndoWindow();
+    return true;
+  }
   const cur = left.transition || { id: 'none' };
   const next = normalizeTransition(Object.assign({}, cur, patch || {}), left, right);
-  /* 历史里只说「第 N 段 → 第 M 段」读不出是谁：段序一变，那两个数就指向别的镜头了。
-     同一句话既是留痕也是回执 —— 浮层里点一颗预设，页面上要说「改了哪两段之间」。 */
   const label = '把「' + filmClipName(left) + '」→「' + filmClipName(right) + '」之间的转场'
     + (next ? '设为 ' + transitionNameOf(next.id) + ' ' + next.duration + ' 秒' : '去掉');
-  if (!live) beginEdit(label);
-  if (next) left.transition = next; else delete left.transition;
-  /* 拖动时长滑块时不重建那块板：浮层就在板里面，重建会把手指底下的 range 换掉。
-     松手那一下走 filmEdited()，整块跟着重画。 */
-  if (live) scheduleSaveQuiet();
-  else { filmEdited(); setStatus(label); }
+  const clips = film.clips.map(c => {
+    if (c.id !== left.id) return c;
+    const x = { ...c };
+    if (next) x.transition = next; else delete x.transition;
+    return x;
+  });
+  if (live) {
+    /* 拖动第一下先开撤销窗（快照是拖动前那一版），live 只在窗内改数据不重画；
+       松手关窗统一落账。以前先改数据、松手才压快照，撤销回不到拖动前。 */
+    if (!transitionDrag) {
+      transitionDrag = { leftId: left.id, rightId: right.id, before: left.transition || null };
+      if (!Edit.openUndoWindow(label)) { transitionDrag = null; return false; }
+    }
+    Edit.patch({ clips }, label);
+    scheduleSaveQuiet();
+    return true;
+  }
+  if (transitionDrag) {
+    transitionDrag = null;
+    Edit.patch({ clips }, label);
+    Edit.closeUndoWindow();
+  } else {
+    Edit.patch({ clips }, label);
+  }
+  setStatus(label);
   return true;
 }
 /* 工具条上除缩放 / 吸附 / 波纹 / 标记条 / 选择工具之外那几颗的出口（Timeline 只报动作名）：
@@ -1171,10 +1201,8 @@ function addMarkerAt(time, type) {
   const film = ensureFilm();
   const t = Math.max(0, Number(time) || 0);
   const m = createMarker({ type: type || 'marker', time: t });
-  beginEdit('在 ' + Wb.fmtClock(t) + ' 加了一枚标记');
-  film.markers.push(m);
-  film.markers.sort((a, b) => a.time - b.time);
-  filmEdited();
+  const markers = [...(film.markers || []), m].sort((a, b) => a.time - b.time);
+  Edit.patch({ markers }, '在 ' + Wb.fmtClock(t) + ' 加了一枚标记');
   setStatus('<span class="ok">✓ 已在 ' + Wb.fmtClock(m.time) + ' 加一枚标记</span>');
   return m;
 }

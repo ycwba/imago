@@ -11,6 +11,7 @@ import * as ShotCfg from '../shot-cfg.js';
 import { isUntouchedShot, isDefaultSceneName, isDefaultProjName } from '../board.js';
 import { splitScriptGate } from '../split-form.js';
 import { defaultTakeOf } from '../takes.js';
+import { createInFlight, fingerprintOf } from '../op-identity.js';
 
 export function createApply(E, document, window) {
   const {
@@ -211,7 +212,7 @@ function splitHost(run) {
     size: 'workflow',
     title: 'AI 正在拆分镜…',
     onAbort() {
-      if (run) run.dead = true;
+      if (run) { run.dead = true; if (run.ctl) run.ctl.abort(); }
       splitDlg = null; splitDlgRun = null; splitDlgReview = false;
       const u = splitUI;
       splitUI = null;
@@ -227,7 +228,7 @@ function splitAlive(run) {
   return true;
 }
 function splitEnd(run) {
-  if (run) run.dead = true;
+  if (run) { run.dead = true; if (run.ctl) run.ctl.abort(); }
   if (splitRun !== run) return;
   const ui = splitUI, d = splitDlg, review = splitDlgReview;
   splitUI = null;
@@ -282,7 +283,7 @@ async function askRound(o) {
   let r = { need: false, questions: [] };
   try {
     r = await TextAI.askPolish(REGOf(), o.sys, o.user, {
-      focus: o.focus, media: o.media,
+      focus: o.focus, media: o.media, signal: run && run.ctl ? run.ctl.signal : undefined,
       onDelta: live ? ((p, k) => live.push(p, k)) : undefined,
     });
   } catch (e) { if (live) live.fail(errText(e)); /* 问不成不拦这一趟：照旧直接拆 */ }
@@ -938,7 +939,7 @@ async function aiStoryboard() {
   /* 上一趟还在真跑（挑素材 / 反问判断 / 流式拆分）就不重开：两趟并发会抢同一个流式面板，
      写出来的字两趟叠在一起分不清是谁的。问答摆出来等人回答时不算忙 —— 那一趟用户可能已经
      不想要了，重开一趟由 splitUI 换人作废旧的（见 renderSplitPanel 那段说明）。 */
-  if (splitUI && splitUI.busy) { Toast.warn('上一趟拆分还在跑，等它出结果再来'); return; }
+  if ((splitRun && !splitRun.dead) || (splitUI && splitUI.busy)) { Toast.warn('上一趟拆分还没结束，等它出结果再来'); return; }
   /* 「项目引用规则」：已启用的 Skill 声明了哪些素材组 / 引用写成什么样子（设置页可改）。
      读不到就当没有声明（默认写法、全部组都在下拉里）—— 读不到不是错，按默认走。 */
   const project = projOf();
@@ -1171,9 +1172,14 @@ function cfgAdapter(cat) {
 }
 
 /* 统一链：素材挑选 → 反问 → 一次 AI 调用（split 契约）→ 审查 → 落盘。 */
-async function aiBoardRun(v) {
-  /* 这一趟的身份：用户点取消 / 新一轮顶掉它之后，每个 await 回来都靠它认出「这趟已经不作数」 */
-  const run = { dead: false, project: projOf() };
+const splitInFlight = createInFlight();
+function aiBoardRun(v) {
+  if (splitInFlight.has('split')) { Toast.warn('上一趟拆分还没结束'); return splitInFlight.run('split', () => {}); }
+  return splitInFlight.run('split', () => aiBoardRunOnce(v));
+}
+async function aiBoardRunOnce(v) {
+  const run = { dead: false, project: projOf(), ctl: new AbortController() };
+  run.boardPrint = fingerprintOf((run.project.scenes || []).map(sc => [sc.id, (sc.shots || []).map(sh => [sh.id, (sh.candidates || []).map(c => [c.vid, c.prompt])])]));
   splitRun = run;
   /* 第 0 步（开关开着才有）：联网找参考，挑中的图并进随附素材（排在用户自己附的后面）。 */
   if (v.webPics) {
@@ -1253,7 +1259,7 @@ async function aiBoardRun(v) {
       stageHost = splitHost(run);
     }
     const st = await SplitAssets.stage(REGOf(), v.script, v.assetSrc, v.refRule, {
-      host: stageHost, streamChat: window.AiStream ? ((...a) => AiStream.text(...a)) : null,
+      host: stageHost, signal: run.ctl.signal, streamChat: window.AiStream ? ((...a) => AiStream.text(...a)) : null,
     });
     if (pdlg) PromptReview.closeProcess(pdlg);
     else if (splitUI && splitUI.phase === 'stream') { splitUI = null; if (stageHost) stageHost.innerHTML = ''; }
@@ -1304,6 +1310,7 @@ async function aiBoardRun(v) {
         text: boardListOfItems(out),
         TextAI: window.TextAI, parseJsonLoose,
         streamChat: window.AiStream ? ((...a) => AiStream.text(...a)) : null,
+        signal: run.ctl.signal,
         host: splitHost(run),
       });
       newAssets.plan = confirmRowsOf(newAssets, v.webAssets || []);
@@ -1336,7 +1343,7 @@ ${fillSkillVars(splitSysOf(), varsOf())}
     let txt;
     try {
       txt = await AiStream.text(REGOf(), sys, userOfRun() + (an ? '\n\n' + an : ''),
-        { host: splitHost(run), title: 'AI 正在拆分镜…', media: mediaPrep.media });
+        { host: splitHost(run), title: 'AI 正在拆分镜…', media: mediaPrep.media, signal: run.ctl.signal });
     } finally {
       /* 流断了 / 用户停了也让 busy 归零：留着它下一次点「拆分镜」会被自己挡在门外 */
       if (splitUI === mineUI) splitUI = null;
@@ -1436,7 +1443,11 @@ ${fillSkillVars(splitSysOf(), varsOf())}
     shell: splitDlg,
     sub: boardReviewSummary(items),
     describe: boardReviewSummary,
-    validate: () => splitAlive(run) ? '' : '项目已切换，请重新拆分',
+    validate: () => {
+      if (!splitAlive(run)) return '项目已切换，请重新拆分';
+      const now = fingerprintOf((run.project.scenes || []).map(sc => [sc.id, (sc.shots || []).map(sh => [sh.id, (sh.candidates || []).map(c => [c.vid, c.prompt])])]));
+      return now === run.boardPrint ? '' : '拆分期间分镜已变，请重新拆分';
+    },
     items, applyLabel: '写入这份分镜',
     /* 行上挂图缩略图要从这张表里取（src）—— AI 点的图 + 这一镜已有的参考图都按这一格渲染、可就地摘。 */
     pics: reviewPics,

@@ -52,8 +52,8 @@ export const transitionNameOf = id => (TRANSITIONS.find(t => t.id === id) || TRA
 export function transitionMax(left, right) {
   const a = left ? pos(left.duration) : 0;
   const b = right ? pos(right.duration) : 0;
-  const shorter = Math.min(a || TRANSITION_MAX_SECONDS * 2, b || TRANSITION_MAX_SECONDS * 2);
-  return Math.max(TRANSITION_MIN_SECONDS, Math.min(TRANSITION_MAX_SECONDS, shorter / 2));
+  if (!a || !b) return Math.min(TRANSITION_MAX_SECONDS, Math.max(a, b) / 2 || TRANSITION_MAX_SECONDS);
+  return Math.min(TRANSITION_MAX_SECONDS, Math.min(a, b) / 2);
 }
 
 /* 规整一条转场：未知 id 当 none、时长夹进 [0.1, min(2, 两段各半)]。
@@ -62,8 +62,11 @@ export function normalizeTransition(value, left, right) {
   if (!value || typeof value !== 'object') return null;
   const id = TRANSITION_IDS.has(String(value.id)) ? String(value.id) : 'none';
   if (id === 'none') return null;
-  const dur = clamp(round2(value.duration ?? DEFAULT_TRANSITION_SECONDS), TRANSITION_MIN_SECONDS, transitionMax(left, right));
-  return { id, duration: dur };
+  const max = transitionMax(left, right);
+  if (!(max > 0)) return null;
+  const dur = Math.min(max, Math.max(Math.min(TRANSITION_MIN_SECONDS, max),
+    round2(value.duration ?? DEFAULT_TRANSITION_SECONDS)));
+  return { id, duration: round2(dur) };
 }
 
 /* 读一段的转场（夹过、none → null）。传 `right` 才能按两段长度夹。 */
@@ -76,10 +79,12 @@ export const transitionOf = (clip, right) => (clip ? normalizeTransition(clip.tr
    行比转场短时不留半个窗口。 */
 export function transitionWindow(row, next) {
   if (!row || !next) return null;
+  if (Math.abs(num(next.start) - num(row.end)) > 0.0005) return null;   // 有空隙不转场
   const tr = row.clip && row.clip.transition;
-  if (!tr || !tr.id || tr.id === 'none') return null;
-  const dur = Math.max(TRANSITION_MIN_SECONDS, Math.min(
-    num(tr.duration, DEFAULT_TRANSITION_SECONDS), row.end - row.start, next.end - next.start));
+  if (!tr || !TRANSITION_IDS.has(String(tr.id)) || tr.id === 'none') return null;
+  const dur = Math.min(num(tr.duration, DEFAULT_TRANSITION_SECONDS),
+    (row.end - row.start) / 2, (next.end - next.start) / 2, TRANSITION_MAX_SECONDS);
+  if (!(dur > 0)) return null;
   const start = row.end - dur;
   return { id: tr.id, duration: dur, start, end: row.end, row, next };
 }
@@ -234,12 +239,23 @@ export function normalizeFilm(raw) {
   const clips = (Array.isArray(f.clips) ? f.clips : []).filter(c => c && typeof c === 'object').map(c => createClip(c));
   /* 转场要按相邻两段重新夹：切一刀之后原来那条转场可能已经超过新两段的一半。 */
   clips.forEach((c, i) => {
-    const t = normalizeTransition(c.transition, c, clips[i + 1] || null);
+    const next = clips[i + 1] || null;
+    const t = next && !(pos(next.gap) > 0) ? normalizeTransition(c.transition, c, next) : null;
     if (t) c.transition = t; else delete c.transition;
   });
+  /* 重复 id 重编：按 id 编辑/关联只认第一枚，重复的那几枚换新 id，不静默认错条目。 */
+  const dedupe = (list, prefix) => {
+    const seen = new Set();
+    list.forEach(x => {
+      if (!x.id || seen.has(x.id)) x.id = filmId(prefix);
+      seen.add(x.id);
+    });
+  };
+  dedupe(clips, 'clip');
   const voices = (Array.isArray(f.voices) ? f.voices : []).filter(v => v && typeof v === 'object').map(v => createVoiceClip(v));
   const captions = (Array.isArray(f.captions) ? f.captions : []).filter(c => c && typeof c === 'object').map(c => createCaption(c));
   const markers = normalizeMarkers(f.markers);
+  dedupe(voices, 'voice'); dedupe(captions, 'cap'); dedupe(markers, 'marker');
   /* 引用自洽：字幕指向一条已经不存在的定时块 → 记进记忆位（detachedVoiceId），链接本身断开。
      不假装还连着（连线画到空气里比断开更糟），也不把这条字幕删掉（用户没让删）。 */
   const live = new Set(voices.map(v => v.id));
@@ -440,7 +456,7 @@ export function packVoiceLanes(items, { preferredLaneKey = 'lane', maxLanes = LA
     lanes[lane].push(item);
     lanes[lane].sort((a, b) => num(a.start) - num(b.start));
   });
-  const overflow = Math.max(0, lanes.length - maxLanes);
+  const overflow = lanes.slice(maxLanes).reduce((n, l) => n + l.length, 0);
   return {
     lanes: lanes.slice(0, maxLanes).map((list, lane) => ({ lane, items: list })),
     overflow,
@@ -460,7 +476,7 @@ export function packCaptionLanes(captions, maxLanes = LANE_MAX) {
     if (lane < 0) { lanes.push([]); lane = lanes.length - 1; }
     lanes[lane].push(cap);
   });
-  const overflow = Math.max(0, lanes.length - maxLanes);
+  const overflow = lanes.slice(maxLanes).reduce((n, l) => n + l.length, 0);
   return {
     lanes: lanes.slice(0, maxLanes).map((items, lane) => ({ lane, items })),
     overflow,
@@ -539,11 +555,12 @@ export function audibleVoices(film) {
   const withSrc = all.filter(v => v && v.src);
   const laneOf = voiceLaneMap(f);
   const list = [];
-  let hidden = 0;
+  let hidden = 0, overflow = 0;
   withSrc.forEach(v => {
+    if (!laneOf.has(v.id)) { overflow++; return; }
     if (itemVisible(f.tracks, 'voice', laneOf.get(v.id))) list.push(v); else hidden++;
   });
-  return { list, skipped: { hidden, noSrc: all.length - withSrc.length } };
+  return { list, skipped: { hidden, overflow, noSrc: all.length - withSrc.length } };
 }
 
 /* 字幕要真的印得出字才算数：空文与零长的窗都不进片（也不进指纹，否则「删掉一句空字幕」
@@ -554,11 +571,12 @@ export function visibleCaptions(film) {
   const timed = all.filter(c => c && String(c.text || '').trim() && num(c.end) > num(c.start));
   const laneOf = captionLaneMap(f);
   const list = [];
-  let hidden = 0;
+  let hidden = 0, overflow = 0;
   timed.forEach(c => {
+    if (!laneOf.has(c.id)) { overflow++; return; }
     if (itemVisible(f.tracks, 'caption', laneOf.get(c.id))) list.push(c); else hidden++;
   });
-  return { list, skipped: { hidden, empty: all.length - timed.length } };
+  return { list, skipped: { hidden, overflow, empty: all.length - timed.length } };
 }
 
 /* ---------------- 台词行（speakerOf / lineRowHTML） ----------------

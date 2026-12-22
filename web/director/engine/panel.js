@@ -2172,7 +2172,9 @@ function renderEditor() {
         const notes = [];
         const refs = await kfRefEntries(sh, t => notes.push(t));
         if (notes.length) setStatus('<span class="err">' + esc(notes.join('；')) + '</span>');
+        if (kf.deleted || !(cfg(sh).keyframes || []).includes(kf)) return;
         const aid = await genOneImage(pick.prov, pick.model, prompt, kfGenOpts(sh, { inputEntries: refs, at: kf.t, kf }));
+        if (kf.deleted || !(cfg(sh).keyframes || []).includes(kf)) return;
         kf.assetId = aid; kf.status = aid ? 'done' : 'failed';
         setStatus('<span class="ok">✓ 画面 ' + (i + 1) + ' 重新生成成功' + (notes.length ? '（' + esc(notes.join('；')) + '）' : '') + '</span>');
       } catch (e2) { kf.status = 'failed'; kf.err = e2.message; setStatus('<span class="err">重试失败：' + e2.message + '</span>'); }
@@ -2196,11 +2198,12 @@ function renderEditor() {
             const ri = (cfg(sh).refImages || []).indexOf(src);
             if (ri >= 0) removeRefImage(sh, ri);
           }
+          kf.deleted = true;
+          const list = cfg(sh).keyframes || [];
+          const at = list.indexOf(kf);
+          if (at >= 0) list.splice(at, 1);
           if (kfRunOf() && (kf.status === 'generating' || kf.status === 'queued')) {
-            kf.deleted = true;   // 生成进行中：先标记，生成循环会跳过并在结束后移除
-            setStatus('这一张已标记删除（正在生成，结束后自动移除）');
-          } else {
-            (cfg(sh).keyframes || []).splice(+i, 1);
+            setStatus('这一张已删除，后面的不再为它生成');
           }
           renderEditor(); scheduleSave();
         }

@@ -52,13 +52,14 @@ if (dirLayout) Wb.split.enable({
     { left: 1, right: 2, resize: 2, varName: 'sp1', min: 298, max: 700 },
   ],
 });
-(async () => {
+(async () => { try {
   // 注册路由：提供商与模型能力
   try { setReg(await Api.registry()); } catch { setReg({ providers: [] }); }
   if (window.Api) Api.setRegistry(regOf());   // 统一接口层复用同一份注册表
   if (window.Dropdowns) Dropdowns.build(document);   // 弹窗里的静态下拉一次性包装
   // 工作区：多短片
-  let ws = await wsKv.get('workspace');
+  let ws = null;
+  try { ws = await wsKv.get('workspace'); } catch (e) { ws = null; }
   /* 上一次关标签/刷新时留下的「最后 500ms」同步兜底（见 __spaFlush）：比 IDB 新就用它。 */
   try {
     const u = window.LS.json(K_WS_UNLOAD, null);   // 读坏 / 没有都当没有
@@ -108,6 +109,22 @@ if (dirLayout) Wb.split.enable({
   restoreLocalBlobs().then(() => { try { renderAll(); } catch { /* 首屏重画抛错不打断后面的恢复流程 */ } }).catch(() => {});
   hydrateThumbFrames();        // 上次抽好的缩略图首帧：读出来直接当图片用，不再等视频出画
   healStaleUrls();             // 存过期的签名外链：后台按任务号换新地址并写回工作区
+  } catch (e) {
+    try { console.error('[director boot]', e); } catch (e2) { /* 控制台不可用 */ }
+    try {
+      if (!wsOf() || !Array.isArray(wsOf().projects) || !wsOf().projects.length) {
+        setWs({ projects: [{ id: uid(), name: '未命名短片', scenes: [{ id: uid(), name: '场景 1', shots: [newShot()] }] }], curId: null, roles: [], groups: [] });
+        wsOf().curId = wsOf().projects[0].id;
+        setProj(wsOf().projects[0]);
+      }
+      sanitize();
+      setWsLoaded(true);
+      renderAll();
+      setStatus('<span class="err">工作区装载出错，已用可恢复状态打开；原数据未覆盖</span>');
+    } catch (e2) {
+      try { setStatus('<span class="err">工作区装载失败，刷新页面再试</span>'); } catch (e3) { /* 状态行不在 */ }
+    }
+  }
 })();
 
   return {

@@ -4,6 +4,8 @@
    其余 E 名单在建包这一刻都已就绪；document / window 用参数名遮蔽全局。 */
 
 
+import { createInFlight } from '../op-identity.js';
+
 export function createImport(E, document, window) {
   'use strict';
   const {
@@ -82,7 +84,13 @@ function readFileB64(file) {
     throw new Error('读这个文件失败（可能被占用或被移动）');
   });
 }
-async function importMediaFile(file) {
+const importInFlight = createInFlight();
+function importMediaFile(file) {
+  if (!file) return Promise.resolve();
+  const op0 = 'file:' + String(file.name || '') + ':' + file.size + ':' + (Number(file.lastModified) || 0);
+  return importInFlight.run(op0, () => importMediaFileOnce(file));
+}
+async function importMediaFileOnce(file) {
   if (!file) return;
   const name = String(file.name || '导入视频.mp4');
   const ext = (name.split('.').pop() || 'mp4').toLowerCase();
@@ -97,6 +105,7 @@ async function importMediaFile(file) {
     return;
   }
   const sh = curShot();
+  const proj0 = projOf();
   if (!sh) { setStatus('<span class="err">先在左侧选一个镜头，再把视频导进来</span>'); return; }
   const op = 'file:' + name + ':' + file.size + ':' + (Number(file.lastModified) || 0);
   const dup = importHitOf(op);
@@ -113,6 +122,11 @@ async function importMediaFile(file) {
     let info = null;
     try { info = await mediaInfo({ assetId: aid }); } catch (e) {
       console.warn('[director] 媒体检查失败（导入照常）：', e.message);
+    }
+    const dup2 = importHitOf(op);
+    if (dup2) { focusImported(dup2, '这份文件已经导入过，没有重复追加'); return; }
+    if (projOf() !== proj0 || !(proj0.scenes || []).some(sc => (sc.shots || []).includes(sh))) {
+      setStatus('<span class="err">工程已切换，这次没有导入</span>'); return;
     }
     const cand = mkImportedCandidate({
       vid: 'local_' + uid(), provider: 'local', url, local: true,
@@ -212,7 +226,7 @@ async function useLibEntry(sh, it) {
       autoLocalize([{
         entry: { kind: 'asset', provider: cand.provider, assetId: it.assetId, genId: it.id, src: cand.url, name: it.name || it.prompt },
         name: it.name || it.prompt || '素材',
-        apply: url => { cand.url = url; cand.local = true; scheduleSave(); },
+        apply: url => { if ((sh.candidates || []).includes(cand) && needsLocal(cand.url)) { cand.url = url; cand.local = true; scheduleSave(); } },
       }]);
     }
   }
@@ -252,12 +266,14 @@ async function pickRefMedia(sh, kind, preset) {
     upload: rule.accept ? { accept: rule.accept } : undefined,
   });
   if (!list || !list.length) return;
+  const cfg0 = cfg(sh);
   const it = list[0];
   try {
     setStatus('处理' + label + '…');
     const ext = isAudio ? ((it.format || 'wav') === 'wav' ? '.wav' : '.mp3') : '.mp4';
     const name = ((it.prompt || label).replace(/\s+/g, ' ').trim().slice(0, 20) || 'ref') + ext;
     const aid = await libEntryToAssetId(it, name, isAudio ? ((it.format || 'wav') === 'wav' ? 'audio/wav' : 'audio/mpeg') : 'video/mp4', assetProvFor(sh), isAudio ? 'reference_audio' : 'reference_video');
+    if (cfg(sh) !== cfg0) { setStatus('<span class="err">候选已切换，这次没有挂参考素材</span>'); return; }
     if (isAudio) cfg(sh).refAudio = { asset_id: aid, name, src: it.src };
     else {
       const ref = { asset_id: aid, name, src: it.src, duration: it.duration || null, provider: assetProvFor(sh), preparedFor: assetProvFor(sh) };

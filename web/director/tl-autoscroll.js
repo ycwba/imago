@@ -29,7 +29,7 @@ export function createEdgeAutoScroll({ viewport, onScroll, margin = AUTOSCROLL_M
     else if (lastX > rect.right - m) { dir = 1; depth = (lastX - (rect.right - m)) / m; }
     const dt = lastT ? Math.max(4, Math.min(64, t - lastT)) : 16;
     lastT = t;
-    if (!dir) { if (onScroll) onScroll(0, el.scrollLeft); return; }
+    if (!dir) { lastT = 0; return; }
     const speed = Math.min(1, depth) * maxSpeed * (dt / 16);
     const before = el.scrollLeft;
     el.scrollLeft = before + dir * speed;
@@ -44,7 +44,6 @@ export function createEdgeAutoScroll({ viewport, onScroll, margin = AUTOSCROLL_M
     update(clientX) {
       lastX = Number.isFinite(clientX) ? clientX : null;
       if (lastX == null) return;
-      lastT = 0;
       schedule();
     },
     stop() {

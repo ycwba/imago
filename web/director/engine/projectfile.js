@@ -85,6 +85,10 @@ $('projPackFile').onchange = async e => {
   const file = input && input.files && input.files[0];
   if (input) input.value = '';
   if (!file) return;
+  if (file.size > 64 * 1024 * 1024) {
+    setStatus('<span class="err">项目文件超过 64MB，没有导入</span>');
+    return;
+  }
   if (!wsLoadedOf()) {
     setStatus('<span class="err">工作区还没装载完，稍等一下再导入项目文件</span>');
     return;
@@ -200,6 +204,7 @@ $('projPackFile').onchange = async e => {
      并进现有组正是「同名就在那个组下添加」。
      分类用的「导入前有哪些组」要在 push 之前拍下来：循环里 ensure 会现建新组，
      事后再查就分不出哪个是本机原有的、哪个是这一趟建的。 */
+  const backup = { projects: wsOf().projects.slice(), groups: (wsOf().groups || []).slice(), curId: wsOf().curId };
   const hadGroups = new Set(Groups.list(wsOf()).map(g => window.nameKey(g.name)));
   const newGroups = new Set(), joinGroups = new Set();
   for (const it of prep.items) {
@@ -211,8 +216,16 @@ $('projPackFile').onchange = async e => {
     (hadGroups.has(window.nameKey(g.name)) ? joinGroups : newGroups).add(g.name);
   }
   wsOf().curId = prep.items[0].project.id;
-  /* 走页面自己的数据消毒（成片轨、游标、参考图地址都在那儿统一规整），不另写一份。 */
-  sanitize();
+  try {
+    sanitize();
+  } catch (err) {
+    wsOf().projects = backup.projects;
+    wsOf().groups = backup.groups;
+    wsOf().curId = backup.curId;
+    try { sanitize(); } catch (e2) { /* 原工作区本就可用 */ }
+    setStatus('<span class="err">项目文件没能导入：' + esc(errText(err)) + '</span>');
+    return;
+  }
   renderProjMenu();
   switchProject(wsOf().curId);
   scheduleSave('导入项目文件');

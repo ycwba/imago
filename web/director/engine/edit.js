@@ -184,12 +184,15 @@ export function createEdit(E, document, window) {
       captions: (f.captions || []).slice(), markers: (f.markers || []).slice(), tracks: f.tracks,
     };
   }
+  let filmRevision = 0;
   function writeFilm(next) {
     const f = filmOf();
     const clean = normalizeFilm(next);
     f.clips = clean.clips; f.voices = clean.voices;
     f.captions = clean.captions; f.markers = clean.markers; f.tracks = clean.tracks;
+    filmRevision++;
   }
+  const revisionOf = () => filmRevision;
   /* 波纹开着就把「边界之后的定时块」一起平移，回执里点名移动了几条、跳过了几条锁定。 */
   function commit(next, label, ripple) {
     let work = next;
@@ -230,6 +233,12 @@ export function createEdit(E, document, window) {
     pruneSelection();
     filmEdited();
     return true;
+  }
+  /* 撤销窗真正包住 fn：开窗失败不执行，fn 抛错也关窗。批量写入只走它，
+     不许先开窗、关窗、再在窗外写（那样整批一条历史靠时序猜）。 */
+  function withUndoWindow(label, fn) {
+    if (!openUndoWindow(label)) return { ok: false, err: '上一步编辑还没收尾，等一下再试' };
+    try { return fn(); } finally { closeUndoWindow(); }
   }
   /* 一条块的「点名」写法（历史与回执共用）：
        画面段 → 「镜头一」第 2 段（3.2–8.0 秒）；定时块 → 「那句话」（12.4–15.0 秒）。
@@ -383,15 +392,29 @@ export function createEdit(E, document, window) {
     e.preventDefault(); e.stopPropagation();
     drag = {
       spec, work: currentWork(), moved: false, excludeId: spec.excludeId || '',
+      filmRevision, pointerId: e.pointerId != null ? e.pointerId : null,
       startX: e.clientX, startY: e.clientY, startTime: Timeline.timeAtClientX(e.clientX),
       lastX: e.clientX, lastY: e.clientY, alt: !!e.altKey, raf: 0, state: {},
     };
     drag.auto = createEdgeAutoScroll({ viewport: scroller, onScroll: () => pumpScroll() });
     window.addEventListener('pointermove', onDragMove);
     window.addEventListener('pointerup', onDragUp);
-    document.addEventListener('pointercancel', onDragUp);
+    document.addEventListener('pointercancel', onDragCancel);
     document.addEventListener('keydown', onDragKey);
-    if (spec.onStart) spec.onStart(drag);
+    window.addEventListener('blur', onDragCancel);
+    document.addEventListener('visibilitychange', onDragVisibility);
+    try {
+      if (e.target && e.target.setPointerCapture && drag.pointerId != null) {
+        e.target.setPointerCapture(drag.pointerId);
+        drag.captureEl = e.target;
+      }
+    } catch (err) { /* 捕获失败退回 window 监听，收尾路径不变 */ }
+    try {
+      if (spec.onStart) spec.onStart(drag);
+    } catch (err) {
+      endDrag(false);
+      throw err;
+    }
     return true;
   }
   const dxSec = () => (drag ? (drag.lastX - drag.startX) / pps() : 0);
@@ -405,6 +428,7 @@ export function createEdit(E, document, window) {
   }
   function onDragMove(e) {
     if (!drag) return;
+    if (drag.pointerId != null && e.pointerId != null && e.pointerId !== drag.pointerId) return;
     drag.lastX = e.clientX; drag.lastY = e.clientY; drag.alt = !!e.altKey;
     if (!drag.moved && (Math.abs(e.clientX - drag.startX) > DRAG_PX || Math.abs(e.clientY - drag.startY) > DRAG_PX)) drag.moved = true;
     if (!drag.moved) return;
@@ -412,7 +436,12 @@ export function createEdit(E, document, window) {
     pumpScroll();
     drag.auto.update(e.clientX);
   }
-  function onDragUp() { endDrag(true); }
+  function onDragUp(e) {
+    if (drag && drag.pointerId != null && e && e.pointerId != null && e.pointerId !== drag.pointerId) return;
+    endDrag(true);
+  }
+  function onDragCancel() { endDrag(false); }
+  function onDragVisibility() { if (document.hidden) endDrag(false); }
   function onDragKey(e) {
     if (e.key === 'Escape' && drag) { e.preventDefault(); e.stopPropagation(); endDrag(false); }
   }
@@ -422,8 +451,15 @@ export function createEdit(E, document, window) {
     drag = null;
     window.removeEventListener('pointermove', onDragMove);
     window.removeEventListener('pointerup', onDragUp);
-    document.removeEventListener('pointercancel', onDragUp);
+    document.removeEventListener('pointercancel', onDragCancel);
     document.removeEventListener('keydown', onDragKey);
+    window.removeEventListener('blur', onDragCancel);
+    document.removeEventListener('visibilitychange', onDragVisibility);
+    if (rec.captureEl && rec.pointerId != null) {
+      try { rec.captureEl.releasePointerCapture(rec.pointerId); } catch (e) { /* 已释放 */ }
+      rec.captureEl = null;
+    }
+    if (rec.spec && rec.spec.onCleanup) { try { rec.spec.onCleanup(rec); } catch (e) { /* 清理失败不挡收尾 */ } }
     if (rec.auto) rec.auto.stop();
     if (rec.raf) { window.cancelAnimationFrame(rec.raf); rec.raf = 0; }
     if (rec.ghost) { try { rec.ghost.remove(); } catch (e) { /* 浮层已经不在就不删 */ } rec.ghost = null; }
@@ -436,7 +472,12 @@ export function createEdit(E, document, window) {
     dropHint(null);
     laneMark(null);
     if (rec.moved) { suppAt = { x: rec.lastX, y: rec.lastY }; eatClick(); }
-    if (rec.moved && doCommit) {
+    if (rec.moved && doCommit && rec.filmRevision !== filmRevision && !rec.spec.allowStale) {
+      /* 拖拽期间 film 被别处改过（桥写入/撤销/生成完成）：旧 work 整组写回会盖掉新改动，
+         拒绝这次提交并重画，让用户按新状态重拖。 */
+      Timeline.render();
+      if (setStatus) setStatus('拖动期间时间线被改过，这次拖动没有落下');
+    } else if (rec.moved && doCommit) {
       const changed = rec.spec.onCommit ? !!rec.spec.onCommit(rec) : false;
       if (!changed) Timeline.render();
     } else if (rec.moved) {
@@ -515,7 +556,8 @@ export function createEdit(E, document, window) {
       timer = window.setTimeout(() => { timer = 0; if (pending >= 0) { const t = pending; pending = -1; seekNow(t); } }, 40);
     };
     const spec = {
-      excludeId: '', pauseOnDrag: false,
+      excludeId: '', pauseOnDrag: false, allowStale: true,
+      onCleanup() { if (timer) { window.clearTimeout(timer); timer = 0; } pending = -1; },
       onMove(rec, p) {
         const t = snapTime(p.time, '', p.alt, true);
         Timeline.setPlayhead(t, { force: true, follow: true });
@@ -1134,7 +1176,9 @@ export function createEdit(E, document, window) {
     if (remembered) return remembered;
     const cs = num(cap.start), ce = num(cap.end), cc = (cs + ce) / 2;
     const overlap = x => Math.max(0, Math.min(ce, num(x.start) + num(x.duration)) - Math.max(cs, num(x.start)));
-    return timed.slice().sort((a, b) => (overlap(b) - overlap(a)) || (Math.abs(num(a.start) + num(a.duration) / 2 - cc) - Math.abs(num(b.start) + num(b.duration) / 2 - cc)))[0] || null;
+    const hit = timed.filter(x => overlap(x) > 0.0005)
+      .sort((a, b) => (overlap(b) - overlap(a)) || (Math.abs(num(a.start) + num(a.duration) / 2 - cc) - Math.abs(num(b.start) + num(b.duration) / 2 - cc)))[0];
+    return hit || null;
   }
   const captionsOfVoice = (f, id) => (f.captions || []).filter(c => c && (c.voiceId === id || (!c.voiceId && c.detachedVoiceId === id)));
   function allLinked(f) {
@@ -1213,10 +1257,12 @@ export function createEdit(E, document, window) {
     const idx = focus.kind === 'clip' && sel.has(selKey('clip', focus.id)) ? indexOfItem('clip', focus.id) : gg.tl.indexAtTime(Timeline.playhead());
     return gg.tl.rows[idx] || null;
   };
-  const activeCapIndex = () => {
-    const caps = (filmOf().captions || []).slice().sort((a, b) => num(a.start) - num(b.start));
-    const at = focus.kind === 'cap' && sel.has(selKey('cap', focus.id)) ? focus.id : (caps.find(c => Timeline.playhead() >= num(c.start) && Timeline.playhead() < num(c.end)) || {}).id;
-    return caps.findIndex(c => c.id === at);
+  const activeCap = () => {
+    const caps = filmOf().captions || [];
+    if (focus.kind === 'cap' && sel.has(selKey('cap', focus.id))) {
+      return caps.find(c => c.id === focus.id) || null;
+    }
+    return caps.find(c => Timeline.playhead() >= num(c.start) && Timeline.playhead() < num(c.end)) || null;
   };
 
   function deleteSelected() {
@@ -1241,7 +1287,7 @@ export function createEdit(E, document, window) {
         /* 波纹开着时删掉这一段：边界之后的定时块一起前移（配音 / 字幕一次算完，
            锁住的行由它自己跳过并报数）—— 不开波纹就一个定时块都不动。 */
         if (Timeline.rippleOn()) {
-          const rr = applyTimelineRipple({ ...w, clips, voices, captions }, num(row.end), -clipDurationOf(it));
+          const rr = applyTimelineRipple({ ...w, clips, voices, captions }, num(row.end), -(clipDurationOf(it) + Math.max(0, num(it.gap))));
           voices = rr.film.voices; captions = rr.film.captions;
           skipped += rr.skipped;
         }
@@ -1378,7 +1424,12 @@ export function createEdit(E, document, window) {
   function mergeSelected() {
     const w = currentWork();
     const ids = selectedDescriptors().filter(d => d.kind === 'clip').map(d => d.id);
-    let i = ids.length >= 2 ? Math.min(w.clips.findIndex(c => c.id === ids[0]), w.clips.findIndex(c => c.id === ids[1])) : -1;
+    let i = -1;
+    if (ids.length >= 2) {
+      const idxs = ids.map(id => w.clips.findIndex(c => c.id === id)).filter(x => x >= 0).sort((a, b) => a - b);
+      if (idxs.length >= 2 && idxs[1] === idxs[0] + 1) i = idxs[0];
+      else { if (setStatus) setStatus('要融合先选中相邻的两段'); return false; }
+    }
     if (i < 0) {
       const row = activeClipRow();
       i = row ? row.index : -1;
@@ -1424,7 +1475,7 @@ export function createEdit(E, document, window) {
       ...(seed || {}), id: filmId('clip'), shotId: seed ? seed.shotId : '', candId: '', name: seed ? seed.name : '',
       src: seed ? seed.src : '', kind: seed ? seed.kind : 'image',
       sourceStart: seed && seed.kind === 'image' ? 0 : t > 0 ? num(seed && seed.sourceStart) : 0,
-      sourceDuration: dur * Math.max(0.25, num(seed && seed.playbackRate, 1) || 1),
+      sourceDuration: seed && seed.kind === 'image' ? 0 : dur * Math.min(4, Math.max(0.25, num(seed && seed.playbackRate, 1) || 1)), gap: 0,
       duration: dur, mediaDuration: 0, trackFrames: [], peaks: [],
     });
     delete fresh.transition;
@@ -1462,10 +1513,9 @@ export function createEdit(E, document, window) {
   function removeSegment() {
     const w = currentWork();
     if (focus.track === 'caption') {
-      const i = activeCapIndex();
-      if (i < 0) { if (setStatus) setStatus('当前没有字幕片段可删除'); return false; }
-      const cap = w.captions[i];
-      return commit({ ...w, captions: w.captions.filter((c, k) => k !== i) },
+      const cap = activeCap();
+      if (!cap) { if (setStatus) setStatus('当前没有字幕片段可删除'); return false; }
+      return commit({ ...w, captions: w.captions.filter(c => c.id !== cap.id) },
         `删掉字幕「${ctxClip(cap.text, 12)}」（${fmtTenth(cap.start)}–${fmtTenth(cap.end)} 秒）`);
     }
     const row = activeClipRow();
@@ -1493,14 +1543,13 @@ export function createEdit(E, document, window) {
     const w = currentWork();
     const step = delta > 0 ? 1 : -1;
     if (focus.track === 'caption') {
-      const i = activeCapIndex();
-      if (i < 0) { if (setStatus) setStatus('当前没有字幕片段可调整'); return false; }
-      const cap = w.captions[i];
-      const others = w.captions.filter((c, k) => k !== i && num(c.start) > num(cap.start)).sort((a, b) => num(a.start) - num(b.start))[0];
+      const cap = activeCap();
+      if (!cap) { if (setStatus) setStatus('当前没有字幕片段可调整'); return false; }
+      const others = w.captions.filter(c => c.id !== cap.id && num(c.start) > num(cap.start)).sort((a, b) => num(a.start) - num(b.start))[0];
       const maxEnd = Math.min(MAX_FILM_SECONDS, others ? num(others.start) : MAX_FILM_SECONDS);
       const end = Math.max(num(cap.start) + Math.max(0.45, MIN_CAPTION_SECONDS), Math.min(maxEnd, num(cap.end) + (delta > 0 ? 0.6 : -0.6)));
       if (Math.abs(end - num(cap.end)) < 0.001) { if (setStatus) setStatus(delta > 0 ? '当前字幕已贴近下一段' : '当前字幕已到最短时长'); return false; }
-      return commit({ ...w, captions: w.captions.map((c, k) => (k === i ? { ...c, end: round2(end) } : c)) },
+      return commit({ ...w, captions: w.captions.map(c => (c.id === cap.id ? { ...c, end: round2(end) } : c)) },
         `把字幕「${ctxClip(cap.text, 12)}」${delta > 0 ? '加长' : '缩短'}到 ${fmtTenth(cap.start)}–${fmtTenth(end)} 秒`);
     }
     const row = activeClipRow();
@@ -1513,11 +1562,13 @@ export function createEdit(E, document, window) {
       if (setStatus) setStatus(delta > 0 ? '视觉轨道已经达到 30 分钟上限' : '当前视觉片段已到最短时长');
       return false;
     }
-    const rate = it.kind === 'image' ? 1 : Math.max(0.25, num(it.playbackRate, 1) || 1);
-    const next = createClip({ ...it, duration: round2(dur), sourceDuration: it.kind === 'image' ? it.sourceDuration : round2(dur * rate) });
+    const trimmed = trimClipRight(it, round2(dur - clipDurationOf(it)));
+    if (!trimmed) { if (setStatus) setStatus(delta > 0 ? '素材原长就到这里，拉不长' : '当前视觉片段已到最短时长'); return false; }
+    const next = trimmed;
+    const realDur = clipDurationOf(next);
     return commit({ ...w, clips: w.clips.map((c, k) => (k === idx ? next : c)) },
-      `把${clipDesc(it, num(row.start), num(row.end))}${delta > 0 ? '加长' : '缩短'} 1 秒，改成 ${fmtTenth(row.start)}–${fmtTenth(num(row.start) + dur)} 秒`,
-      { boundary: num(row.end), delta: round2(dur - clipDurationOf(it)) });
+      `把${clipDesc(it, num(row.start), num(row.end))}${delta > 0 ? '加长' : '缩短'}，改成 ${fmtTenth(row.start)}–${fmtTenth(num(row.start) + realDur)} 秒`,
+      { boundary: num(row.end), delta: round2(realDur - clipDurationOf(it)) });
   }
 
   const TOOL_ACTS = {
@@ -1781,6 +1832,10 @@ export function createEdit(E, document, window) {
 
   function onKeyDoc(e) {
     if (!host || !host.isConnected) return;
+    try {
+      if (!window.__spaActivity || !window.__spaActivity.visible('director.html')) return;
+    } catch (err) { return; }
+    if (e.repeat && !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
     const ae = document.activeElement;
     if (ae && ae.closest && ae.closest('input,textarea,select,[contenteditable]')) return;
     const k = e.key;
@@ -1827,6 +1882,8 @@ export function createEdit(E, document, window) {
 
   /* ---------------- 绑定与对外面 ---------------- */
   function bind(el) {
+    if (host === el) return;
+    if (host) unbind();
     host = el;
     board = (el.closest && el.closest('.tl-board')) || el;
     host.addEventListener('pointerdown', onPointerDownCapture, true);
@@ -1841,8 +1898,13 @@ export function createEdit(E, document, window) {
       host.removeEventListener('contextmenu', onContextMenu);
     }
     document.removeEventListener('keydown', onKeyDoc);
+    if (drag) endDrag(false);
     closeCtx();
+    panelOpen = false;
+    const el = board && board.querySelector('#tlMPanel');
+    if (el) el.remove();
     host = null;
+    board = null;
     sel.clear();
   }
   const onBoardRender = () => { paintSelection(); if (panelOpen) paintPanel(); };
@@ -1862,7 +1924,7 @@ export function createEdit(E, document, window) {
   return {
     bind, unbind, onBoardRender, dragBusy, toolAction, toolState,
     addSegmentAt, commit, patch: patchFilm, describeItem,
-    openUndoWindow, closeUndoWindow,
+    openUndoWindow, closeUndoWindow, withUndoWindow, revisionOf,
     selected: () => Array.from(sel), clearSelection,
     focusOf: () => focus,
     selectItem, toggleMute,

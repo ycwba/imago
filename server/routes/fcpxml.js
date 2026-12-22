@@ -87,6 +87,10 @@ function parsePayload(ctx, body) {
     if (n > 5000) throw httpError(400, '字幕 ' + n + ' 条，超过上限 5000 条，没有生成');
   }
   const names = assets.map((a, i) => assetNameOf(ctx.fileSafe, a && a.name, i));
+  assets.forEach((a, i) => {
+    const raw = String((a && a.name) || '');
+    if (raw && names[i] !== raw) throw httpError(400, '素材名含非法字符：' + raw.slice(0, 80));
+  });
   const seen = new Set(), dup = new Set();
   names.forEach(n => { if (seen.has(n)) dup.add(n); else seen.add(n); });
   if (dup.size) {
@@ -115,7 +119,7 @@ function makeDir(ctx, spec) {
     const suffix = Math.random().toString(36).slice(2, 8) || '0';  // random=0 时会切出空串，兜一下保证名字可清扫
     const name = prefix + stamp + '-' + suffix;
     const cand = path.join(parent, name);
-    if (!fs.existsSync(cand)) return cand;
+    try { fs.mkdirSync(cand); return cand; } catch (e) { if (e.code !== 'EEXIST') throw e; }
   }
   throw httpError(409, '同一秒里导出目录名撞满了，稍后再导一次');
 }
@@ -129,7 +133,7 @@ async function writeBundle(ctx, spec) {
   const dir = makeDir(ctx, spec);
   const mediaDir = path.join(dir, 'media');
   try {
-    fs.mkdirSync(mediaDir, { recursive: true });
+    fs.mkdirSync(mediaDir);
     fs.writeFileSync(path.join(dir, 'project.fcpxml'), xml);
   } catch (e) {
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
@@ -191,12 +195,17 @@ async function writeBundle(ctx, spec) {
         const why = overBudget(st.size); if (why) throw new Error(why);
         /* 素材只拷盘、不读进内存：打包那一步（createZipToFile）会从 media/ 流式读，
            一条 500 MB 的片段不该让代理进程白吃 500 MB。 */
-        fs.copyFileSync(srcPath, path.join(mediaDir, name));
+        tmp = path.join(mediaDir, name + '.part-' + process.pid);
+        await fs.promises.copyFile(srcPath, tmp);
+        renameWithRetry(tmp, path.join(mediaDir, name));
+        tmp = '';
         size = st.size;
       } else {
         const url = await ctx.resolveSrc(a.src || '');
         tmp = path.join(mediaDir, name + '.part-' + process.pid);
-        const reported = Number(await ctx.downloadTo(url, tmp)) || fs.statSync(tmp).size;
+        const remain = Math.min(maxFileBytes, maxTotalBytes - packed);
+        if (remain <= 0) { budgetOut = true; throw new Error('这一单已达上限 ' + fmtMb(maxTotalBytes)); }
+        const reported = Number(await ctx.downloadTo(url, tmp, { maxBytes: remain })) || fs.statSync(tmp).size;
         const why = overBudget(reported);
         if (why) { try { fs.unlinkSync(tmp); } catch {} throw new Error(why); }
         const dest = path.join(mediaDir, name);
@@ -221,7 +230,7 @@ async function writeBundle(ctx, spec) {
       + ' 条起共 ' + dropped.length + ' 条没有写入：' + shown + (dropped.length > 20 ? ' 等' : '') + '（分两单导出）');
   }
   if (missing.length) {
-    const missingBuf = Buffer.from(missing.join('\n'), 'utf8');
+    const missingBuf = Buffer.from(missing.map(x => String(x).replace(/[\r\n]+/g, ' ')).join('\n'), 'utf8');
     try { fs.writeFileSync(path.join(dir, 'missing.txt'), missingBuf); }
     catch (e) {
       try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
@@ -268,6 +277,7 @@ function pruneProjects(ctx) {
     .filter(d => d.isDirectory() && OWN_NAME.test(d.name)).map(d => d.name); }
   catch (e) { return; }
   entries.sort().reverse().slice(KEEP_PROJECTS).forEach(name => {
+    try { if (Date.now() - fs.statSync(path.join(root, name)).mtimeMs < 3600000) return; } catch (e) { return; }
     try { fs.rmSync(path.join(root, name), { recursive: true, force: true }); }
     catch (e) { (ctx.log || (() => {}))('[fcpxml] 旧工程目录没删掉（下次再试）：' + name + '：' + ((e && e.message) || e)); }
   });
@@ -280,6 +290,7 @@ function pruneBundles(ctx) {
     .filter(d => d.isDirectory() && /^fcpxml-/.test(d.name) && OWN_NAME.test(d.name.slice('fcpxml-'.length))).map(d => d.name); }
   catch (e) { return; }
   entries.sort().reverse().slice(KEEP_BUNDLES).forEach(name => {
+    try { if (Date.now() - fs.statSync(path.join(ctx.renderDir, name)).mtimeMs < 3600000) return; } catch (e) { return; }
     try { fs.rmSync(path.join(ctx.renderDir, name), { recursive: true, force: true }); }
     catch (e) { (ctx.log || (() => {}))('[fcpxml] 旧 bundle 目录没删掉（下次再试）：' + name + '：' + ((e && e.message) || e)); }
   });
@@ -339,6 +350,12 @@ async function handleReveal(req, res, ctx) {
   /* 库根是现读的：导出之后用户改了「设置 → 本机资产库」，老 id 就会在新根下找不到。
      只说「已被清理」会把人往错方向带，这里把两种原因一起点名。 */
   if (!st || !st.isDirectory()) throw httpError(404, '工程目录不在了：可能已被清理，或本机资产库位置改过；重新导出一次工程目录');
+  try {
+    const realRoot = fs.realpathSync(root);
+    const realDir = fs.realpathSync(dir);
+    const rr = path.relative(realRoot, realDir);
+    if (!rr || rr.startsWith('..') || path.isAbsolute(rr)) throw httpError(400, 'id 不合法（越出了工程目录）');
+  } catch (e) { if (e.status) throw e; throw httpError(404, '工程目录不在了'); }
   if (noSpawn()) { sendJson(res, 200, { ok: true, dir, dry: true }); return; }
   /* 打开目录走公共件（与提示词归档同一条路）：Windows 上由后台进程拉起的 explorer 会被
      前台锁压在应用窗口后面 —— 那一层「再拽到前台」只在 server/open-dir.js 一处。 */
@@ -349,6 +366,7 @@ async function handleReveal(req, res, ctx) {
 async function handleFcpxml(req, res, ctx) {
   const p = String(req.url || '').split('?')[0];
   try {
+    if (req.method !== 'POST') { sendJson(res, 405, { error: '只接受 POST' }); return true; }
     if (p === '/fcpxml/bundle') { await handleBundle(req, res, ctx); return true; }
     if (p === '/fcpxml/project') { await handleProject(req, res, ctx); return true; }
     if (p === '/fcpxml/reveal') { await handleReveal(req, res, ctx); return true; }

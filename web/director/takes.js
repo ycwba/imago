@@ -9,7 +9,7 @@ export const TAKE_ORIGINS = ['auto', 'manual', 'imported'];
 
 /* 一条候选身上的「拍摄配置」字段：新建、克隆、形状转换都照这一份清单走。
    dur 是**请求**的时长；duration 是产物的实际时长（两件事，不共用一个字段）。 */
-export const TAKE_CFG_KEYS = ['model', 'modelAuto', 'tier', 'res', 'ar', 'size', 'dur',
+export const TAKE_CFG_KEYS = ['model', 'modelKey', 'modelAuto', 'tier', 'res', 'ar', 'size', 'dur',
   'refImages', 'refMeta', 'refVideo', 'refAudio', 'keyframes', 'combo',
   'firstFrame', 'lastFrame', 'linkPrev'];
 
@@ -127,9 +127,11 @@ export function takeBatchOf(sh) {
   const pending = list.filter(c => c && c.status === 'draft');
   const usable = pending.filter(c => String(c.prompt == null ? '' : c.prompt).trim());
   const draw = Math.max(1, Number(sh && sh.draw) || 1);
-  const need = Math.max(0, draw - pending.length);
+  const need = Math.max(0, draw - usable.length);
   return { pending, usable, need, total: usable.length + need };
 }
+
+const deepCopy = v => (v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v);
 
 /* 克隆一条候选：提示词 + 全部拍摄配置一起复制（新 vid、origin 'manual'）。
    关键帧逐条复制一份（对象也复制），免得改一条候选的切片计划把另一条也改了；
@@ -157,8 +159,8 @@ export function cloneTakeOf(sh, src, uid) {
   };
   TAKE_CFG_KEYS.forEach(k => {
     const v = base ? base[k] : undefined;
-    if (k === 'keyframes') c[k] = Array.isArray(v) ? v.map(x => (x && typeof x === 'object' ? { ...x } : x)) : [];
-    else if (k === 'refImages' || k === 'refMeta') c[k] = Array.isArray(v) ? v.slice() : [];
+    if (k === 'keyframes' || k === 'refImages' || k === 'refMeta') c[k] = Array.isArray(v) ? deepCopy(v) : [];
+    else if (k === 'refVideo' || k === 'refAudio') c[k] = v && typeof v === 'object' ? deepCopy(v) : (v || null);
     else c[k] = v === undefined ? '' : v;
   });
   /* 声明型配置与三排高级开关也跟着克隆：它们不进 TAKE_CFG_KEYS —— 那张表还被
@@ -211,7 +213,7 @@ export function sanitizeTakes(sh, opts) {
       if (!force && c[k] !== undefined) return;
       const v = sh[CFG_FROM_SHOT[k] || k];
       if (v === undefined) return;
-      c[k] = (k === 'keyframes' || k === 'refImages' || k === 'refMeta') && Array.isArray(v) ? v.slice() : v;
+      c[k] = v && typeof v === 'object' ? deepCopy(v) : v;
     });
     if (c.prompt == null) c.prompt = base;
     else c.prompt = String(c.prompt);
@@ -259,6 +261,7 @@ export function sanitizeTakes(sh, opts) {
   /* 镜头级那一份配置不再留在镜头上（读配置一律收候选）。 */
   delete sh.prompt;
   delete sh.model;
+  delete sh.modelKey;
   delete sh.modelAuto;
   delete sh.tier;
   delete sh.res;

@@ -5,6 +5,7 @@
    其余 E 名单在建包这一刻都已就绪；document / window 用参数名遮蔽全局。 */
 import * as ShotCfg from '../shot-cfg.js';
 import { takeHasVideo } from '../takes.js';
+import { createInFlight, createOpSeq } from '../op-identity.js';
 
 
 export function createEstimate(E, document, window) {
@@ -255,20 +256,21 @@ async function getPriceEstimate(sh) {
      参数没动就交回上一句，不再打一趟平台。指纹取「真的发出去的那一份体」，
      与 `shotQuote` 共用 `shotQuoteArgs`，不在这里另拼一遍。 */
   const key = String((prov && prov.id) || rm.provider || '') + '|' + JSON.stringify([rm.id || rm.name || '', body]);
-  if (estCache.key === key) { estDetail = estCache.detail || ''; return estCache.txt; }
-  const r = await estimateCost(prov, rm, body);
+  if (estCache.key === key && Date.now() - (estCache.at || 0) < 60000) { estDetail = estCache.detail || ''; return estCache.txt; }
+  const r = await estInFlight.run(key, () => estimateCost(prov, rm, body));
   const name = prov?.name || rm.provider || '未知API';
   /* 屏上只留结果；完整原因放 title，避免一行报价撑开右栏。 */
   const txt = r.skip ? name + ' · 平台结算'
     : r.ok ? name + ' · ' + r.text : name + ' · 未报价';
-  estCache = { key, txt, detail: r.skip ? (r.reason || '这一档平台不提供询价') + '，以平台结算为准'
-    : r.ok ? '' : r.reason || '请稍后重试' };
+  estCache = (r.ok || r.skip) ? { key, txt, at: Date.now(), detail: r.skip ? (r.reason || '这一档平台不提供询价') + '，以平台结算为准' : '' }
+    : { key: '', txt: '', detail: r.reason || '请稍后重试' };
   estDetail = estCache.detail;
   return txt;
 }
 let estSeq = 0;
 let estShown = '';          // 屏上此刻摆着的那句完整文案
-let estCache = { key: '', txt: '', detail: '' };
+let estCache = { key: '', txt: '', detail: '', at: 0 };
+const estInFlight = createInFlight();
 let estDetail = '';
 /* 已生成的候选不再问实时估价：那一镜的报价已经随平台回执落在候选上（priceText / priceMicros /
    credits）。右栏改说这次生成实际记下的花费，缺数也照实说，绝不拿今天的报价冒充当时的花费。 */
@@ -331,17 +333,19 @@ async function boardEstimate(list) {
     groups.set(k, g);
   }
   if (groups.size > EST_BAND_MAX) return '';
-  let sum = 0, cur = null;
-  for (const g of groups.values()) {
+  const quoted = await Promise.all([...groups.values()].map(async g => {
     const q = ShotCfg.quoteArgsOf(g.cfg, cat, { count: g.n });
-    if (!q) return '';
+    if (!q) return null;
     const prov = provOf(q.entry.provider) || q.prov;
     const r = await estimateCost(prov, q.rm, q.body);
-    if (!r || !r.ok || typeof r.amount !== 'number') return '';
-    sum += r.amount;
-    if (cur == null) cur = (prov && prov.pricing && prov.pricing.currency) || '';
-  }
-  return '约 ' + (Math.round(sum * 100) / 100) + (cur ? ' ' + cur : '') + '（按各行所选规格估算）';
+    if (!r || !r.ok || typeof r.amount !== 'number') return null;
+    return { amount: r.amount, currency: (prov && prov.pricing && prov.pricing.currency) || '' };
+  }));
+  if (quoted.some(x => !x)) return '';
+  const curs = [...new Set(quoted.map(x => x.currency))];
+  if (curs.length > 1) return '';
+  const sum = quoted.reduce((a, x) => a + x.amount, 0);
+  return '约 ' + (Math.round(sum * 100) / 100) + (curs[0] ? ' ' + curs[0] : '') + '（按各行所选规格估算）';
 }
 
 /* ---------- 时间切片参考图（画面素材）---------- */
@@ -431,13 +435,16 @@ async function kfEstText(sh, n) {
   } catch { return ''; }
 }
 /* 时间切片估价：张数按「挑了哪一档」走，价格走统一 estimateCost */
+const kfEstSeq = createOpSeq();
 async function refreshKfEst() {
   const el = $('kfEst');
   const sh = curShot();
   if (!el || !sh) return;
+  const my = kfEstSeq.next();
   const sel = kfSplitSel();
   const n = +(sel.count || 0) || (cfg(sh).keyframes || []).length || 4;
   const est = await kfEstText(sh, n);
+  if (!kfEstSeq.isCurrent(my) || curShot() !== sh || !el.isConnected) return;
   el.textContent = (!sel.count && !(cfg(sh).keyframes || []).length ? '张数交给 AI · 按 ' : '按 ')
     + (est ? `${n} 张 ${est}` : `${n} 张（报价不可用）`);
 }
@@ -515,7 +522,12 @@ async function planKeyframes(sh, dur) {
 /* ③ 单张图片生成：创建与轮询都收敛到 gen-forms.js 的 AiGen.image ——
    它按 Api.pollTask 走（声明了 pollVia:'list' 的平台不会被轮到一个 404 的详情端点），
    也不会把认不出的中间状态当成「生成失败」。这里只取产物号。 */
-async function genOneImage(imgProv, imgModel, prompt, o) {
+const kfInFlight = createInFlight();
+function genOneImage(imgProv, imgModel, prompt, o) {
+  if (o && o.kf) return kfInFlight.run(o.kf, () => genOneImageOnce(imgProv, imgModel, prompt, o));
+  return genOneImageOnce(imgProv, imgModel, prompt, o);
+}
+async function genOneImageOnce(imgProv, imgModel, prompt, o) {
   const m = (imgModel && imgModel.id) ? imgModel : (imgProv.models || [])[0];
   if (!m) throw new Error('该平台没有可用的图片型号');
   /* 参数整包交下去（画质 / 画幅 / 尺寸 / 格式 / 参考图条目）：一个函数六个位置参数，
@@ -587,6 +599,9 @@ async function generateKeyframes(sh) {
       retry: async () => (await planKeyframes(sh, dur)).map((f, i) => ({ label: `画面 ${i + 1} · ${f.t}s`, text: f.prompt })),
     });
     if (reviewed == null) { setStatus('已取消，未生成任何画面'); return; }
+    if (cfg(sh) !== take || !(sh.candidates || []).includes(take)) {
+      setStatus('<span class="err">候选已变，这次没有生成</span>'); return;
+    }
     const finalPlan = reviewed.map((it, i) => {
       const mt = /(\d+(?:\.\d+)?)s/.exec(it.label || '');
       const t = mt ? Number(mt[1]) : (plan[i]?.t ?? 0);
@@ -613,11 +628,13 @@ async function generateKeyframes(sh) {
     let okN = 0;
     for (let i = 0; i < take.keyframes.length; i++) {
       const kf = take.keyframes[i];
-      if (!kf || kf.deleted) continue;   // 用户在生成过程中删掉的：跳过
+      if (!(sh.candidates || []).includes(take)) break;
+      if (!kf || kf.deleted || !(take.keyframes || []).includes(kf)) continue;
       kf.status = 'generating'; renderSoft(['edit']);
       try {
         const prompt = kf.imgPrompt || ((cfg(sh).prompt || '') + '，第 ' + kf.t + ' 秒的关键画面');
         const assetId = await genOneImage(imgProv, imgModel, prompt, kfGenOpts(sh, { inputEntries: kfRefs, at: kf.t, kf }));
+        if (kf.deleted || !(take.keyframes || []).includes(kf)) continue;
         kf.assetId = assetId;
         kf.status = assetId ? 'done' : 'failed';
         if (assetId) okN++;

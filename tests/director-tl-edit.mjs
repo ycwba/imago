@@ -257,7 +257,7 @@ assert.deepEqual(ripLocked.film.voices.map(v => v.start), [1, 5, 6]); // 锁住�
 assert.equal(ripLocked.skipped, 2);
 assert.equal(ripLocked.moved, 1);                                   // 只有那条没挂链接的字幕走
 const ripCapLock = applyTimelineRipple({ ...rippleFilm, tracks: { visibility: {}, locks: { caption: true } } }, 3, 2);
-assert.deepEqual(ripCapLock.film.captions.map(c => c.start), [8, 6.5, 1]);  // 挂链接的跟块，其余锁住不走
+assert.deepEqual(ripCapLock.film.captions.map(c => c.start), [6, 6.5, 1]);  // 字幕轨锁住：挂链接的也不走
 assert.equal(applyTimelineRipple(rippleFilm, 3, 0).moved, 0);
 assert.deepEqual(rippleCounts(rippleFilm, 3, 2), { moved: 3, skipped: 0 });
 assert.equal(rippleDeltaOf(4, 5.5), 1.5);

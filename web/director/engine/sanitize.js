@@ -25,11 +25,14 @@ function sanitize() {
   /* 项目组：老工作区没有这一项 → 空表；组 id 重复 / 项目指向不存在的组 → 归未分组。
      归未分组而不是删项目：组没了不该连作品一起没。 */
   if (!Array.isArray(wsOf().groups)) wsOf().groups = [];
-  wsOf().groups = wsOf().groups.filter(g => g && g.id && String(g.name || '').trim());
-  const gids = new Set(wsOf().groups.map(g => g.id));
+  wsOf().groups = wsOf().groups.filter(g => g && typeof g === 'object' && g.id && String(g.name || '').trim());
+  const gids = new Set();
+  wsOf().groups = wsOf().groups.filter(g => !gids.has(g.id) && gids.add(g.id));
   wsOf().projects.forEach(p => { if (p.groupId && !gids.has(p.groupId)) p.groupId = ''; });
+  const projIds = new Set();
   wsOf().projects.forEach(p => {
-    p.id = p.id || uid();
+    if (!p.id || projIds.has(p.id)) p.id = uid();
+    projIds.add(p.id);
     p.name = p.name || '未命名短片';
     /* 成片模型（新剪辑核）：旧工程没有这一项就是一张空片 —— 没有迁移、没有版本号，
        旧键（c.segs / proj.timeline / proj.voices…）任何一个字节都不读。 */
@@ -45,23 +48,34 @@ function sanitize() {
       if (w >= 64 && h >= 64 && w <= 4096 && h <= 4096 && !(w % 2) && !(h % 2)) p.composition = { width: w, height: h };
       else delete p.composition;
     }
-    p.scenes = Array.isArray(p.scenes) ? p.scenes : [];
+    p.scenes = (Array.isArray(p.scenes) ? p.scenes : []).filter(sc => sc && typeof sc === 'object');
     if (!p.scenes.length) p.scenes.push({ id: uid(), name: '场景 1', shots: [newShot()] });
+    const sceneIds = new Set(), shotIds = new Set();
     p.scenes.forEach(sc => {
-      sc.id = sc.id || uid(); sc.name = sc.name || '场景';
+      if (!sc.id || sceneIds.has(sc.id)) sc.id = uid();
+      sceneIds.add(sc.id);
+      sc.name = String(sc.name || '场景').slice(0, 500);
       /* 场景图只认「记得住的」两种写法：本机 dataURL 与 `/asset/<id>`。
          blob:（刷新即失效）与 /getv?url=<签名外链>（一天就 403）都算坏值，直接抹掉 ——
          留着的话这一格画得出来，第二天变一张破图，而新镜头带进参考图的也是那条永远取不回的字串。 */
       const im = typeof sc.img === 'string' ? sc.img : '';
       sc.img = /^(data:|\/asset\/)/.test(im) ? im : '';
       sc.noPic = !!sc.noPic;
-      sc.shots = Array.isArray(sc.shots) ? sc.shots : [];
+      sc.shots = (Array.isArray(sc.shots) ? sc.shots : []).filter(sh => sh && typeof sh === 'object');
       if (!sc.shots.length) sc.shots.push(newShot());
       sc.shots.forEach(sh => {
-        sh.id = sh.id || uid();
-        sh.name = sh.name || '新镜头';
-        sh.draw = sh.draw || 1;
-        sh.candidates = Array.isArray(sh.candidates) ? sh.candidates : [];
+        if (!sh.id || shotIds.has(sh.id)) sh.id = uid();
+        shotIds.add(sh.id);
+        sh.name = String(sh.name || '新镜头').slice(0, 500);
+        sh.draw = Math.max(1, Math.min(24, Math.round(Number(sh.draw) || 1)));
+        sh.candidates = (Array.isArray(sh.candidates) ? sh.candidates : [])
+          .filter(c => c && typeof c === 'object');
+        const vids = new Set();
+        sh.candidates.forEach(c => {
+          if (!c.vid || vids.has(c.vid)) c.vid = 'tk_' + uid();
+          vids.add(c.vid);
+          if (typeof c.url === 'string' && c.url && !/^(https?:|data:|blob:|\/)/i.test(c.url)) c.url = '';
+        });
         /* 提交中途刷新页面：占位候选（tmp_*）拿不到任务号、轮询也明确跳过它，
            以前会永远显示「创建中」（video-gen 有对应自愈，导演台没有）。这里按中断结掉，卡上写明可重试。 */
         sh.candidates.forEach(c => {

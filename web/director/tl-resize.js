@@ -27,7 +27,7 @@ export function trimClipLeft(clip, deltaFilm) {
       duration: round2(dur - d),
     };
   }
-  if (clip.kind === 'image') return { ...clip, duration: round2(dur - d) };
+  if (clip.kind === 'image') return { ...clip, duration: round2(Math.min(MAX_FILM_SECONDS, dur - d)) };
   const backFilm = Math.min(-d, srcHeadOf(clip) / rate);              // 最多退到源的头
   if (!(backFilm > 0)) return null;
   const srcBack = round2(backFilm * rate);
@@ -65,7 +65,7 @@ export function trimClipRight(clip, deltaFilm) {
   if (!d) return clip;
   if (clip.kind === 'image') {
     if (dur + d < MIN_CLIP_SECONDS) return null;
-    return { ...clip, duration: round2(dur + d) };
+    return { ...clip, duration: round2(Math.min(MAX_FILM_SECONDS, dur + d)) };
   }
   const head = srcHeadOf(clip);
   const used = srcUsedOf(clip);
@@ -105,11 +105,11 @@ export function trimVoiceLeft(item, deltaFilm) {
       sourceDuration: round2(Math.max(0, pos(item.sourceDuration) - srcDelta)),
     };
   }
-  const backFilm = Math.min(-d, srcHeadOf(item) / rate);
+  const backFilm = Math.min(-d, srcHeadOf(item) / rate, pos(item.start));
   if (!(backFilm > 0)) return null;
   return {
     ...item,
-    start: round2(Math.max(0, pos(item.start) - backFilm)),
+    start: round2(pos(item.start) - backFilm),
     duration: round2(dur + backFilm),
     sourceStart: round2(pos(item.sourceStart) - backFilm * rate),
     sourceDuration: round2(pos(item.sourceDuration) + backFilm * rate),
@@ -158,7 +158,7 @@ export function trimCaptionRight(cap, deltaFilm) {
   if (!cap) return null;
   const d = num(deltaFilm);
   if (!d) return cap;
-  const end = pos(cap.end) + d;
+  const end = Math.min(MAX_FILM_SECONDS, pos(cap.end) + d);
   if (end - pos(cap.start) < MIN_CAPTION_SECONDS) return null;
   return { ...cap, end: round2(end) };
 }

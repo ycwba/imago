@@ -5,7 +5,7 @@
    · 标记**不动**：它钉在成片秒，不随剪辑搬移（参考 markersAbsoluteHint 的原则）。
    主画面轨自己不参与平移 —— 它是顺序存储，删一段后面的自然前移，没有「边界之后」这回事。 */
 
-import { rowLocked } from './film.js';
+import { rowLocked, voiceLaneMap, captionLaneMap } from './film.js';
 import { num, round2 } from './util.js';
 
 const EPS = 0.001;
@@ -20,9 +20,11 @@ export function applyTimelineRipple(film, boundary, delta) {
   if (!d) return { film: f, moved: 0, skipped: 0, movedIds, skippedIds };
 
   const rowsOf = new Map();
+  const vLanes = voiceLaneMap(f);
+  const cLanes = captionLaneMap(f);
   const shiftList = (list, kind) => (Array.isArray(list) ? list : []).map(it => {
     if (!it || !(num(it.start) >= b - EPS)) return it;
-    const lane = Math.max(0, Math.round(num(it.lane)));
+    const lane = vLanes.has(it.id) ? vLanes.get(it.id) : Math.max(0, Math.round(num(it.lane)));
     const locked = rowLocked(f.tracks, kind) || rowLocked(f.tracks, `${kind}-${lane}`);
     if (locked) { skippedIds.push(it.id); return it; }
     movedIds.push(it.id);
@@ -34,15 +36,20 @@ export function applyTimelineRipple(film, boundary, delta) {
 
   const captions = (Array.isArray(f.captions) ? f.captions : []).map(c => {
     if (!c) return c;
+    const cLane = cLanes.has(c.id) ? cLanes.get(c.id) : null;
+    const capLocked = rowLocked(f.tracks, 'caption')
+      || (cLane != null && rowLocked(f.tracks, `caption-${cLane}`));
     if (c.voiceId) {
-      /* 挂在定时块上：那块走了它就跟着走，那块被锁住它也留在原地。 */
       if (!rowsOf.has(c.voiceId)) return c;
-      return { ...c, start: round2(num(c.start) + d), end: round2(num(c.end) + d) };
+      if (capLocked) { skippedIds.push(c.id); return c; }
+      const ns = Math.max(0, round2(num(c.start) + d));
+      return { ...c, start: ns, end: round2(ns + Math.max(0.2, num(c.end) - num(c.start))) };
     }
     if (!(num(c.start) >= b - EPS)) return c;
-    if (rowLocked(f.tracks, 'caption')) { skippedIds.push(c.id); return c; }
+    if (capLocked) { skippedIds.push(c.id); return c; }
     movedIds.push(c.id);
-    return { ...c, start: round2(num(c.start) + d), end: round2(num(c.end) + d) };
+    const ns2 = Math.max(0, round2(num(c.start) + d));
+    return { ...c, start: ns2, end: round2(ns2 + Math.max(0.2, num(c.end) - num(c.start))) };
   });
 
   return {

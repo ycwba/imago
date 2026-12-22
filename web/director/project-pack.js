@@ -319,6 +319,28 @@ export function assertProjectPack(pack) {
     throw new Error('这份项目文件缺少可识别的格式版本');
   }
   if (!projPackArray(pack.projects).length) throw new Error('项目文件里没有短片');
+  if (pack.projects.length > 200) throw new Error('项目文件里短片太多（超过 200 部）');
+  let sceneN = 0, shotN = 0, candN = 0;
+  for (const p of pack.projects) {
+    if (!p || typeof p !== 'object') continue;
+    for (const sc of projPackArray(p.scenes)) {
+      sceneN++;
+      for (const sh of projPackArray(sc && sc.shots)) {
+        shotN++;
+        candN += projPackArray(sh && sh.candidates).length;
+        for (const c of projPackArray(sh && sh.candidates)) {
+          const u = projPackText(c && c.url).trim();
+          if (u && !/^(https?:|data:|blob:|\/)/i.test(u)) throw new Error('项目文件里有不认的视频地址');
+          if (projPackText(c && c.prompt).length > 200000) throw new Error('项目文件里有过长的提示词');
+        }
+      }
+    }
+    const film = (p.film && typeof p.film === 'object') ? p.film : {};
+    const cutN = projPackArray(film.clips).length + projPackArray(film.voices).length
+      + projPackArray(film.captions).length + projPackArray(film.markers).length;
+    if (cutN > 20000) throw new Error('项目文件里剪辑片段太多');
+  }
+  if (sceneN > 5000 || shotN > 20000 || candN > 60000) throw new Error('项目文件内容太多');
   for (const p of pack.projects) {
     const why = projPackShape(p);
     if (why) throw new Error('项目文件里的短片不完整：' + why);

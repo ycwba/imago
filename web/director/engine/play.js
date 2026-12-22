@@ -25,7 +25,7 @@ const SYNC_EPS = 0.04;
 /* 同一段里播放中的软校正阈值：媒体解码慢下来时拉回主时钟，但不要每帧都 seek。 */
 const DRIFT_EPS = 0.3;
 
-const ZERO = 0;
+
 
 /* 「开始播，并吞掉自动播放被浏览器拦下来的那个拒绝」只有这一份（生成态的播放器也走它）。
    onErr 只在真被拦下时叫一次 —— 静音轨 / 空 src 的 play() 拒绝不当成错误。 */
@@ -107,8 +107,10 @@ export function createPlay(E, document, window) {
   let stageKind = '';
   let stageClipId = '';
   /* 视频换源之后的「到点该去哪儿」：元数据到了才把它落下去。 */
-  let pendingSeek = null;
+  let pendingSeek = null;   // { token, clipId, src, time }
   let pendingPlay = false;
+  let seekSeq = 0;
+  let stageKey = '';        // kind|clipId|src：跨段切换的幂等键
 
   let muted = !!(window.LS && window.LS.get('dir_muted') === '1');
 
@@ -137,7 +139,7 @@ export function createPlay(E, document, window) {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) { audioDead = true; return null; }
     try { ctx = new AC(); } catch (e) { audioDead = true; ctx = null; }
-    if (ctx && ctx.state === 'suspended' && ctx.resume) ctx.resume().catch(() => ZERO);
+    if (ctx && ctx.state === 'suspended' && ctx.resume) ctx.resume().catch(() => {});
     return ctx;
   }
   /* 主画面的增益：预览总静音或这一段静音 = 0；否则走 gainOf（与导出同一把尺子）。 */
@@ -227,12 +229,15 @@ export function createPlay(E, document, window) {
     video.__pvWired = true;
     video.addEventListener('loadedmetadata', () => {
       if (!video || !video.dataset.clip) return;
-      if (pendingSeek != null) {
-        try { video.currentTime = pendingSeek; } catch (e) { /* 元数据刚到时的定位失败就等下一帧 */ }
+      const pend = pendingSeek;
+      if (pend && pend.token === seekSeq && pend.clipId === video.dataset.clip) {
+        try { video.currentTime = pend.time; } catch (e) { /* 元数据刚到时的定位失败就等下一帧 */ }
         pendingSeek = null;
+        if (pendingPlay && playing && stageKind === 'video') playSafe(video);
+        pendingPlay = false;
+      } else if (pend) {
+        return;   // 旧趟的元数据：不定位、不出声，等当前趟自己的回调
       }
-      if (pendingPlay && playing) playSafe(video);
-      pendingPlay = false;
       if (updateArBadge) updateArBadge(video);
       const row = rowAt(pos);
       if (row && row.clip.kind !== 'image') applyMainGain(row.clip);
@@ -251,11 +256,13 @@ export function createPlay(E, document, window) {
        于是每帧都判「不是这一段」→ 每帧重设 src → 播到切点之后画面一直黑。
        写在 loadVideo 里，两条路就都记得住。 */
     video.dataset.clip = clip.id;
-    pendingSeek = sourceTimeAt(clip, rowAt(t) ? rowAt(t).start : 0, t);
+    const src = mediaSrc(clip.src || '');
+    pendingSeek = { token: ++seekSeq, clipId: clip.id, src,
+      time: sourceTimeAt(clip, rowAt(t) ? rowAt(t).start : 0, t) };
     pendingPlay = shouldPlay;
     video.playbackRate = num(clip.playbackRate, 1);
     video.preservesPitch = true;
-    video.src = mediaSrc(clip.src || '');
+    video.src = src;
     applyMainGain(clip);
     if (shouldPlay) playSafe(video);
   }
@@ -263,27 +270,41 @@ export function createPlay(E, document, window) {
   /* 按 t 换主画面：视频段放视频、图片段把静止层盖上来。force = 这一次必须对齐。 */
   function applyStage(t, force) {
     const row = rowAt(t);
-    if (!row) { stageKind = 'gap'; stageClipId = ''; applyGap(true); return; }
-    applyGap(false);
+    if (!row) {
+      if (stageKey !== 'gap') {
+        stageKey = 'gap'; stageKind = 'gap'; stageClipId = '';
+        seekSeq++; pendingSeek = null; pendingPlay = false;
+        applyGap(true);
+        if (still) still.classList.remove('on');
+      }
+      return;
+    }
     const clip = row.clip;
+    const src = mediaSrc(clip.src || '');
+    const key = clip.kind + '|' + clip.id + '|' + src;
+    const switched = key !== stageKey;
+    stageKey = key;
+    stageKind = clip.kind === 'image' ? 'image' : 'video';
+    stageClipId = clip.id;
     if (clip.kind === 'image') {
-      stageKind = 'image';
-      stageClipId = clip.id;
+      applyGap(false);
+      if (switched) { seekSeq++; pendingSeek = null; pendingPlay = false; }
       if (video && !video.paused) video.pause();
       if (still) {
         still.classList.add('on');
-        if (still.dataset.clip !== clip.id) {
+        if (still.dataset.clip !== clip.id || still.dataset.src !== src) {
           still.dataset.clip = clip.id;
-          still.src = mediaSrc(clip.src || '');
+          still.dataset.src = src;
+          still.src = src;
         }
       }
       return;
     }
-    stageKind = 'video';
+    applyGap(false);
     if (still) still.classList.remove('on');
     if (!video) return;
-    if (video.dataset.clip !== clip.id) {
-      video.dataset.clip = clip.id;
+    if (video.dataset.clip !== clip.id || video.dataset.src !== src) {
+      video.dataset.src = src;
       loadVideo(clip, t, playing);
       return;
     }
@@ -292,8 +313,10 @@ export function createPlay(E, document, window) {
     applyMainGain(clip);
     if (!playing) {
       if (force || !video.paused) {
-        try { video.currentTime = sourceTimeAt(clip, row.start, t); } catch (e) { /* 元数据没到就等 loadedmetadata */ }
-        pendingSeek = sourceTimeAt(clip, row.start, t);
+        const at = sourceTimeAt(clip, row.start, t);
+        try { video.currentTime = at; } catch (e) { /* 元数据没到就等 loadedmetadata */ }
+        pendingSeek = { token: ++seekSeq, clipId: clip.id, src, time: at };
+        pendingPlay = false;
       }
       if (!video.paused) video.pause();
     } else if (force) {
@@ -342,7 +365,7 @@ export function createPlay(E, document, window) {
     }
     trHoldUntil = 0;
     const nextCl = tr.next.clip;
-    const key = tr.row.index + '|' + tr.id + '|' + nextCl.id;
+    const key = tr.row.index + '|' + tr.id + '|' + nextCl.id + '|' + (nextCl.src || '');
     if (trState.key !== key) {
       trState.key = key;
       trState.owner = tr;
@@ -359,7 +382,9 @@ export function createPlay(E, document, window) {
         inc.playbackRate = num(nextCl.playbackRate, 1);
         inc.preservesPitch = true;
         const seekTo = Math.max(0, num(nextCl.sourceStart) + Math.max(0, t - tr.start) * num(nextCl.playbackRate, 1));
+        const myKey = key;
         inc.addEventListener('loadedmetadata', () => {
+          if (trState.key !== myKey) return;   // 这一层已经换了转场，旧回调不许拉回画面
           try { inc.currentTime = seekTo; } catch (e) { /* 元数据刚到，下一次 tick 再对 */ }
           if (playing) playSafe(inc);
         }, { once: true });
@@ -431,9 +456,19 @@ export function createPlay(E, document, window) {
     pruneVoices(live);
     if (!f.voices.length) return;
     const laneOf = voiceLanesOf(f);
+    const seenVoice = new Set();
     f.voices.forEach(v => {
+      if (seenVoice.has(v.id)) return;
+      seenVoice.add(v.id);
       const src = v.src ? mediaSrc(v.src) : '';
-      if (!src) return;
+      if (!src) {
+        const old = voices.get(v.id);
+        if (old && !old.el.paused) old.el.pause();
+        return;
+      }
+      /* 远未来/已过去的配音不建元素不预加载：只在块前后 15 秒窗口内准备。 */
+      const near = t >= num(v.start) - 15 && t <= num(v.start) + num(v.duration) + 2;
+      if (!near && !voices.has(v.id)) return;
       const rec = ensureVoiceEl(v.id, src);
       const inBlock = coversTime(v, t);
       const visible = itemVisible(f.tracks, 'voice', laneOf.get(v.id));
@@ -490,20 +525,13 @@ export function createPlay(E, document, window) {
   }
 
   function syncMain(t, force) {
+    /* 舞台状态只由 applyStage 驱动（跨 image/video/gap 都在这里切换），
+       这里只做视频媒体时钟的漂移校正。 */
+    applyStage(t, false);
     const row = rowAt(t);
-    if (!row) { applyGap(true); return; }
-    applyGap(false);
+    if (!row || row.clip.kind === 'image' || !video || !playing) return;
     const clip = row.clip;
-    if (clip.kind === 'image') {
-      if (video && !video.paused) video.pause();
-      return;
-    }
-    if (!video) return;
-    if (video.dataset.clip !== clip.id) {
-      loadVideo(clip, t, playing);
-      return;
-    }
-    if (!playing) return;
+    if (video.dataset.clip !== clip.id) return;
     const expected = sourceTimeAt(clip, row.start, t);
     const drift = Math.abs(num(video.currentTime) - expected);
     if ((force || drift > DRIFT_EPS) && video.readyState >= 1) {
@@ -685,6 +713,8 @@ export function createPlay(E, document, window) {
     pbBtn = null; pbTime = null; pbMute = null;
     stageKind = '';
     stageClipId = '';
+    stageKey = '';
+    seekSeq++;
     pendingSeek = null;
     pendingPlay = false;
     playing = false;
@@ -698,7 +728,7 @@ export function createPlay(E, document, window) {
   /* 工程改了（剪一刀 / 换候选 / 改音量）：暂停状态就地反映新内容；播放中由主时钟换段。 */
   function refresh() {
     if (!col) return;
-    if (!playing) applyStage(pos, false);
+    applyStage(pos, false);
     syncVoices(pos, true);
   }
 

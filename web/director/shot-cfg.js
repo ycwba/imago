@@ -76,14 +76,15 @@ export function catalogOf(groups) {
 /* 目录现取 + 5 秒记忆：一趟拆分里 apply / split / 审查弹窗都要问一遍，
    而能力清单是逐家到货的 —— 调用方在 `wb:cap-ready` 上 `bustCatalog()` 立刻作废，
    不让旧清单压住刚回来的那一家。 */
-let _catMemo = { at: 0, cat: null };
+let _catMemo = { at: 0, cat: null, key: '' };
 export function catalogCached(groups) {
   const now = Date.now();
-  if (_catMemo.cat && now - _catMemo.at < 5000) return _catMemo.cat;
-  _catMemo = { at: now, cat: catalogOf(groups) };
+  const key = JSON.stringify((groups || []).map(g => [g && (g.id || g.provider || g.name), ((g && g.models) || []).length]));
+  if (_catMemo.cat && _catMemo.key === key && now - _catMemo.at < 5000) return _catMemo.cat;
+  _catMemo = { at: now, cat: catalogOf(groups), key };
   return _catMemo.cat;
 }
-export function bustCatalog() { _catMemo = { at: 0, cat: null }; }
+export function bustCatalog() { _catMemo = { at: 0, cat: null, key: '' }; }
 
 /* 认出型号：先认 `平台/型号` 全名，其次全局唯一的裸 id。认不出返回 null（不猜）。 */
 export function entryOfModel(model, catalog) {

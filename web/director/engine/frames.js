@@ -282,11 +282,13 @@ function frameCacheOf(src) {
   return m;
 }
 function sliceFail(key, t) {
+  if (sliceFailed.size > 128) sliceFailed.delete(sliceFailed.keys().next().value);
   let m = sliceFailed.get(key);
   if (!m) { m = new Map(); sliceFailed.set(key, m); }
   const prev = m.get(t);
   const n = prev ? (prev.n || 0) + 1 : 0;
   const ttl = sliceBackoff(n);
+  if (m.size > 512) m.delete(m.keys().next().value);
   m.set(t, { at: Date.now(), n });
   return ttl;
 }
@@ -311,6 +313,7 @@ function backfillFirstFrame(key, made) {
     first = f;
   }
   if (!first) return;
+  if (firstFrameBackfilled.size > 256) firstFrameBackfilled.clear();
   firstFrameBackfilled.add(key);
   try {
     const rd = new FileReader();
@@ -323,23 +326,42 @@ function backfillFirstFrame(key, made) {
 let sliceCacheWarned = false;
 /* 落盘之前必须先等这一条的 GET 回来（`hydrateFrameSrc`）：否则第一块解完就 PUT，
    会把盘上原有的那几张整份覆盖成「只有这一块」—— 合并底座就是空的。 */
+const SLICE_PERSIST_KEYS = 48;
+const SLICE_PERSIST_BYTES = 64 * 1024 * 1024;
+const slicePutDirty = new Set();
+function trimSlicePersist(keepKey) {
+  let bytes = 0;
+  slicePersist.forEach(m => m.forEach(b => { bytes += (b && b.size) || 0; }));
+  for (const k of slicePersist.keys()) {
+    if (slicePersist.size <= SLICE_PERSIST_KEYS && bytes <= SLICE_PERSIST_BYTES) break;
+    if (k === keepKey || sliceCacheQ.has(k)) continue;
+    slicePersist.get(k).forEach(b => { bytes -= (b && b.size) || 0; });
+    slicePersist.delete(k);
+  }
+}
 function sliceCachePut(key, made) {
   if (!window.Api || !Api.cachePut || !made || !made.length) return;
   let m = slicePersist.get(key);
   if (!m) { m = new Map(); slicePersist.set(key, m); }
+  else { slicePersist.delete(key); slicePersist.set(key, m); }
   made.forEach(f => { const t = Number(f && f.t); if (f && f.blob && Number.isFinite(t)) m.set(t, f.blob); });
-  /* 盘上那一份只留最近的 SLICE_FRAME_MAX 张：同一条素材来回缩放会把每个采样点都留一份，
-     不封顶的话每写一次都要整份重传一遍越滚越大的记录。 */
   while (m.size > SLICE_FRAME_MAX) m.delete(m.keys().next().value);
-  const prev = sliceCacheQ.get(key) || hydrateFrameSrc(key);
-  const run = prev.catch(() => {}).then(() => {
-    const list = Array.from(m, ([t, blob]) => ({ t, blob }));
-    return Api.cachePut('slices', key, packFrames(list));
-  }).then(ok => {
-    if (ok || sliceCacheWarned) return;
-    sliceCacheWarned = true;
-    try { console.warn('[slices] 切片缓存没写进代理：下次重画这一条要重新解码'); } catch (e) { /* 控制台不可用就算了 */ }
-  }, () => {});
+  trimSlicePersist(key);
+  if (sliceCacheQ.has(key)) { slicePutDirty.add(key); return; }
+  const run = hydrateFrameSrc(key).catch(() => {}).then(async () => {
+    for (;;) {
+      slicePutDirty.delete(key);
+      const cur = slicePersist.get(key);
+      if (!cur) return;
+      const list = Array.from(cur, ([t, blob]) => ({ t, blob }));
+      const ok = await Api.cachePut('slices', key, packFrames(list)).catch(() => false);
+      if (!ok && !sliceCacheWarned) {
+        sliceCacheWarned = true;
+        try { console.warn('[slices] 切片缓存没写进代理：下次重画这一条要重新解码'); } catch (e) { /* 控制台不可用就算了 */ }
+      }
+      if (!slicePutDirty.has(key)) return;
+    }
+  }).finally(() => { sliceCacheQ.delete(key); });
   sliceCacheQ.set(key, run);
 }
 /* 持久缓存只在一张素材第一次出现在这一页时问一次代理。
@@ -368,6 +390,7 @@ function hydrateFrameSrc(key) {
       try { hit.set(t, URL.createObjectURL(f.blob)); } catch (e) { /* 缓存里的 blob 坏了：跳过这一张，实时解码会补 */ }
     }
   }).catch(() => {}).then(() => {
+    if (sliceHydrated.size > 256) sliceHydrated.clear();
     sliceHydrated.add(key);
     sliceHydrating.delete(key);
   });
@@ -468,6 +491,14 @@ function sliceAsk(key, src, times, hit, hot, vis, onFrame) {
   return [new Promise(res => {
     run.forEach(t => set.add(t));
     sliceJobs.push({ key, src, times: run.slice().sort((x, y) => x - y), hit, res, prio: vis ? 0 : 1000, hot: hot >= 0 ? hot : -1, onFrame });
+    while (sliceJobs.length > 64) {
+      let worst = 0;
+      sliceJobs.forEach((j, i) => { if ((j.prio || 0) >= (sliceJobs[worst].prio || 0)) worst = i; });
+      const dropped = sliceJobs.splice(worst, 1)[0];
+      const pend = slicePending.get(dropped.key);
+      if (pend) { dropped.times.forEach(t => pend.delete(t)); if (!pend.size) slicePending.delete(dropped.key); }
+      dropped.res();
+    }
     slicePump();
   })];
 }
@@ -635,9 +666,11 @@ async function tlClipSrc(c) {
     if (!hit || !hit.size) return list.map(t => ({ t, url: '' }));
     /* 排好的键表挂在帧表自己身上（按 size 失效）：每次重画 / 每次拖帧都从 1200 个键
        重新 filter+sort 是白付的；帧写入 / 淘汰都会改 size，覆盖同刻不换键。 */
-    if (!hit.__keys || hit.__keysN !== hit.size) {
+    const firstK = hit.keys().next().value;
+    if (!hit.__keys || hit.__keysN !== hit.size || hit.__keysFirst !== firstK) {
       hit.__keys = Array.from(hit.keys()).filter(Number.isFinite).sort((a, b) => a - b);
       hit.__keysN = hit.size;
+      hit.__keysFirst = firstK;
     }
     const keys = hit.__keys;
     const limit = Math.max(0.04, Number(tol) || 0.4);
@@ -659,6 +692,7 @@ async function tlClipSrc(c) {
    表现正是「后面那几段的切片要拖一下轨道才出现」（拖动触发 strip 重画，把缓存里现成的帧贴上）。 */
 let slicePaintAt = 0, slicePaintTimer = 0;
 function slicePaintSoon() {
+  if (slicePaused) return;
   const now = Date.now();
   if (now - slicePaintAt >= 200) {
     slicePaintAt = now;
@@ -681,12 +715,20 @@ function slicePaintSoon() {
     touchFrameSrc(key);
     const hit = frameCacheOf(key);
     const need = Array.from(new Set(list.filter(t => !hit.has(t) && !sliceBadFresh(key, t))));
-    if (need.length) await Promise.all(sliceAsk(key, src, need, hit, -1, true, slicePaintSoon));
+    let timedOut = false;
+    if (need.length) {
+      let to = 0;
+      const wait = Promise.all(sliceAsk(key, src, need, hit, -1, true, slicePaintSoon));
+      await Promise.race([wait, new Promise(r => { to = setTimeout(() => { timedOut = true; r(); }, 30000); })]);
+      clearTimeout(to);
+    }
     /* 回来的是**整个文件里真实存在的帧时刻**（流式那条路给的是包时刻，与请求的栅格差零点几秒是常态），
        所以按「相邻两格跨多远」定容差取最近的一张 —— 按 0.04 秒死抠的话，一张都对不上，
        整条带子会一直停在占位斜纹上。容差只有一份算式（tl-filmstrip.js 的 spanTolOf）：
        strip.js 渐进重画那一遍用的是同一把尺，两边口径一漂，「后半段要拖一下才出现」就回来了。 */
-    return framePeek(clip, list, spanTolOf(list));
+    const out = framePeek(clip, list, spanTolOf(list));
+    if (timedOut) out.forEach(x => { if (!x.url) x.pending = true; });
+    return out;
   }
 
   return {

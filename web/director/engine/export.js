@@ -9,6 +9,7 @@ import {
 } from '../film.js';
 import { round2 } from '../util.js';
 import { promptTextsOf } from '../takes.js';
+import { fingerprintOf } from '../op-identity.js';
 
 export function createExport(E) {
   const {
@@ -51,8 +52,8 @@ function ensureMediaExport() {
     mediaExportP = new Promise((res, rej) => {
       const s = document.createElement('script');
       s.src = '/web/media-export.js';
-      s.onload = () => window.MediaExport ? res(window.MediaExport) : rej(new Error('浏览器内导出模块没有挂上'));
-      s.onerror = () => rej(new Error('浏览器内导出模块没加载成（web/media-export.js）'));
+      s.onload = () => { if (window.MediaExport) res(window.MediaExport); else { mediaExportP = null; rej(new Error('浏览器内导出模块没有挂上')); } };
+      s.onerror = () => { mediaExportP = null; rej(new Error('浏览器内导出模块没加载成（web/media-export.js）')); };
       document.head.appendChild(s);
     });
   }
@@ -100,11 +101,13 @@ function outSrcOf(raw) {
    开头把过期外链**一次批量**换新（healStaleUrls → Api.healMedia 按平台分组，
    声明了 pollVia:'list' 的那一族一次列表请求解出整批）：逐段各问一次的话，
    三十段就是三十次「100 条的列表」，而它们问的是同一家平台的同一份数据。 */
-async function buildRenderPlan() {
-  const film = filmOf();
+async function buildRenderPlan(capture) {
+  const proj = (capture && capture.proj) || projOf();
+  const film = JSON.parse(JSON.stringify((capture && capture.film) || filmOf()));
+  const shots0 = (capture && capture.shots) || (allShots() || []).slice();
   const tl = deriveTimeline(film.clips);
-  await healStaleUrls().catch(() => 0);      // 换不到新地址不是错：下面照旧拿旧地址试一次
-  const byId = shotMap();
+  await healStaleUrls().catch(() => 0);
+  const byId = new Map(shots0.map(sh => [sh.id, sh]));
   const missing = [];
   const items = tl.rows.map((row, i) => {
     const clip = row.clip;
@@ -151,9 +154,12 @@ async function buildRenderPlan() {
     position: captionPosition(c), highlight: captionHighlighted(c),
     lane: cLane.get(c.id) || 0,
   }));
+  const tailEnd = Math.max(round2(tl.total),
+    ...voices.map(v => round2(v.start + v.duration)),
+    ...captions.map(c => round2(c.end)), 0);
   return {
     clips: items.map(x => x.payload), rows: items, transitions, voices, captions,
-    duration: round2(tl.total),
+    duration: tailEnd, filmDuration: round2(tl.total), projId: proj && proj.id,
     missing,
     skipped: { voices: vv.skipped, captions: cc.skipped },
   };
@@ -164,8 +170,12 @@ let rendering = false;
 /* 取消闸：渲染循环每帧都看 signal.aborted（见 media-export.js 的 throwIfAbort）。
    服务端没有渲染任务可杀 —— 停就是这个 abort。按钮统一走 exportFilmClick：渲染中再点一次 = 取消。 */
 let renderAbortCtl = null;
-function abortRender() {
+let renderOwner = null;
+let renderSeq = 0;
+function abortRender(owner) {
+  if (owner && owner !== renderOwner) return false;
   if (renderAbortCtl) { try { renderAbortCtl.abort(); } catch (e) { /* 收尾清理，失败也要往下走 */ } }
+  return true;
 }
 function exportFilmClick() { if (rendering) { abortRender(); return; } exportFilm(); }
 
@@ -173,7 +183,10 @@ async function exportFilm(opts) {
   const o = opts || {};
   if (rendering) { setStatus('已有导出任务在进行中…'); return { ok: false, busy: true, err: '已有导出任务在进行中' }; }
   const pendNote = warnPendingAssets();
+  const proj0 = projOf();
   const film = filmOf();
+  const capture = { proj: proj0, film: JSON.parse(JSON.stringify(film)), shots: (allShots() || []).slice() };
+  const fp0 = filmFingerprint();
   if (!film.clips.length) {
     setStatus('<span class="err">现在成片里一段画面都没有：先回生成态在候选卡上点「选用」，或者先生成画面</span>');
     return { ok: false, err: '成片里一段画面都没有' };
@@ -201,10 +214,12 @@ async function exportFilm(opts) {
   if (btn) { btn.disabled = false; btn.textContent = ff.cancelLabel; }
   const abortCtl = new AbortController();
   renderAbortCtl = abortCtl;
+  const renderId = 'render_' + (++renderSeq) + '_' + Date.now().toString(36);
+  renderOwner = renderId;
   try {
     setStatus('正在准备素材地址…');
     const ME = await ensureMediaExport();
-    const plan = await buildRenderPlan();
+    const plan = await buildRenderPlan(capture);
     /* 合成成片这一段字节都不能少：地址取不到的那一段点名报出来，不拿黑场蒙过去。
        （媒体包 / FCPXML 那边同一份计划继续走 —— 那里写得出 `<gap>`，导入后照实显示离线。） */
     if (plan.missing.length) {
@@ -214,7 +229,7 @@ async function exportFilm(opts) {
         + '补回素材或换一条候选再导；导出媒体包不受影响</span>');
       return { ok: false, err: who + ' 没有可用素材', missing: plan.missing.length };
     }
-    if (o.onStarted) { try { o.onStarted({ clips: plan.clips.length, subtitles: plan.captions.length }); } catch (e) { /* 回调是调用方给的，它抛错不该把已经提交的导出带崩 */ } }
+    if (o.onStarted) { try { o.onStarted({ renderId, clips: plan.clips.length, subtitles: plan.captions.length }); } catch (e) { /* 回调是调用方给的，它抛错不该把已经提交的导出带崩 */ } }
     const r = await ME.exportFilm({
       clips: plan.clips, transitions: plan.transitions, voices: plan.voices, captions: plan.captions,
       width: size.w, height: size.h, fps: TL_FPS, duration: plan.duration,
@@ -227,14 +242,14 @@ async function exportFilm(opts) {
     const blob = r.blob;
     /* 扩展名跟导出回来的走：没有 H.264 的浏览器出的是 .webm（选容器在 MediaExport.pickCodec），
        名字写成 .mp4 的话资产库与系统都会认错类型。 */
-    const outName = stampName(r.ext || 'mp4');
+    const outName = window.fileSafe((proj0 && proj0.name) || '成片', 60) + '-成片-' + window.fileStamp() + '.' + (r.ext || 'mp4');
     const saved = saveBlob(outName, blob);
     /* 同内容再点直接给 —— 只给最近这一份，上一份的字节当场放掉。 */
     filmBlobCache.clear();
     filmBlobCache.set(outName, blob);
     /* 导出也是一份成片：记进 proj.merged（带内容指纹，判据就是 filmIsCurrent 那一句）。 */
-    projOf().merged = { name: outName, duration: round2(plan.duration), ts: Date.now(),
-      clips: plan.clips.length, fp: filmFingerprint(), size: blob.size || 0 };
+    if (proj0) proj0.merged = { name: outName, duration: round2(plan.duration), ts: Date.now(),
+      clips: plan.clips.length, fp: fp0, size: blob.size || 0 };
     scheduleSave();
     const skipV = plan.skipped.voices;
     const skipC = plan.skipped.captions;
@@ -250,6 +265,7 @@ async function exportFilm(opts) {
         ? '<span class="warn"> · 眼睛关掉了 ' + (skipV.hidden ? skipV.hidden + ' 句配音' : '') + (skipV.hidden && skipC.hidden ? ' · ' : '') + (skipC.hidden ? skipC.hidden + ' 条字幕' : '') + '，它们没进成片</span>' : '')
       + (skipV.noSrc ? '<span class="warn"> · 有 ' + skipV.noSrc + ' 句配音还没有音频（没合成或字节没了），没进成片</span>' : '')
       + (skipC.empty ? '<span class="meta"> · 有 ' + skipC.empty + ' 条字幕没有字或没有时长，没印出来</span>' : '')
+      + ((skipV.overflow || skipC.overflow) ? '<span class="warn"> · 行数超上限没进成片：配音 ' + (skipV.overflow || 0) + ' 句、字幕 ' + (skipC.overflow || 0) + ' 条</span>' : '')
       + (pendNote ? '<span class="warn"> · ⚠ ' + pendNote + '</span>' : ''));
     return { ok: true, out: outName, bytes: blob.size, clips: plan.clips.length, duration: round2(plan.duration),
       subtitles: plan.captions.length, voices: plan.voices.length, transitions: plan.transitions.length,
@@ -261,7 +277,7 @@ async function exportFilm(opts) {
       : '<span class="err">导出失败：' + e.message + '</span>');
     return { ok: false, err: e.message, cancelled: e.message === '已取消' };
   } finally {
-    rendering = false; renderAbortCtl = null;
+    rendering = false; renderAbortCtl = null; renderOwner = null;
     if (btn) { btn.disabled = false; btn.innerHTML = icon(ff.icon, 13) + ' ' + ff.label; }
   }
 }
@@ -283,8 +299,11 @@ const exportErrText = e => {
 };
 /* FCPXML 的上下文：单文件 / 媒体包 / 工程目录三条出口传的是同一份。 */
 function fcpCtx() {
+  const proj0 = projOf();
+  const capture = { proj: proj0, film: JSON.parse(JSON.stringify(filmOf())), shots: (allShots() || []).slice() };
   return {
-    proj: projOf(), filmOf, allShots, clipNameOf, buildRenderPlan, outSrcOf,
+    proj: proj0, filmOf: () => capture.film, allShots: () => capture.shots, clipNameOf,
+    buildRenderPlan: () => buildRenderPlan(capture), outSrcOf,
     healStaleUrls, filmSize, setStatus, el: id => $(id),
     AssetLocal: window.AssetLocal, Api: window.Api, Net: window.Net,
   };
@@ -399,7 +418,7 @@ function stampName(ext) {
        结果走助手自己的回执。 */
     project: opts => exportProject(Object.assign({}, opts)),
     isRendering: () => rendering,
-    cancelJob: () => abortRender(),
+    cancelJob: id => abortRender(id),
     /* 助手「把刚导出的成片存进资产库」读这一枚：它只看成片字节缓存（同内容再点直接给的那份），
        与已撤的「最近导出」弹窗无关。 */
     filmBlobOf: name => filmBlobCache.get(String(name || '')) || null,

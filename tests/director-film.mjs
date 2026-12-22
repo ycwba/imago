@@ -127,7 +127,7 @@ assert.equal(transitionNameOf('fade'), '淡入淡出');
 assert.equal(transitionNameOf('nope'), '无转场');      // 未知 id 落 none
 assert.equal(transitionMax(null, null), TRANSITION_MAX_SECONDS);       // 两段都不在 → 上限 2
 assert.equal(transitionMax({ duration: 3 }, { duration: 1 }), 0.5);    // 较短段的一半
-assert.equal(transitionMax({ duration: 0.1 }, { duration: 10 }), TRANSITION_MIN_SECONDS); // 兜底下限
+assert.equal(transitionMax({ duration: 0.1 }, { duration: 10 }), 0.05); // 不超过较短段一半
 assert.equal(transitionMax({ duration: 100 }, { duration: 100 }), TRANSITION_MAX_SECONDS);
 assert.equal(normalizeTransition(null), null);
 assert.equal(normalizeTransition({ id: 'none' }), null);
@@ -144,8 +144,10 @@ const trow = { clip: { transition: { id: 'fade', duration: 1 } }, start: 0, end:
 const tnext = { clip: {}, start: 2, end: 12 };
 let w = transitionWindow(trow, tnext);
 assert.deepEqual([w.start, w.end, w.duration], [1, 2, 1]);
-w = transitionWindow({ clip: { transition: { id: 'fade', duration: 1 } }, start: 0, end: 0.6 }, tnext);
-assert.deepEqual([w.start, w.end, w.duration], [0, 0.6, 0.6]);          // 行比转场短时不留半个窗
+w = transitionWindow({ clip: { transition: { id: 'fade', duration: 1 } }, start: 0, end: 0.6 },
+  { clip: {}, start: 0.6, end: 12 });
+assert.deepEqual([w.start, w.end, w.duration], [0.3, 0.6, 0.3]);        // 不超过较短段一半
+assert.equal(transitionWindow(trow, { clip: {}, start: 3, end: 12 }), null);  // 有空隙不转场
 assert.equal(transitionWindow(trow, null), null);                       // 没有下一段
 assert.equal(transitionWindow({ clip: {}, start: 0, end: 2 }, tnext), null);
 
@@ -345,9 +347,9 @@ const gv3 = { id: 'gv3', start: 9, duration: 1 };                       // 没�
 const gateFilm = { voices: [gv1, gv2, gv3], tracks: { visibility: { 'voice-1': false } } };
 let aud = audibleVoices(gateFilm);
 assert.deepEqual(aud.list.map(v => v.id), ['gv1']);
-assert.deepEqual(aud.skipped, { hidden: 1, noSrc: 1 });
+assert.deepEqual(aud.skipped, { hidden: 1, overflow: 0, noSrc: 1 });
 aud = audibleVoices(null);
-assert.deepEqual(aud, { list: [], skipped: { hidden: 0, noSrc: 0 } });
+assert.deepEqual(aud, { list: [], skipped: { hidden: 0, overflow: 0, noSrc: 0 } });
 
 const gc1 = { id: 'gc1', text: '一句', start: 0, end: 2 };
 const gc2 = { id: 'gc2', text: '两句', start: 1, end: 3 };
@@ -355,9 +357,9 @@ const gc3 = { id: 'gc3', text: '   ', start: 5, end: 7 };               // 空�
 const gc4 = { id: 'gc4', text: '零长', start: 6, end: 6 };               // 零长窗
 let vis = visibleCaptions({ captions: [gc1, gc2, gc3, gc4], tracks: { visibility: { 'caption-1': false } } });
 assert.deepEqual(vis.list.map(c => c.id), ['gc1']);
-assert.deepEqual(vis.skipped, { hidden: 1, empty: 2 });
+assert.deepEqual(vis.skipped, { hidden: 1, overflow: 0, empty: 2 });
 vis = visibleCaptions(null);
-assert.deepEqual(vis, { list: [], skipped: { hidden: 0, empty: 0 } });
+assert.deepEqual(vis, { list: [], skipped: { hidden: 0, overflow: 0, empty: 0 } });
 
 /* ---------- 台词行 ---------- */
 const lib = [{ name: '小明', anchor: '/a.png' }, { name: '小红', face: '/b.png' }];

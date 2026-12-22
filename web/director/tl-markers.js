@@ -66,11 +66,11 @@ export function markerSnapPoints(markers) {
 
 /* 钟面格式 HH:MM:SS.mmm —— 标记面板、拖动提示、导出说明共用这一份。 */
 export function markerClock(value) {
-  const s = Math.max(0, Number.isFinite(Number(value)) ? Number(value) : 0);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = Math.floor(s % 60);
-  const ms = Math.round((s - Math.floor(s)) * 1000);
+  const totalMs = Math.round(Math.max(0, Number.isFinite(Number(value)) ? Number(value) : 0) * 1000);
+  const h = Math.floor(totalMs / 3600000);
+  const m = Math.floor((totalMs % 3600000) / 60000);
+  const sec = Math.floor((totalMs % 60000) / 1000);
+  const ms = totalMs % 1000;
   const zero2 = v => String(v).padStart(2, '0');
   return `${zero2(h)}:${zero2(m)}:${zero2(sec)}.${String(ms).padStart(3, '0')}`;
 }

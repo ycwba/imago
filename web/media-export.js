@@ -23,7 +23,7 @@
   let aacPromise = null;
 
   function loadMb() {
-    if (!mbPromise) mbPromise = import(VENDOR).catch(() => null);
+    if (!mbPromise) mbPromise = import(VENDOR).catch(() => { mbPromise = null; return null; });
     return mbPromise;
   }
   /* Chrome 的 AudioEncoder 没有 AAC → 不注册软件编码器就编不出 mp4 音轨。
@@ -50,7 +50,7 @@
           } catch (e) { /* 落到下面按失败报 */ }
           done(false);
         };
-        s.onerror = () => done(false);
+        s.onerror = () => { aacPromise = null; done(false); };
         document.head.appendChild(s);
       });
     }
@@ -58,6 +58,20 @@
   }
 
   const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+  function raceAbort(promise, signal, timeoutMs) {
+    let to = 0, onAbort = null;
+    const racers = [promise];
+    if (signal) racers.push(new Promise((_, rej) => {
+      if (signal.aborted) { rej(new Error('已取消')); return; }
+      onAbort = () => rej(new Error('已取消'));
+      signal.addEventListener('abort', onAbort, { once: true });
+    }));
+    if (timeoutMs) racers.push(new Promise((_, rej) => { to = setTimeout(() => rej(new Error('取帧超时')), timeoutMs); }));
+    return Promise.race(racers).finally(() => {
+      clearTimeout(to);
+      if (signal && onAbort) signal.removeEventListener('abort', onAbort);
+    });
+  }
 
   /* 选容器与编码：探针说了算（probe 是 WebCodecs 自己的 isConfigSupported，唯一一份在
      media-backend.js），不是写死 mp4 —— 没有原生 H.264 的浏览器以前会编到一半才炸。
@@ -150,9 +164,10 @@
   }
 
   /* 取字节：与 AssetTransfer 同一通道（/asset/、外链、data:）都认。 */
-  async function bytesOf(src) {
-    if (window.AssetTransfer && AssetTransfer.blobOf) return await AssetTransfer.blobOf(src);
-    const r = await fetch(src);
+  async function bytesOf(src, signal) {
+    if (signal && signal.aborted) throw new Error('已取消');
+    if (window.AssetTransfer && AssetTransfer.blobOf) return await raceAbort(AssetTransfer.blobOf(src), signal, 120000);
+    const r = await fetch(src, signal ? { signal } : undefined);
     if (!r.ok) throw new Error('取不到素材字节：' + src);
     return await r.blob();
   }
@@ -170,12 +185,12 @@
   }
 
   /* 解一段音频 [from, to]（秒）→ AudioBuffer；解不了返回 null（不硬来）。 */
-  async function decodeSlice(src, from, to) {
+  async function decodeSlice(src, from, to, signal) {
     const MB = await loadMb();
     if (!MB || !MB.Input) return null;
     let input = null;
     try {
-      const blob = await bytesOfCached(src);
+      const blob = await raceAbort(bytesOfCached(src), signal, 120000);
       input = new MB.Input({ source: new MB.BlobSource(blob), formats: MB.ALL_FORMATS });
       const track = await input.getPrimaryAudioTrack();
       if (!track || !await track.canDecode()) return null;
@@ -187,6 +202,7 @@
          9 分钟素材取尾上 10 秒要白解 8 分 50 秒。 */
       const startAt = Math.max(0, (Number(from) || 0) - 0.25);
       for await (const { buffer, timestamp } of sink.buffers(startAt, to != null ? Number(to) : undefined)) {
+        if (signal && signal.aborted) throw new Error('已取消');
         if (to != null && timestamp >= to) break;
         if (to != null && timestamp + buffer.duration <= from) continue;
         rate = buffer.sampleRate; ch = buffer.numberOfChannels;
@@ -211,7 +227,7 @@
       }
       return acc;
     } catch (e) { return null; }
-    finally { try { if (input) input.dispose(); } catch (e) { /* 收尾清理，失败也要往下走 */ } }
+    finally { try { if (input) (input.disposeInput ? input.disposeInput() : input.dispose && input.dispose()); } catch (e) { /* 收尾清理，失败也要往下走 */ } }
   }
 
   /* 混音：原声（段音量 / 静音）+ 配音（块音量 × 淡入淡出包络 × 倍速）→ 一个 AudioBuffer（null = 全静音）。
@@ -219,12 +235,13 @@
      配音不再挂在段上、也不再从段起点折算（那是旧模型的第二本账）。
      包络形状与预览一致（`film.js` 的 `fadeGain`：线性斜坡，淡入淡出各夹到块时长的一半）。 */
   async function mixAudio(opts) {
+    const signal = opts.signal;
     const duration = Math.max(0.1, Number(opts.duration) || 0.1);
     const rate = 48000;
     const ctx = new window.OfflineAudioContext(2, Math.ceil(duration * rate), rate);
     let scheduled = 0;
     /* atSec = 落点（成片秒）；stretch = 倍速（>1 = 变快、输出更短）；fade = { in, out } 块内秒。 */
-    const putGain = (buffer, atSec, gain, stretch, fade) => {
+    const putGain = (buffer, atSec, gain, stretch, fade, maxDur) => {
       if (!buffer || !(gain > 0) || atSec >= duration) return;
       let buf = buffer;
       if (stretch && Math.abs(stretch - 1) > 0.01) {
@@ -239,7 +256,7 @@
       const g = ctx.createGain();
       src.connect(g).connect(ctx.destination);
       /* 包络按**变速之后**的实际长度走：那才是这一块在成片里占的秒数。 */
-      const blockDur = buf.duration;
+      const blockDur = Math.min(buf.duration, maxDur > 0 ? maxDur : buf.duration, Math.max(0, duration - atSec));
       const t0 = Math.max(0, atSec);
       const fi = Math.min(Math.max(0, Number(fade && fade.in) || 0), blockDur / 2);
       const fo = Math.min(Math.max(0, Number(fade && fade.out) || 0), blockDur / 2);
@@ -249,7 +266,7 @@
         g.gain.setValueAtTime(gain, Math.max(t0 + fi, t0 + blockDur - fo));
         g.gain.linearRampToValueAtTime(0, Math.min(duration, t0 + blockDur));
       }
-      try { src.start(t0); scheduled++; } catch (e) { /* 收尾清理，失败也要往下走 */ }
+      try { src.start(t0); src.stop(t0 + blockDur + 0.05); scheduled++; } catch (e) { /* 收尾清理，失败也要往下走 */ }
     };
     /* 每段的原声：图片段没有原声；`volume` 已由渲染计划按 gainOf 算过（静音 = 0），
        这里不再重判 muted —— 两处各判一次，屏幕上静着、导出来却有声就是从这里开始的。 */
@@ -261,8 +278,8 @@
       if (cl.src && vol > 0) {
         const from = Math.max(0, Number(cl.sourceStart) || 0);
         const to = from + Math.max(0.05, Number(cl.sourceDuration) || 0);
-        const buf = await decodeSlice(cl.src, from, to);
-        putGain(buf, f0, vol, sp, null);
+        const buf = await decodeSlice(cl.src, from, to, signal);
+        putGain(buf, f0, Math.min(vol, 2), sp, null, Number(cl.duration) || 0);
       }
     }
     /* 配音：解「素材里的那一窗」，变速之后落在成片的绝对秒上 */
@@ -271,12 +288,12 @@
       if (!v.src || !(vol > 0)) continue;
       const from = Math.max(0, Number(v.sourceStart) || 0);
       const to = from + Math.max(0.1, Number(v.sourceDuration) || 0);
-      const buf = await decodeSlice(v.src, from, to);
-      putGain(buf, Math.max(0, Number(v.start) || 0), vol,
-        clampN(Number(v.playbackRate) || 1, 0.25, 4), { in: v.fadeIn, out: v.fadeOut });
+      const buf = await decodeSlice(v.src, from, to, signal);
+      putGain(buf, Math.max(0, Number(v.start) || 0), Math.min(vol, 2),
+        clampN(Number(v.playbackRate) || 1, 0.25, 4), { in: v.fadeIn, out: v.fadeOut }, Number(v.duration) || 0);
     }
     if (!scheduled) return null;
-    return await ctx.startRendering();
+    return await raceAbort(ctx.startRendering(), signal, 0);
   }
 
   /* 只画画面、不清底：转场层要把下一段叠在已经铺好的那一帧上面。 */
@@ -462,10 +479,10 @@
   /* 图片段（kind:'image'）：字节只取一次，之后每一段里的每一帧都画同一张。
      createImageBitmap 直接给 drawImage 用；解不动（老浏览器 / 格式怪）退 <img> + blob URL，
      两个都要在收尾时释放 —— 一段一张，三十段不释放就是三十张整图留在内存里。 */
-  async function loadStill(src) {
-    const blob = await bytesOf(src);
+  async function loadStill(src, signal) {
+    const blob = await bytesOf(src, signal);
     if (typeof createImageBitmap === 'function') {
-      try { return { bmp: await createImageBitmap(blob), url: '' }; } catch (e) { /* 退下面的 <img> */ }
+      try { return { bmp: await raceAbort(createImageBitmap(blob), signal, 30000), url: '' }; } catch (e) { /* 退下面的 <img> */ }
     }
     const url = URL.createObjectURL(blob);
     const im = new Image();
@@ -483,11 +500,13 @@
      原来把整段视频读进内存再解（几百 MB 一段，多段大素材导出内存直接翻几倍）。 */
   async function makeFrameIter(cl, timestamps, MB) {
     if (!cl.src || !timestamps.length) return null;
+    let input0 = null;
     try {
       const source = (cl.src && typeof cl.src === 'object')
         ? new MB.BlobSource(cl.src)
         : new MB.UrlSource(window.Api && Api.mediaSrc ? Api.mediaSrc(cl.src) : String(cl.src));
       const input = new MB.Input({ source, formats: MB.ALL_FORMATS });
+      input0 = input;
       const track = await input.getPrimaryVideoTrack();
       if (!track || !await track.canDecode()) throw new Error('解不动');
       const sink = new MB.CanvasSink(track, { poolSize: 2, decoderOptions: { optimizeForLatency: true } });
@@ -502,11 +521,12 @@
            顺序反过来时还在拉的样本会撞上已释放的 input（InputDisposedError）。 */
         async close() {
           try { if (typeof it.return === 'function') await it.return(); } catch (e) { /* 迭代器收尾失败也要往下走 */ }
-          try { input.dispose(); } catch (e) { /* 收尾清理，失败也要往下走 */ }
+          try { (input.disposeInput ? input.disposeInput() : input.dispose && input.dispose()); } catch (e) { /* 收尾清理，失败也要往下走 */ }
         },
-        dispose() { try { input.dispose(); } catch (e) { /* 兜底：close 没走到时才用它 */ } },
+        dispose() { try { (input.disposeInput ? input.disposeInput() : input.dispose && input.dispose()); } catch (e) { /* 兜底：close 没走到时才用它 */ } },
       };
     } catch (e) {
+      try { if (input0) input0.dispose(); } catch (e2) { /* 已释放 */ }
       const be = await mediaBackend();
       if (!be) return { mode: 'unavailable', async next() { return null; }, dispose() { /* 没有要释放的东西 */ } };
       return be.seekIter(cl.src, timestamps);
@@ -530,29 +550,54 @@
     const throwIfAbort = () => { if (signal && signal.aborted) throw new Error('已取消'); };
     const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : () => {};
     throwIfAbort();
+    const estBytes = duration * (Math.max(1e6, Number(opts.bitrate) || 12e6) / 8);
+    if (duration > 900 || estBytes > 1.2e9) throw new Error('成片太长，浏览器内导出会超出内存：分段导出或降低码率');
     if (opts.audio !== false && pk.audio === 'aac') await ensureAac(MB);
     onProgress({ progress: 4, msg: '正在准备…' });
     const plan = framePlan(duration, fps, opts.keyFrameInterval);
     /* 混音与取帧准备并行 —— 互不依赖 */
     const audioPromise = opts.audio === false ? Promise.resolve(null)
-      : mixAudio({ clips: opts.clips, voices: opts.voices, duration });
+      : mixAudio({ clips: opts.clips, voices: opts.voices, duration, signal });
+    audioPromise.catch(() => {});
     /* 每段一个槽：起点 / 跨度按**成片秒**给（deriveTimeline 摊出来的那一列），不再自己累加 */
     const rows = [];
+    const stillCache = new Map();
     for (const cl of (opts.clips || [])) {
       throwIfAbort();
       const sp = clampN(Number(cl.playbackRate) || 1, 0.25, 4);
       const f0 = Math.max(0, Number(cl.start) || 0);
       const span = Math.max(0, Number(cl.duration) || 0);
-      if (cl.kind === 'image') {
-        /* 解不开的图片段照视频段同口径：黑帧照导，不拦整单（十条好镜头陪葬一张坏图最冤）。 */
-        const still = cl.src ? await loadStill(cl.src).catch(() => null) : null;
-        rows.push({ cl, f0, span, speed: sp, iter: null, still: stillDrawable(still), stillRes: still });
-        continue;
+      rows.push({ cl, f0, span, speed: sp, iter: null, iterTried: false, still: null, stillRes: null });
+    }
+    async function ensureRow(row) {
+      if (!row || row.iterTried) return;
+      row.iterTried = true;
+      if (row.cl.kind === 'image') {
+        if (!row.cl.src) return;
+        let still = stillCache.get(row.cl.src);
+        if (!still) {
+          still = await loadStill(row.cl.src, signal).catch(() => null);
+          if (stillCache.size >= 8) {
+            const k0 = stillCache.keys().next().value;
+            const old = stillCache.get(k0);
+            stillCache.delete(k0);
+            try { if (old && old.bmp && old.bmp.close) old.bmp.close(); } catch (e) { /* 已释放 */ }
+            try { if (old && old.url) URL.revokeObjectURL(old.url); } catch (e) { /* 已释放 */ }
+          }
+          stillCache.set(row.cl.src, still);
+        }
+        row.still = stillDrawable(still);
+        row.stillRes = null;
+        return;
       }
-      const times = plan.filter(f => f.timestamp >= f0 - 1e-6 && f.timestamp < f0 + span - 1e-6)
-        .map(f => Math.max(0, (Number(cl.sourceStart) || 0) + (f.timestamp - f0) * sp));
-      const iter = await makeFrameIter(cl, times, MB);
-      rows.push({ cl, f0, span, speed: sp, iter, still: null, stillRes: null });
+      const times = plan.filter(f => f.timestamp >= row.f0 - 1e-6 && f.timestamp < row.f0 + row.span - 1e-6)
+        .map(f => Math.max(0, (Number(row.cl.sourceStart) || 0) + (f.timestamp - row.f0) * row.speed));
+      row.iter = await raceAbort(makeFrameIter(row.cl, times, MB), signal, 60000);
+    }
+    async function releaseRow(row) {
+      if (!row || !row.iter) return;
+      const it = row.iter; row.iter = null;
+      try { if (it.close) await it.close(); else if (it.dispose) it.dispose(); } catch (e) { /* 释放失败不影响结果 */ }
     }
     /* 转场窗口：下一段在那一窗里露的是**它自己的开头**（与预览同一把尺子：
        源时刻 = 下段 sourceStart + (成片秒 − 窗口起点) × 下段倍速）。
@@ -579,7 +624,7 @@
       const row = rows[win.to];
       if (!row) return null;
       /* 图片段本来就是「一张画一直用」：直接借它已经载好的那一张，不再解第二遍 */
-      if (row.cl.kind === 'image') return { kind: 'image', drawable: row.still };
+      if (row.cl.kind === 'image') { await ensureRow(row); return { kind: 'image', drawable: row.still }; }
       const times = plan.filter(f => f.timestamp >= win.start - 1e-6 && f.timestamp < win.end - 1e-6)
         .map(f => Math.max(0, (Number(row.cl.sourceStart) || 0) + (f.timestamp - win.start) * row.speed));
       const iter = await makeFrameIter(row.cl, times, MB);
@@ -619,6 +664,11 @@
     let winNow = null;
     const disposeAll = async () => {
       await releaseIncoming(winNow);
+      stillCache.forEach(st => {
+        try { if (st && st.bmp && st.bmp.close) st.bmp.close(); } catch (e) { /* 已释放 */ }
+        try { if (st && st.url) URL.revokeObjectURL(st.url); } catch (e) { /* 已释放 */ }
+      });
+      stillCache.clear();
       for (const it of rows) {
         if (it.stillRes) {
           try { if (it.stillRes.bmp && it.stillRes.bmp.close) it.stillRes.bmp.close(); } catch (e) { /* 释放失败不影响结果 */ }
@@ -633,6 +683,7 @@
     };
     /* 取帧链的诊断（顺序解 / 逐格定位）在外面的回执里要报 —— 声明放 try 外面 */
     const decodeModes = [];
+    let blackFrames = 0, lastRow = null;
     const pushMode = m => { if (m && decodeModes.indexOf(m) < 0) decodeModes.push(m); };
     try {
       throwIfAbort();
@@ -656,11 +707,20 @@
         for (const it of rows) {
           if (t >= it.f0 - 1e-6 && t < it.f0 + it.span - 1e-6) { hit = it; break; }
         }
+        if (hit !== lastRow) {
+          if (lastRow) await releaseRow(lastRow);
+          lastRow = hit;
+          if (hit) await ensureRow(hit);
+        }
         if (hit && hit.still) {
           drawFrame(ctx, w, h, hit.still);
           pushMode('static-image');
         } else if (hit && hit.iter) {
-          const frame = await hit.iter.next();
+          const frame = await raceAbort(hit.iter.next(), signal, 30000).catch(e => {
+            if (e && e.message === '已取消') throw e;
+            return null;
+          });
+          if (!frame) blackFrames++;
           drawFrame(ctx, w, h, frame || null);
           pushMode(hit.iter.mode);
         } else {
@@ -668,7 +728,7 @@
         }
         if (winNow && winNow.active) {
           const a = winNow.active;
-          const inc = a.kind === 'image' ? a.drawable : await a.iter.next();
+          const inc = a.kind === 'image' ? a.drawable : await raceAbort(a.iter.next(), signal, 30000).catch(e => { if (e && e.message === '已取消') throw e; return null; });
           if (a.kind === 'image') pushMode('static-image'); else pushMode(a.iter.mode);
           compositeTransition(ctx, w, h, winNow.id, (t - winNow.start) / winNow.duration, inc);
         }
@@ -696,7 +756,7 @@
       diag: {
         width: w, height: h, fps, frames: plan.length, decodeModes,
         hasAudio: !!audioBuffer, codec: pk.video,
-        transitions: windows.length, captions: captionList.length,
+        transitions: windows.length, captions: captionList.length, blackFrames,
       },
     };
   }
@@ -708,6 +768,7 @@
   async function ensureAudioTrack(blob) {
     const MB = await loadMb();
     if (!MB) throw new Error('浏览器里没有 mediabunny，补不了音轨');
+    await ensureAac(MB);
     let input = null;
     try {
       input = new MB.Input({ source: new MB.BlobSource(blob), formats: MB.ALL_FORMATS });
@@ -768,7 +829,7 @@
         if (!target.buffer || !target.buffer.byteLength) throw new Error('补音轨失败：这段视频解不出帧');
         return { blob: new Blob([target.buffer], { type: 'video/mp4' }), added: true };
       }
-    } finally { try { if (input) input.dispose(); } catch (e) { /* 释放失败不影响结果 */ } }
+    } finally { try { if (input) (input.disposeInput ? input.disposeInput() : input.dispose && input.dispose()); } catch (e) { /* 释放失败不影响结果 */ } }
   }
 
   /* 全零的静音 AudioBuffer（补音轨用）：createBuffer 出来本身就是零，不用渲染。 */

@@ -50,8 +50,8 @@ function titleStyleOf(ctx, opts, h) {
   return {
     font: String(over.font || TITLE_DEFAULTS.font),
     size: Math.max(12, Math.min(300, Math.round(size))),
-    color: String(over.color || TITLE_DEFAULTS.color),
-    highlight: String(over.backgroundColor || TITLE_DEFAULTS.highlight),
+    color: /^[0-9. ]+$/.test(String(over.color || '')) ? String(over.color) : TITLE_DEFAULTS.color,
+    highlight: /^[0-9. ]+$/.test(String(over.backgroundColor || '')) ? String(over.backgroundColor) : TITLE_DEFAULTS.highlight,
     bold: over.bold === false ? 0 : 1,
     shadow: over.shadow !== false,
   };
@@ -86,8 +86,10 @@ export async function buildFCPXML(ctx, opts) {
   const size = filmSize();
   const FR = TL_FPS;
   const t = sec => { const n = Math.max(0, Math.round((Number(sec) || 0) * FR)); return n ? n + '/' + FR + 's' : '0s'; };
-  const xe = escHTML;      // 转义只有 util.js 那一份（字符表与页面的 window.esc 逐字相同）
-  const noteSafe = s => String(s || '').replace(/--/g, '—');
+  const cleanXml = s => String(s == null ? '' : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '');
+  const xe = s => escHTML(cleanXml(s));
+  const redactSrc = s => String(s || '').replace(/([?&](?:token|sig|signature|expires|auth|key)=)[^&\s]*/gi, '$1…');
+  const noteSafe = s => cleanXml(redactSrc(s)).replace(/--/g, '—');
   /* 路径编码只有这一份：encodeURI + `#`/`?` 两处替换（实测 encodeURI 已正确转义 `%` → `%25`）。
      `fileUrl()` 与 `mediaHref()` 共用它 —— 以前两处各写一遍，改一处漏一处。 */
   const encodePath = s => encodeURI(String(s || '')).replace(/#/g, '%23').replace(/\?/g, '%3F');
@@ -189,6 +191,7 @@ export async function buildFCPXML(ctx, opts) {
      两侧有一段没素材地址（写成 <gap>）或中间留了空隙时，这一窗写不出来，也照实报数。 */
   const transitionByLeft = new Map();
   const transitionSkips = [];
+  const transitionNotes = [];
   (plan.transitions || []).forEach(tr => {
     const ri = Number(tr && tr.to);
     const L = plan.rows[ri - 1], R = plan.rows[ri];
@@ -198,7 +201,18 @@ export async function buildFCPXML(ctx, opts) {
           : '';
     if (why) { transitionSkips.push(t2s(L ? L.start : 0) + '：' + why); return; }
     const half = Math.round((Number(tr.duration) || 0) * FR / 2);
-    const room = Math.min(half, Math.floor(Number(L.duration) * FR / 2), Math.floor(Number(R.duration) * FR / 2));
+    const lRate = Math.max(0.25, Math.min(4, Number(L.payload && L.payload.playbackRate) || 1));
+    const rRate = Math.max(0.25, Math.min(4, Number(R.payload && R.payload.playbackRate) || 1));
+    const lMedia = Number(L.clip && L.clip.mediaDuration) || 0;
+    const lAvail = L.clip && L.clip.kind === 'image' ? Infinity
+      : (lMedia > 0 ? Math.max(0, lMedia - (Number(L.clip.sourceStart) || 0) - (Number(L.clip.sourceDuration) || 0)) / lRate : Infinity);
+    const rAvail = R.clip && R.clip.kind === 'image' ? Infinity
+      : Math.max(0, Number(R.clip && R.clip.sourceStart) || 0) / rRate;
+    const availRoom = Math.min(lAvail > 0 ? Math.floor(lAvail * FR) : half,
+      rAvail > 0 ? Math.floor(rAvail * FR) : half);
+    const room = Math.min(half, Math.floor(Number(L.duration) * FR / 2), Math.floor(Number(R.duration) * FR / 2), availRoom);
+    if (room < half) transitionNotes.push(t2s(R.start) + '：源素材余量不足，转场窗已缩短');
+    else if (lAvail === 0 || rAvail === 0) transitionNotes.push(t2s(R.start) + '：一侧没有源余量，导入后转场边缘可能定格');
     if (room < 1) { transitionSkips.push(t2s(R.start) + '：窗口短于一帧'); return; }
     const h = room / FR;
     transitionByLeft.set(ri - 1, { at: Number(R.start) - h, duration: 2 * h, id: String((tr && tr.id) || '') });
@@ -214,7 +228,8 @@ export async function buildFCPXML(ctx, opts) {
     /* asset 的时长 = 素材原长（源秒）：`start` 是这一段的入点，FCP 要能在素材里走到出点之后。
        静态图没有源时长，给「本段时长 + 4 秒」：转场要从片段外侧借用半个窗时，静帧可以任意延长。 */
     const srcDur = out.still ? Math.max(0.1, row.duration + 4)
-      : Math.max(Number(clip.sourceDuration) || 0.1, Number(clip.mediaDuration) || 0);
+      : Math.max((Number(clip.sourceStart) || 0) + (Number(clip.sourceDuration) || 0.1) + 2,
+        Number(clip.mediaDuration) || 0);
     out.ref = assetFor(out.media, srcDur, out.still ? 'image' : 'video');
     return out;
   });
@@ -231,7 +246,7 @@ export async function buildFCPXML(ctx, opts) {
     const media = mediaOf(v.src, 'audio', { shot: sh, idx: i });
     return {
       ...v, media,
-      ref: assetFor(media, Math.max(0.1, Number(v.sourceStart) + Number(v.duration) + 1), 'audio'),
+      ref: assetFor(media, Math.max(0.1, (Number(v.sourceStart) || 0) + (Number(v.sourceDuration) || Number(v.duration) || 0.1) + 1), 'audio'),
       label: String(v.name || '配音'),
     };
   });
@@ -253,6 +268,7 @@ export async function buildFCPXML(ctx, opts) {
     const custom = Array.from(new Set(Array.from(transitionByLeft.values()).map(x => x.id).filter(id => id && id !== 'fade')));
     if (custom.length) warnings.push('自制转场 ' + custom.join(' / ') + ' 在 FCPXML 里统一映射成 Cross Dissolve（交换格式没有对应特效）');
   }
+  if (transitionNotes.length) warnings.push(transitionNotes.join('、'));
   if (transitionSkips.length) {
     warnings.push(transitionSkips.length + ' 处转场没写进 XML（导入后是硬切）：'
       + transitionSkips.slice(0, 8).join('、') + (transitionSkips.length > 8 ? ' 等' : ''));
@@ -269,6 +285,11 @@ export async function buildFCPXML(ctx, opts) {
   out.push('<!DOCTYPE fcpxml>');
   out.push('<!-- 导出成像「' + noteSafe(proj.name || '未命名短片') + '」成片 · '
     + new Date().toLocaleString('zh-CN') + ' -->');
+  const missingSeen = new Set();
+  for (let i = missing.length - 1; i >= 0; i--) {
+    const k = missing[i].name + '|' + missing[i].src;
+    if (missingSeen.has(k)) missing.splice(i, 1); else missingSeen.add(k);
+  }
   if (missing.length) {
     out.push('<!-- 本机没有可用文件的素材（导入 FCP 后会显示离线；请补到与 FCPXML 同级的 media/ 目录，或重新链接）：');
     missing.slice(0, 60).forEach(x => out.push('     - ' + noteSafe(x.name) + (x.src ? '：' + noteSafe(x.src) : '')));

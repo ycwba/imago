@@ -8,6 +8,7 @@ import { parseJsonLoose } from '../util.js';
 import * as ShotCfg from '../shot-cfg.js';
 import { askConfigSpec, applySpecToChoices, boardTextOf } from '../shot-config-ai.js';
 import { candidateBase, voiceBase, shotCtxOf, candidateIndex } from '../naming.js';
+import { createInFlight } from '../op-identity.js';
 import {
   cloneTakeOf, defaultTakeOf, originOf, setTakePrompt, shotHasVideo, shotPromptOf,
   takeBatchOf, takeHasVideo, takePromptOf, takeStatusZh,
@@ -153,7 +154,8 @@ function announceDoneCandidates() {
   } catch (e) { /* 自动镜像是尽力而为，抛错不该打断这一屏渲染 */ }
 }
 function pollOne(t) {
-  const { c, sh, mine } = t;
+  const { c, sh } = t;
+  let mine = t.mine;
   /* 防御性短路：草稿与仍挂本机占位号（tmp_ / tk_）的候选在平台上根本不存在，
      问一次就错一次（provider 空的当场被标假失败，provider 真的 404 攒 miss）。
      pollLive 已把这一类挡在轮询之外，这里再挡一道 —— 别的调用路径进来的也走同一条安全线。 */
@@ -185,7 +187,11 @@ function pollOne(t) {
   /* 统一走 Api.pollTask：它认 registry 的 pollVia:'list'。以前这里自己按 endpoints.detail 拼请求，
      而 VGENV 的 /v2/videos/{id} 是 404 空壳 —— 在跑的任务会被判成「平台上找不到这条任务」，
      界面裂成假失败卡 + 列表里真实的完成卡，用户重试就是重复扣费（只走 Api.pollTask 这类统一入口）。 */
-  return Api.pollTask(prov, c.vid).then(r => {
+  const pollVid = c.vid, pollProvider = c.provider;
+  const stillMine = () => c.vid === pollVid && c.provider === pollProvider
+    && (sh.candidates || []).includes(c);
+  return Api.pollTask(prov, pollVid).then(r => {
+    if (!stillMine()) return;
     const v = (r && r.raw) || null;
     const p = r && r.p;
     // 状态/进度/产出/费用全部按 registry 的 list.map 解析（平台差异不再写在这里）
@@ -222,6 +228,7 @@ function pollOne(t) {
       }
     }
   }).catch(e => {
+    if (!stillMine()) return;
     /* 平台上查不到这条任务（404：已被清理 / 任务号失效）：结掉这张卡并写明原因，
        以前 .catch(()=>{}) 一律吞掉 —— 卡片永远停在「生成中」，还每 3 秒空打一次接口。
        判定只认 404 与明确的「不存在」措辞：403 多半是限流或鉴权抖一下，任务号还有效，
@@ -239,6 +246,8 @@ function pollOne(t) {
        会让卡片永远转圈、界面一声不吭，而且每 3 秒照打不误。 */
     throw e;
   }).finally(() => {
+    if (!stillMine()) return;
+    mine = shotOwnerOf(sh) === projOf();
     sortCandidates(sh);                                  // 生成的往前排、排队/生成中的往后排
     /* 这一条刚落定（出画面 / 失败）就叫醒等它尾帧的接续镜：批量执行器挂在 `waitShotDone`
        上，晚一轮就是一个轮询间隔的白等；重复调用无副作用（`settleShot` 只认落定状态）。 */
@@ -297,7 +306,14 @@ function pushPlaceholders(sh, count, origin = 'auto', text = null) {
   renderAll(); scheduleSave();
   return phs;
 }
-async function submitCandidate(sh, ph) {
+const submitInFlight = createInFlight();
+function submitCandidate(sh, ph) {
+  return submitInFlight.run(ph, () => submitCandidateOnce(sh, ph));
+}
+async function submitCandidateOnce(sh, ph) {
+  const owner0 = shotOwnerOf(sh);
+  const stillThere = () => (sh.candidates || []).includes(ph) && shotOwnerOf(sh) === owner0 && !!owner0;
+  if (!stillThere()) throw new Error('这一条候选已经不在镜头里，没有提交');
   const p = String(takePromptOf(sh, ph)).trim();
   ph.origin = originOf(ph);
   /* 这一条的描述就是它自己的：没有「沿用画面」那一层了 —— 提交时发出去的就是这句。 */
@@ -354,6 +370,7 @@ async function submitCandidate(sh, ph) {
       /* 接上一镜尾帧：只在这一刻解析（上一镜可能刚刚跑完），显式首帧优先。
          解析结果只做内存缓存，不写工程、不落盘。失败会落进下面的 catch，把这条占位标成失败。 */
       const chainFrame = (ph.linkPrev === 'tail' && !ph.firstFrame) ? await resolveChainFrame(sh, ph) : null;
+      if (!stillThere()) throw new Error('这一条候选已经不在镜头里，没有提交');
       const nFrame = (ph.firstFrame ? 1 : 0) + (ph.lastFrame ? 1 : 0) + (chainFrame ? 1 : 0);
       /* 归档到提示词文件夹时要写在文件头里的信息：存**原始**描述（含 @参考图N 的写法，
          比平台语法更好复用），镜头名 + 时长/画幅等参数一并记下。见 PromptLog
@@ -375,12 +392,14 @@ async function submitCandidate(sh, ph) {
       /* 提交体完全交给 `Api.createBody` + registry 声明（与工作台同一条路）：
          标准字段往哪个上游字段名映射、哪些要嵌进 parameters、顶层开关与形状字段怎么过滤、
          素材按什么形状进请求体，全是声明里的事，页面不抄第二份。 */
+      const inputEntries = await shotInputEntries(ph, prov, icSub, chainFrame);
+      if (!stillThere()) throw new Error('这一条候选已经不在镜头里，没有提交');
       const v = await Api.request(prov, 'create', { method: 'POST', log: log2,
         body: Api.createBody(prov, {
           model: modelId, prompt: pApi, tier: ph.tier, duration: ph.dur || undefined,
           res: ph.res, ar: ph.ar, size: ph.size, quality: ph.quality, format: ph.format,
           note: sh.name || '',                       // 只有声明了 acceptsNote 的那一族会真的带上（见 Api.createBody）
-          inputEntries: await shotInputEntries(ph, prov, icSub, chainFrame),
+          inputEntries,
           /* `creation_intent` 是**上游真字段**（省略 = 普通生成，person_replacement = 动作换人）；
              `mode` 不是字段 —— 平台按送上来的素材自己推断，多发一个 mode 必被拒（实测），
              它只当声明里 when / hide 的上下文走 `shape` 递进 createBody，永远不进请求体。
@@ -400,6 +419,8 @@ async function submitCandidate(sh, ph) {
       if (v.error) throw new Error(v.error.message || '创建失败');
       if (Number(v.statusCode) >= 400) throw new Error(v.message || v.code || '创建失败');
       if (v.code && !v.id) throw new Error(v.message || v.code || '创建失败');
+      if (!v.id) { const e0 = new Error('平台没有返回任务号'); e0.maybeSubmitted = true; throw e0; }
+    if (!stillThere()) Toast.warn('候选已删除，但平台任务已创建（' + v.id + '），到平台任务列表查看');
     Object.assign(ph, {
       vid: v.id, provider: prov.id, status: v.status || 'queued', progress: 0,
       priceText: Api.priceText(prov, Api.parseItem(prov, v)) || '',
@@ -589,7 +610,7 @@ function mergeChoiceOf(sh, uni, own) {
 /* 一条候选 → 这一批真正要提交的 draft。没点任何配置时逐字走旧路
    （ensureChainModel → plannedTake）；点了才经 shot-cfg 的 applyChoice 认领。 */
 function batchDraftOf(sh, c, choice) {
-  let draft = { ...c };
+  let draft = JSON.parse(JSON.stringify(c));
   const cat = catOf();
   /* 型号是目录键（平台/型号）：写进候选的是裸 id，键另外落一份（认人不靠裸 id）。 */
   const entry = choice.model ? ShotCfg.entryOfModel(choice.model, cat) : null;
@@ -626,7 +647,7 @@ function batchDraftOf(sh, c, choice) {
   return { draft: r.cfg ? r.take : draft, notes: r.notes || [] };
 }
 /* 执行前对账只认这一份指纹：配置（含 opts/adv/时长）+ 文案 / 首尾帧 / 接续 / 参考素材 / 关键帧。 */
-function fingerprintOf(sh, draft) {
+function batchFingerprintOf(sh, draft) {
   const t = draft || {};
   return JSON.stringify([ShotCfg.cfgStampOf(t, catOf()), t.prompt, t.firstFrame, t.lastFrame,
     t.linkPrev, t.refImages, t.refVideo, t.refAudio, t.keyframes]);
@@ -664,7 +685,7 @@ function genAllPlan(choices = new Map(), selection = null, uni = null) {
       const cw = draft.linkPrev === 'tail' && !draft.firstFrame ? chainWaitWhy(sh, draft) : '';
       /* 指纹要在所有读回之后取：`shotBlockReason` → `ensureShotCombo` 会把空模式
          回落到这一镜实际能用的那一档（改的就是 draft.combo），早取一秒就成了两份规格。 */
-      sources.set(c, fingerprintOf(sh, draft));
+      sources.set(c, batchFingerprintOf(sh, c));
       const canWait = !!(cw && reason === cw && prev
         && (inBatch.has(prev) || chainStateOf(prev) === 'running'));
       takeWhy.set(c, canWait ? '' : reason);
@@ -728,11 +749,11 @@ async function genAllQuote(plan, opts) {
       g.per.set(sh, (g.per.get(sh) || 0) + 1);
     });
   });
-  const rows = [];
-  for (const g of groups.values()) {
-    const ck = g.key + '|' + g.n;
-    const hit = gaQuoteCache.get(ck);
-    if (!fresh && hit && Date.now() - hit.at < GA_QUOTE_TTL) { rows.push(Object.assign({ n: g.n }, hit.r)); continue; }
+  const rows = await Promise.all([...groups.values()].map(async g => {
+    const hit = gaQuoteCache.get(g.key);
+    if (!fresh && hit && Date.now() - hit.at < GA_QUOTE_TTL) {
+      return { n: g.n, per: g.per, ok: true, amount: hit.per * g.n, currency: hit.currency };
+    }
     let r;
     try {
       const q = await shotQuote(g.u || g.sh, { count: g.n });
@@ -742,10 +763,12 @@ async function genAllQuote(plan, opts) {
         amount: raw.amount,
         currency: (q.prov && q.prov.pricing && q.prov.pricing.currency) || '' };
     } catch (e) { r = { ok: false, reason: errText(e, '询价失败') }; }
-    sweepGaQuoteCache();
-    gaQuoteCache.set(ck, { at: Date.now(), r });
-    rows.push(Object.assign({ n: g.n, per: g.per }, r));
-  }
+    if (r.ok && g.n > 0) {
+      sweepGaQuoteCache();
+      gaQuoteCache.set(g.key, { at: Date.now(), per: r.amount / g.n, currency: r.currency });
+    }
+    return Object.assign({ n: g.n, per: g.per }, r);
+  }));
   /* 逐镜报价：一组询价按条数均摊回各镜（同键同规格，单价一样）。 */
   const perShot = new Map();
   rows.forEach(row => g2shot(row));
@@ -1067,7 +1090,7 @@ async function genAllScopeDialog(plan) {
   };
   const stale = p => p.todo.some(sh => unitsOf(p, sh).some(c => !allShots().includes(sh)
     || !(sh.candidates || []).includes(c) || (p.takes.get(sh).includes(c) && c.status !== 'draft')
-    || p.sources.get(c) !== fingerprintOf(sh, p.drafts.get(c))));
+    || p.sources.get(c) !== batchFingerprintOf(sh, c)));
   const recompute = () => { plan = genAllPlan(choices, null, uni); refreshChecks(); };
   const replan = () => { recompute(); paint(); };
   /* 改一格配置不整表重画：只改数据 + 底部读数 + 各镜摘要，保住焦点与展开态。 */
@@ -2191,7 +2214,7 @@ async function runGenAll(plan) {
           const freshN = plan.fresh.get(sh) || 0, def = defaultTakeOf(sh);
           const units = [...new Set([...planned, ...(freshN ? [def] : [])])];
           if (!allShots().includes(sh) || planned.some(c => !(sh.candidates || []).includes(c) || c.status !== 'draft')
-            || units.some(c => plan.sources.get(c) !== fingerprintOf(sh, plan.drafts.get(c)))) {
+            || units.some(c => plan.sources.get(c) !== batchFingerprintOf(sh, c))) {
             throw new Error('候选已变化，请重新确认生成');
           }
           if (units.some(c => c.linkPrev === 'tail' && !c.firstFrame)) {
@@ -2325,12 +2348,13 @@ function genAllPriceHTML(q) {
     let dirty = false;
     for (const p0 of (wsOf().projects || [])) {
       for (const sc of (p0.scenes || [])) for (const sh of (sc.shots || [])) {
-        (cfg(sh).keyframes || []).forEach((kf, i) => {
+        (sh.candidates || []).forEach(take => (take.keyframes || []).forEach((kf, i) => {
           if (!kf || kf.deleted) return;
           if (kf.status !== 'queued' && kf.status !== 'generating') return;
           if (!kf.taskId) { kf.status = 'failed'; kf.err = '上次生成被中断（页面关掉了），可以重试'; dirty = true; return; }
-          jobs.push({ sh: sh, kf: kf, i: i });
-        });
+          if (jobs.some(j => j.kf.taskId === kf.taskId && j.kf.provider === kf.provider)) return;
+          jobs.push({ sh: sh, take, kf: kf, i: i });
+        }));
       }
     }
     if (!jobs.length) { if (dirty) { renderSoft(['edit']); scheduleSave(); } return; }
@@ -2345,6 +2369,7 @@ function genAllPriceHTML(q) {
         const e = await window.AiGen.adopt(provId, kf.taskId, { want: 1, prompt: kf.imgPrompt || '' });
         const aid = e && e.assetId;
         if (!aid) throw new Error('平台没有返回产物号');
+        if (kf.deleted || !(job.take.keyframes || []).includes(kf)) continue;
         kf.assetId = aid; kf.status = 'done'; kf.err = null;
         done++;
       } catch (err) {

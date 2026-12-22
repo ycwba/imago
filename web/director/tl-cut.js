@@ -35,7 +35,7 @@ export function splitClipAt(clips, index, atTime) {
   if (!(local >= MIN_CLIP_SECONDS) || !(dur - local >= MIN_CLIP_SECONDS)) {
     return { ok: false, clips: list, index: -1, reason: '切点太靠边，两段都不足最短时长' };
   }
-  const rate = Math.max(0.25, num(clip.playbackRate, 1) || 1);
+  const rate = Math.min(4, Math.max(0.25, num(clip.playbackRate, 1) || 1));
   const srcCut = round2(num(clip.sourceStart) + local * rate);
   const leftFrames = splitFrames(clip.trackFrames, srcCut);
   const leftPeaks = slicePeaks(clip.peaks, 0, local / dur);
@@ -43,7 +43,7 @@ export function splitClipAt(clips, index, atTime) {
   const left = {
     ...clip,
     duration: local,
-    sourceDuration: round2(local * rate),
+    sourceDuration: clip.kind === 'image' ? 0 : round2(local * rate),
     trackFrames: leftFrames.left,
     peaks: leftPeaks,
   };
@@ -53,8 +53,8 @@ export function splitClipAt(clips, index, atTime) {
     id: newId('clip'),
     gap: 0,                       // 切出来的右半紧接左半；空只归左半身上那一段
     duration: round2(dur - local),
-    sourceStart: srcCut,
-    sourceDuration: round2((dur - local) * rate),
+    sourceStart: clip.kind === 'image' ? 0 : srcCut,
+    sourceDuration: clip.kind === 'image' ? 0 : round2((dur - local) * rate),
     trackFrames: leftFrames.right,
     peaks: rightPeaks,
   };
@@ -74,7 +74,7 @@ export function splitVoiceAt(voices, id, atTime) {
   if (!(local >= MIN_CLIP_SECONDS) || !(dur - local >= MIN_CLIP_SECONDS)) {
     return { ok: false, voices: list, index: -1, reason: '切点太靠边，两段都不足最短时长' };
   }
-  const rate = Math.max(0.25, num(it.playbackRate, 1) || 1);
+  const rate = Math.min(4, Math.max(0.25, num(it.playbackRate, 1) || 1));
   const left = {
     ...it,
     duration: local,
@@ -114,7 +114,14 @@ export function splitCaptionAt(captions, id, atTime) {
 export function canMergeClips(left, right) {
   if (!left || !right) return false;
   if (left.kind !== right.kind) return false;
-  if (String(left.src || '') !== String(right.src || '')) return false;
+  if (Math.max(0, num(right.gap)) > 0) return false;
+  if (String(left.shotId || '') !== String(right.shotId || '')) return false;
+  if (String(left.candId || '') !== String(right.candId || '')) return false;
+  if (String(left.assetId || '') !== String(right.assetId || '')) return false;
+  if (Math.abs(num(left.volume, 1) - num(right.volume, 1)) > 0.001) return false;
+  if (!!left.muted !== !!right.muted) return false;
+  if (Math.round(num(left.ln)) !== Math.round(num(right.ln))) return false;
+  if (!left.src || String(left.src) !== String(right.src || '')) return false;
   if (Math.abs(num(left.playbackRate, 1) - num(right.playbackRate, 1)) > 0.001) return false;
   if (left.kind === 'image') return true;
   const lEnd = num(left.sourceStart) + num(left.sourceDuration);
@@ -141,6 +148,7 @@ export function mergeClipsAt(clips, index) {
 /* 删除一段（画面轨 splice 前移，没有空洞）。返回被删的那一段给回执念名字用。 */
 export function removeClipAt(clips, index) {
   const list = Array.isArray(clips) ? clips.slice() : [];
+  if (!Number.isInteger(index) || index < 0 || index >= list.length) return { clips: list, removed: null };
   const [gone] = list.splice(index, 1);
   return { clips: list, removed: gone || null };
 }
