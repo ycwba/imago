@@ -142,6 +142,7 @@ const ok = (c, m) => { n += 1; assert.ok(c, m); };
   ctx.URL.revokeObjectURL = () => {}; ctx.URL.createObjectURL = () => 'blob:x';
   vm.createContext(ctx);
   vm.runInContext(read('web/domain/ident.cjs'), ctx);
+  for (const d of ['core', 'registry', 'create', 'tasks', 'balance']) vm.runInContext(read('web/domain/api/' + d + '.js'), ctx);
   vm.runInContext(read('web/domain/api.js'), ctx);
   vm.runInContext(read('web/domain/assetlib.js'), ctx);
   const cache = ctx.AssetLib.listCache('probe_key', 10);
@@ -208,9 +209,9 @@ const ok = (c, m) => { n += 1; assert.ok(c, m); };
      新增裸拼必须先过 esc/safeHref，不许往表里加。 */
   const ALLOW = new Set([
     'web/director/engine/media.js',
-    'web/director/engine/render.js', 'web/domain/asset-picker.js', 'web/domain/chars.js',
+    'web/director/engine/render.js', 'web/domain/asset-picker.js',
     'web/features/chat.js', 'web/pages/assets.js', 'web/pages/chars.js', 'web/pages/favorites.js',
-    'web/pages/settings.js', 'web/pages/usage.js', 'web/ui/forms.js',
+    'web/pages/settings.js', 'web/pages/usage.js',
     'web/ui/sidebar.js', 'web/ui/ui-pure.js', 'web/ui/workbench.js', 'web/core/routes.js',
   ]);
   const bad = [];

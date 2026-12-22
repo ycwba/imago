@@ -62,6 +62,9 @@ function boot() {
     fieldState: () => ({ hidden: false }),
     shapeFieldState: () => ({ shown: true }),
   };
+  for (const d of ['core', 'registry', 'create', 'tasks', 'balance']) {
+    vm.runInContext(read('web/domain/api/' + d + '.js'), ctx, { filename: 'web/domain/api/' + d + '.js' });
+  }
   vm.runInContext(read('web/domain/api.js'), ctx, { filename: 'web/domain/api.js' });
   return { ctx, calls, events, Api: ctx.Api };
 }

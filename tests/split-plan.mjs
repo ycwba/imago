@@ -39,10 +39,13 @@ const ctx = { window: win, document: doc, console, setTimeout, clearTimeout, set
   Blob: function () {}, URL: { createObjectURL: () => 'blob:x' } };
 win.window = ctx; win.self = win; win.document = doc;
 vm.createContext(ctx);
-for (const rel of ['web/ui/ui-pure.js', 'web/ui/ui.js', 'web/ui/forms.js']) vm.runInContext(read(rel), ctx, { filename: rel });
+for (const rel of ['web/ui/ui-pure.js', 'web/ui/ui.js']) vm.runInContext(read(rel), ctx, { filename: rel });
+/* forms.js 是 ESM 门面（域文件在 web/ui/forms/）：把 vm 里的 window/document 挂上 globalThis 后 import。 */
+globalThis.window = win; globalThis.document = doc;
+await import(new URL('../web/ui/forms.js', import.meta.url).href);
 const SplitPlan = ctx.window.SplitPlan;
 assert.ok(SplitPlan && SplitPlan.FAM && SplitPlan.FAM.wb && SplitPlan.FAM.dir,
-  'forms.js 没能加载出 window.SplitPlan（wb / dir 两家）');
+  'forms.js 门面没能加载出 window.SplitPlan（wb / dir 两家）');
 assert.ok(ctx.window.esc && ctx.window.aiBtnHTML, 'ui-pure.js 没能加载出 esc / aiBtnHTML（判据在量替身）');
 
 /* ---- 文字 AI 的契约正文（两份 DEF 与「自动」那句要同一把尺子）---- */
@@ -51,11 +54,12 @@ const tctx = { window: { LS: { get: () => '' }, Store: { read: () => [], write: 
   TplVars: { fill: (tpl, vals) => String(tpl == null ? '' : tpl).replace(/\{(\w+)\}/g,
     (m2, k) => { const v = vals && vals[k]; return (v == null || v === '') ? m2 : String(v); }) } },
   console };
-vm.createContext(tctx);
-vm.runInContext(read('web/domain/text-ai.js'), tctx);
+globalThis.window = tctx.window;
+await import(new URL('../web/domain/text-ai.js', import.meta.url).href);
+globalThis.window = win;
 const TextAI = tctx.window.TextAI;
 assert.ok(TextAI && TextAI.DEF && TextAI.DEF.story && TextAI.DEF.img_split,
-  'text-ai.js 没能加载出 window.TextAI（story / img_split）');
+  'text-ai.js 门面没能加载出 window.TextAI（story / img_split）');
 
 const maxOf = fam => Math.max(...SplitPlan.FAM[fam].counts.filter(Boolean).map(Number));
 const CONTRACT = { wb: 'img_split', dir: 'story' };

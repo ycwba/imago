@@ -345,7 +345,12 @@ function layerViolations(opts = {}) {
         if (!n) continue;
         /* workbench.js 按域拆进 web/ui/workbench/ 后仍是同一个组件：违例身份按门面文件计，
            登记表与上限不变（拆文件不改跨层引用总数）。 */
-        const owner = f.startsWith('web/ui/workbench/') ? 'web/ui/workbench.js' : f;
+        const owner = f.startsWith('web/ui/workbench/') ? 'web/ui/workbench.js'
+          : f.startsWith('web/domain/chars/') ? 'web/domain/chars.js'
+          : f.startsWith('web/ui/forms/') ? 'web/ui/forms.js'
+          : f.startsWith('web/features/chat-tools/') ? 'web/features/chat-tools.js'
+          : f.startsWith('web/domain/text-ai/') ? 'web/domain/text-ai.js'
+          : f.startsWith('web/domain/api/') ? 'web/domain/api.js' : f;
         const id = owner + ' → ' + name + ' [' + dl + ']';
         current[id] = (current[id] || 0) + n;
       }

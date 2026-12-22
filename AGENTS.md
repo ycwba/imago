@@ -88,17 +88,37 @@ web/
                           Dropdowns/Chips/PickSel/偏好/LS）/ forms / net / store / kv / toast /
                           datasync / skills / workbench / sidebar / badge-state / raw-request /
                           asset-mention / index
+  ui/forms.js             表单族门面（ESM，只装配）：实现按面在 ui/forms/（base keepBodyScroll /
+                          inline-polish / cfg-strip / prompt-review / confirm / ui-dialog /
+                          prompt-form / date-picker / split-plan），每面自己的 IIFE 只经 window
+                          面互调，shell.html 以 module 挂载（经典脚本后、app.js 前）
   ui/workbench.js         Wb 门面（ESM，只装配）：实现按域在 ui/workbench/（base / history /
                           filter / viewport / vframe / thumbs / detail / actions / cards /
                           poller / pager / split / lightbox），needs 补载一枚、chunk 预取域文件
   domain/                 api / assetlib / gen-forms / asset-transfer / export-dir / export-formats /
                           local / capabilities / text-ai / gen-rules / fav / prompt-log / asset-picker /
                           ai-find / chars / ident / asset-ref / identity / semantic / asr / search /
-                          zip-read / chat/text-util / chat/contracts
+                          zip-read / chat/text-util / text-ai/contracts
+  domain/text-ai.js       文字 AI 门面（ESM，只装配）：实现按域在 domain/text-ai/（def 内置默认
+                          与词汇表 / prompts 分类与契约表 / prov 供应商与型号 / media 多模态 /
+                          chat 对话与流式 / polish 反问与润色 / balance 余额与验钥 /
+                          contracts 机器契约表），同一对象分片按原顺序 assign，chunk 预取域文件
+  domain/api.js           接口层门面（经典脚本）：顶层取数函数（mediaKey / netFetch / respBody 等
+                          全站裸调的全局面）+ Api 装配；实现按域在 domain/api/（core 注册表状态
+                          与错误文案 / registry 注册表与请求 / create 创建体拼装 / tasks 落盘
+                          缓存与轮询 / balance 余额与列表来源），域文件是经典脚本、排在门面
+                          之前只定义工厂（assetlib 求值期裸读 LIST_LIMIT_DEF，顺序硬约束）
+  domain/chars.js         素材库门面（ESM，只装配）：实现按域在 domain/chars/（base 键与设置 /
+                          kinds 类型与库读写 / lib Lib 接口 / draw 出图 / voice 配音型号与参考音频 /
+                          synth 定声音与合成 / cast 资产与角色卡 / rename 改名刷引用），
+                          跨域件经 S 传递、晚绑走 S 现取，chunk 预取域文件
   features/chat.js        助手外壳门面（ESM，只装配）：实现按域在 features/chat/（state 跨域
                           状态 / page / prompt / session / files / refs / render / watch /
                           cards / send / shell / mount），boot-assistant 空闲预取域文件
-  features/chat-tools.js  工具循环与动作目录
+  features/chat-tools.js  工具循环与动作目录门面（ESM，build(C) 只装配）：实现按域在
+                          features/chat-tools/（query-lib/query-page 只读查询表两半 / gen 生成 /
+                          acts-char 素材 / acts-ui UI 原语 / acts-director 导演台 / acts 动作表 /
+                          meta 形状表 / registry 注册表），boot-assistant 空闲预取域文件
   styles/                 tokens / ui / wb / sidebar / chat / spa-*.css
 tools/                    precompile-vue / tokenize-css / token-lib /
                           sync-skill-contracts / vue-templates/
@@ -436,10 +456,10 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 - 型号与配置的持有者是**候选**；拆分镜只写 `defaultTakeOf(sh)`，`cfg = null` 表示「不动这一镜」。
 - 标准字段的落点只由 `AdvParams.SPEC` 决定；通用配置存 `take.opts`，提交并入 `params`（`Api.createBody` 泛型通道），报价走同一条 `params`（`AssetLib.estimateCost` 泛型通道）。
 - 时长只认顶层 `duration`；条数由用户控制，`params.count` 不接受。
-- 审查弹窗的配置条通过 `o.cfg` 适配器注入：`forms.js` 不认识型号目录与任何配置键。
+- 审查弹窗的配置条通过 `o.cfg` 适配器注入：`forms/prompt-review.js` 不认识型号目录与任何配置键。
 
 ### 批量生成的型号与配置
-- 配置条只有 `window.CfgStrip` 一份（`forms.js`）：拆分镜审查弹窗与「生成全部视频」弹窗共用同一份画 / 接 / 重画逻辑，批量那侧只递薄适配器。
+- 配置条只有 `window.CfgStrip` 一份（`forms/cfg-strip.js`）：拆分镜审查弹窗与「生成全部视频」弹窗共用同一份画 / 接 / 重画逻辑，批量那侧只递薄适配器。
 - **统一型号是一个「型号池」**（可多选）：池子里的型号是「这一批允许用的型号」，每一镜仍然只有一个生效型号 —— 逐镜点名的 > 池子自动匹配的 > 沿用候选原型号。
 - 池子自动匹配只有一份判据（`shot-cfg.js` 的 `matchModelOf`）：按这一镜用到的输入 role（首帧 / 尾帧 / 参考图 / 接续上一镜）筛，**这一镜自己的型号优先**，其次按勾选先后；池里一型都收不下 → 这一镜单独被拦（「所选型号都不收 X」），其余镜照常生成。
 - 统一「模式」跨型号按 **role 签名**解析（各平台 combo id 不通用）：先按 id 命中 → 再按「这一档收哪些 role」命中 → 都没有就按该镜的素材让该型号自己回落，回落要报数（`comboForShotOf`）。
@@ -460,7 +480,7 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 - `shotModels` 是只读面：返回 `modelsText(catalog)`，与拆分镜 Skill 的 `{models}` 同一份文本。
 
 ## AI 助手与 Skill
-- UI 外壳 `features/chat.js`（ESM 门面，只装配）：实现按域在 `features/chat/`（state 跨域状态 / page / prompt / session / files / refs / render / watch / cards / send / shell / mount），boot-assistant 空闲预取域文件字节、补载器按 module 挂门面；工具循环与动作目录 `features/chat-tools.js`（`TOOLS` / `ACTS` / `TOOL_INPUT` / `ACTION_META`），经 `window.AiChatTools.build(C)` 取共享函数（域函数先给转发）。
+- UI 外壳 `features/chat.js`（ESM 门面，只装配）：实现按域在 `features/chat/`（state 跨域状态 / page / prompt / session / files / refs / render / watch / cards / send / shell / mount），boot-assistant 空闲预取域文件字节、补载器按 module 挂门面；工具循环与动作目录 `features/chat-tools.js`（ESM 门面，`TOOLS` / `ACTS` / `TOOL_INPUT` / `ACTION_META` 实现按域在 `features/chat-tools/`），经 `window.AiChatTools.build(C)` 取共享函数（C 先入 S、域函数经 S 转发）。
 - 联网搜索是 `TextAI` 的工具循环，不是预注入；结果只回灌模型，不画来源卡片。
 - 所有文字 AI 调用默认带工具；纯协议调用（反问 JSON / 看图说明 / 起标题 / 设置探针）传 `noTools: true`。
 - 正文生成一律流式；短 JSON 判定与后台步骤可一次性。
@@ -597,7 +617,7 @@ G26/G27 等判据都在那一份）。本文件不再复述设计条文；改设
 | 新数据 / 存储 | `data-hub/state.js` 状态仓；独立账本才用 `index-store.js` | 原子重写 + sha256 + 快照 + 基线 |
 | 新供应商 | `server/registry-data.js` | `validate.js` + 判据 |
 | 新导演台纯算法 | `web/director/<domain>.js` | engine 只调用 + `tests/director-<domain>.mjs` |
-| 新助手动作 | `chat-tools.js` 的 `ACTS` + `ACTION_META` | `TOOL_INPUT` + e2e |
+| 新助手动作 | `chat-tools/acts.js` 的 `ACTS` + `chat-tools/meta.js` 的 `ACTION_META` | `TOOL_INPUT` + e2e |
 | 新 Skill | `skills/<id>/SKILL.md` | frontmatter，内置正文与 `TextAI.DEF` 同源 |
 | 新测试 | `tests/<name>.mjs|cjs`；浏览器 `tests/e2e/<name>.cjs` | 登记到 `tests/registry.cjs` |
 | 新视觉基线 | `tests/fixtures/visual/` | `UI_VISUAL_WRITE=1` 更新，差异超阈值还要 `UI_VISUAL_CONFIRM=1` |

@@ -116,7 +116,7 @@ ok('切页前记录滚动位置', /spa:before-leave/.test(core));
 ok('每个页面都有助手只读快照', ['director.html','studio.html','chars.html','assets.html','settings.html','usage.html','favorites.html']
   .every(f => read('web/core/page-context.js').includes("'" + f + "'")) && /__acPageCtx/.test(read('web/core/page-context.js')));
 ok('助手在 compose 里自动带当前界面', /【当前界面/.test(read('web/features/chat/send.js')) && /hostCtx\(\)/.test(read('web/features/chat/send.js')));
-ok('助手有本地语义检索工具', /find\s*:\s*\{/.test(read('web/features/chat-tools.js')) && /SemanticSearch/.test(read('web/features/chat-tools.js')));
+ok('助手有本地语义检索工具', /find\s*:\s*\{/.test(read('web/features/chat-tools/query-lib.js')) && /SemanticSearch/.test(read('web/features/chat-tools/query-lib.js')));
 ok('语义检索模块有 rank', /SemanticSearch\s*=\s*\{\s*norm/.test(read('web/domain/semantic.js')) && /function\s+rank/.test(read('web/domain/semantic.js')));
 ok('切片缓存用稳定键 / 失败 TTL / 同图不重绘', /function\s+sliceKey/.test(EL)
   && /SLICE_FAIL_TTL/.test(EL) && /__stripSig/.test(EL));
@@ -160,7 +160,7 @@ group('§5b AI 动作按钮只有一份画法');
     /LABEL:\s*'AI 搜索'/.test(read('web/domain/ai-find.js'))
     && uiSrc.filter(s => /['"]AI 搜索['"]/.test(s)).length === 1);
   ok('「AI 润色」那颗按钮只由 InlinePolish.btnHTML 画（作用域只进说明句）',
-    /label:\s*'AI 润色'/.test(read('web/ui/forms.js'))
+    /label:\s*'AI 润色'/.test(read('web/ui/forms/inline-polish.js'))
     && uiSrc.filter(s => /['"]AI 润色['"]/.test(s)).length === 1);
   /* 曾经叫过的名字不再回来：这几句一旦出现在源码里，就说明某处又开始自己拼按钮了。 */
   const GONE = ['AI 检索', '检索中…', 'AI 正在理解检索需求', 'AI 润色这一句', 'class="polish"'];
@@ -210,8 +210,10 @@ group('§6b 本机优先判据的接线（local-first 由登记表常驻档独�
 /* ---------- 7. 助手改时间线：唯一写入桥 ---------- */
 group('§7 导演台时间线写入桥');
 const frag = EL;
-/* 动作表与查询表在 chat-tools.js，外壳/会话在 chat.js 门面与 chat/ 域文件；这一组判据合看 */
+/* 动作表与查询表在 chat-tools/ 域文件，外壳/会话在 chat.js 门面与 chat/ 域文件；这一组判据合看 */
 const chat = read('web/features/chat.js') + '\n' + read('web/features/chat-tools.js') + '\n'
+  + ['query-lib', 'query-page', 'gen', 'acts-char', 'acts-ui', 'acts-director', 'acts', 'meta', 'registry']
+    .map(n => read('web/features/chat-tools/' + n + '.js')).join('\n') + '\n'
   + ['state', 'page', 'prompt', 'session', 'files', 'refs', 'render', 'watch', 'cards', 'send', 'shell', 'mount']
     .map(n => read('web/features/chat/' + n + '.js')).join('\n');
 ok('时间线写入桥只有一份', (frag.match(/WBBridge\.install\('director'/g) || []).length === 1
@@ -252,8 +254,8 @@ ok('助手按页面与触发词加载 Skill', /WbSkills\.activeFor/.test(chat) &
 ok('Skill 之外的输出契约读 contracts.js 一份', /text-ai\/contracts\.js/.test(chat) && /contractFor/.test(chat));
 ok('提示词编辑器整块删除，正文以 Skill 为准（旧版手改档也已拆掉）', !/data-pp=/.test(read('web/pages/settings/prefs.js'))
   && !/renderPolishGroups/.test(read('web/pages/settings/prefs.js'))
-  && !/clearManualPrompts/.test(read('web/domain/text-ai.js'))
-  && !/promptKey\(/.test(read('web/domain/text-ai.js'))
+  && !/clearManualPrompts/.test(read('web/domain/text-ai.js') + ['def', 'prompts', 'prov', 'media', 'chat', 'polish', 'balance'].map(n => read('web/domain/text-ai/' + n + '.js')).join(''))
+  && !/promptKey\(/.test(read('web/domain/text-ai.js') + ['def', 'prompts', 'prov', 'media', 'chat', 'polish', 'balance'].map(n => read('web/domain/text-ai/' + n + '.js')).join(''))
   && !/migrateLegacyPrompts/.test(read('web/ui/skills.js')));
 ok('查询结果预算按 tokens 估算', /chat\/text-util\.js/.test(chat) && /estimateTokens/.test(chat) && /tokenOf\(/.test(chat));
 ok('发给模型前抹掉密钥形状', /chat\/text-util\.js/.test(chat) && /redactSecrets/.test(chat) && /redactOf\(out\)/.test(chat));
@@ -261,7 +263,9 @@ ok('当前界面快照带时间线只读上下文', /WBBridge\.get\('director'\)
 
 /* ---------- 8. 素材库：三栏主从 / 批量 / 锚点 / 型号与张数 ---------- */
 group('§8 素材库（面板 / 批量 / 锚点 / 默认值）');
-const charsJs = read('web/domain/chars.js');
+const charsJs = read('web/domain/chars.js') + '\n'
+  + ['base', 'kinds', 'lib', 'draw', 'voice', 'synth', 'cast', 'rename']
+    .map(n => read('web/domain/chars/' + n + '.js')).join('\n');
 const charsPage = read('web/pages/chars.js');
 /* 右栏素材面板（新建 / 编辑一条素材）是素材库页的一部分，单独一个文件 —— 判据要连它一起读。 */
 const charsPane = read('web/pages/chars/pane.js');

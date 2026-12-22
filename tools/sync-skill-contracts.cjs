@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /* 把 TextAI.DEF 里的 Skill 正文副本与 GLOSSARY 从磁盘上的 Skill 文件重新生成。
-   为什么要工具：正文有两份（skills/<id>/SKILL.md 是用户可改的真源，text-ai.js 的 DEF 是
+   为什么要工具：正文有两份（skills/<id>/SKILL.md 是用户可改的真源，text-ai/def.js 的 DEF 是
    没加载到 Skill 时的退回副本），手抄 12 份逐字节相同的正文迟早漂。这个工具只替换
-   `key: <值>` 的值部分，键与注释一个都不动。
+   `key: <值>` 的值部分，键与注释一个都不动。SKILL_CONTRACT 表在 text-ai/prompts.js。
 
    用法：
-     node tools/sync-skill-contracts.cjs           按 skills/ 重写 text-ai.js（构建期）
+     node tools/sync-skill-contracts.cjs           按 skills/ 重写 text-ai/def.js（构建期）
      node tools/sync-skill-contracts.cjs --check   只比对，不一致就红（CI / 判据）
 */
 'use strict';
@@ -13,7 +13,8 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const TEXT = path.join(ROOT, 'web', 'domain', 'text-ai.js');
+const TEXT = path.join(ROOT, 'web', 'domain', 'text-ai', 'def.js');
+const TEXT_PROMPTS = path.join(ROOT, 'web', 'domain', 'text-ai', 'prompts.js');
 const SKILLS = path.join(ROOT, 'skills');
 const GLOSSARY_FILE = path.join(SKILLS, '_glossary.md');
 const CHECK = process.argv.includes('--check');
@@ -32,7 +33,7 @@ function asTemplate(s) {
 
 function contractsOf(src) {
   const m = /SKILL_CONTRACT:\s*\{([\s\S]*?)\n  \},/.exec(src);
-  if (!m) throw new Error('text-ai.js 里找不到 SKILL_CONTRACT');
+  if (!m) throw new Error('text-ai/prompts.js 里找不到 SKILL_CONTRACT');
   const out = [];
   const re = /([a-z][a-z0-9_]*):\s*'([^']+)'/g;
   let hit;
@@ -88,14 +89,14 @@ function valueSpan(src, from) {
   return [start, i];
 }
 
-function rewriteSource(src, bodies, glossary) {
+function rewriteSource(src, bodies, glossary, contractsSrc) {
   const defAt = src.indexOf('DEF: {');
-  if (defAt < 0) throw new Error('text-ai.js 里找不到 DEF');
+  if (defAt < 0) throw new Error('text-ai/def.js 里找不到 DEF');
   const defEnd = src.indexOf('\n  },', defAt);
   if (defEnd < 0) throw new Error('DEF 没有闭合');
   const edits = [];
   const seenKeys = new Set();
-  for (const [key, contract] of contractsOf(src)) {
+  for (const [key, contract] of contractsOf(contractsSrc || src)) {
     if (seenKeys.has(key)) throw new Error('SKILL_CONTRACT 里条目重复：' + key);
     seenKeys.add(key);
     const file = bodies.get(contract);
@@ -107,7 +108,7 @@ function rewriteSource(src, bodies, glossary) {
     edits.push([vs, ve, asTemplate(normalized(file))]);
   }
   const gAt = src.indexOf('\n  GLOSSARY: ', defEnd);
-  if (gAt < 0) throw new Error('text-ai.js 里找不到 GLOSSARY');
+  if (gAt < 0) throw new Error('text-ai/def.js 里找不到 GLOSSARY');
   if (!fs.existsSync(GLOSSARY_FILE)) throw new Error('缺少 skills/_glossary.md');
   {
     const colon = src.indexOf(': ', gAt) + 2;
@@ -125,8 +126,9 @@ function rewriteSource(src, bodies, glossary) {
 
 function runSync() {
   const src = fs.readFileSync(TEXT, 'utf8');
+  const contractsSrc = fs.readFileSync(TEXT_PROMPTS, 'utf8');
   const bodies = skillFiles();
-  const next = rewriteSource(src, bodies, GLOSSARY_FILE);
+  const next = rewriteSource(src, bodies, GLOSSARY_FILE, contractsSrc);
   if (CHECK) {
     if (next === src) {
       console.log('✓ Skill 正文副本与 skills/*/SKILL.md 一致（' + bodies.size + ' 份 + 词汇表）');
@@ -141,11 +143,11 @@ function runSync() {
         if (diff <= 5) console.log('  ✗ 第 ' + (i + 1) + ' 行不一致：' + String(a[i]).slice(0, 80));
       }
     }
-    console.error('✗ text-ai.js 的 Skill 副本漂了（' + diff + ' 行）：跑 node tools/sync-skill-contracts.cjs 重新生成');
+    console.error('✗ text-ai/def.js 的 Skill 副本漂了（' + diff + ' 行）：跑 node tools/sync-skill-contracts.cjs 重新生成');
     process.exit(1);
   }
   /* 写前自检幂等：再生成一遍必须逐字节不变，否则说明区间算错了，宁可不写。 */
-  if (rewriteSource(next, bodies, GLOSSARY_FILE) !== next) {
+  if (rewriteSource(next, bodies, GLOSSARY_FILE, contractsSrc) !== next) {
     throw new Error('生成结果不幂等，拒绝写入（区间定位可能已漂）');
   }
   const tmp = TEXT + '.tmp-' + process.pid;

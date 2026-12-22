@@ -1260,7 +1260,7 @@ async function prefillVoiceWho(who, opt) {
     if (way.mode === 'clone' && voiceDraftOf().ref) return '';
   }
   /* 找谁、读音色描述还是取参考音频字节，全在 `Chars.Pipe.voicePrefillOf` 那一份里：
-     库里那一列叫什么不出 web/domain/chars.js，这里只认它交回来的 note / blob / why。 */
+     库里那一列叫什么不出 web/domain/chars/，这里只认它交回来的 note / blob / why。 */
   const pick = await Chars.Pipe.voicePrefillOf(who, way.mode);
   /* await 回来时用户可能已经切到另一镜：草稿只属于当前那一镜（shotId），
      慢回来的音色料写进别人的草稿 = B 镜合成出来是 A 镜说话人的声音，而且真扣费。 */

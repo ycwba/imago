@@ -37,8 +37,12 @@ const sandbox = {
   fmtBytes: n => String(n) + 'B',
 };
 sandbox.window = sandbox;
-vm.createContext(sandbox);
-vm.runInContext(read('web/features/chat-tools.js'), sandbox);
+/* chat-tools.js 是 ESM 门面（域文件在 web/features/chat-tools/）：桩挂上 globalThis 后 import。 */
+globalThis.window = sandbox;
+/* 域文件裸读的全局面（Api / AssetLib / Wb / errText…）在浏览器里就是 window 上的那一份，
+   这里把桩同名镜像到 globalThis，后面 sandbox.Api / AssetLocal 的赋值也各镜像一次。 */
+for (const k of ['errText', 'when', 'AssetLib', 'Wb', 'fmtBytes']) globalThis[k] = sandbox[k];
+await import(new URL('../web/features/chat-tools.js', import.meta.url).href);
 const tools = sandbox.AiChatTools.build({
   cap: (s, n) => { const t = String(s == null ? '' : s); return t.length > n ? t.slice(0, n) + '…' : t; },
   when: sandbox.when,
@@ -49,7 +53,7 @@ const run = a => tools.TOOLS.task_detail.run(a || {});
 
 /* ---------- 桩：平台 / 缓存 / 本机 / 花费 ---------- */
 let provs = {}, calls = [], pollMap = new Map(), cache = { task: {}, asset: {} }, localUrls = {};
-sandbox.Api = {
+globalThis.Api = sandbox.Api = {
   provOf: id => provs[id] || null,
   pollMany: async (prov, ids) => { calls.push({ prov: prov.id, ids: ids.slice() }); return pollMap; },
   priceText: (prov, p) => (p && p.credits != null ? p.credits + ' 积分'
@@ -60,7 +64,7 @@ sandbox.Api = {
 };
 sandbox.AssetLib.findByTaskId = (id, pid) => cache.task[id] || null;
 sandbox.AssetLib.findByAssetId = (id, pid) => cache.asset[id] || null;
-sandbox.AssetLocal = {
+globalThis.AssetLocal = sandbox.AssetLocal = {
   stateOf: o => ({ local: !!(o && o.url && localUrls[o.url]), cloud: true }),
   localAssetIdOf: u => localUrls[String(u || '')] || '',
 };

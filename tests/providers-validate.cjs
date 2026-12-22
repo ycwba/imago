@@ -203,10 +203,10 @@ for (const f of ['data', 'models', 'result', 'items']) {
 assert.deepEqual(modelRowsOf(REGISTRY, { weird: [6] }), [], '没声明的字段不该被当成清单');
 assert.deepEqual(modelRowsOf({ modelList: { fields: ['weird'] } }, { weird: [7] }), [7], '声明换了字段表却没照它取');
 const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
-const apiSrc = read('web/domain/api.js');
+const apiSrc = read('web/domain/api/registry.js');
 assert.ok(/modelRows\(d\)\s*\{/.test(apiSrc) && /_reg\.modelList/.test(apiSrc),
   'Api.modelRows 没读注册表的 modelList 声明');
-const modelSites = ['web/domain/text-ai.js', 'web/director/engine.js', 'web/pages/studio/models.js', 'web/pages/settings/models.js', 'web/pages/settings/custom.js'];
+const modelSites = ['web/domain/text-ai/chat.js', 'web/domain/text-ai/prov.js', 'web/director/engine.js', 'web/pages/studio/models.js', 'web/pages/settings/models.js', 'web/pages/settings/custom.js'];
 for (const f of modelSites) {
   assert.ok(!/d\.data \|\| d\.models/.test(read(f)), f + ' 还自己抄着型号清单字段表，没走 Api.modelRows');
 }

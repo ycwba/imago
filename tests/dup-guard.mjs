@@ -41,7 +41,11 @@ const DEFS = [
    local-assets-store.js 按域机械拆进 local-assets/*.js、app.js 拆进 app/*.js 与
    routes/dispatch.js、workbench.js 按域机械拆进 workbench/*.js、pages/studio.js 按域
    机械拆进 pages/studio/*.js、pages/settings.js 按卡片域机械拆进 pages/settings/*.js、
-   features/chat.js 按域机械拆进 features/chat/*.js
+   features/chat.js 按域机械拆进 features/chat/*.js、domain/chars.js 按域机械拆进
+   domain/chars/*.js、ui/forms.js 按面机械拆进 ui/forms/*.js、
+   features/chat-tools.js 按域机械拆进 features/chat-tools/*.js、
+   domain/text-ai.js 按域机械拆进 domain/text-ai/*.js、
+   domain/api.js 按域机械拆进 domain/api/*.js
    （只搬函数不改逻辑）。搬出去一份就计
    一份新的，等于「拆得越干净越有罪」—— 数的是重复实现，不是文件数。层**内部**真长出
    第二份由 tests/scope-guards.cjs 与人工走查管，这一条只守跨层。 */
@@ -52,7 +56,12 @@ const bucketOf = rel => rel.startsWith('web/director/engine/') ? 'web/director/e
   : rel.startsWith('web/ui/workbench/') ? 'web/ui/workbench.js'
   : rel.startsWith('web/pages/studio/') ? 'web/pages/studio.js'
   : rel.startsWith('web/pages/settings/') ? 'web/pages/settings.js'
-  : rel.startsWith('web/features/chat/') ? 'web/features/chat.js' : rel;
+  : rel.startsWith('web/features/chat/') ? 'web/features/chat.js'
+  : rel.startsWith('web/domain/chars/') ? 'web/domain/chars.js'
+  : rel.startsWith('web/ui/forms/') ? 'web/ui/forms.js'
+  : rel.startsWith('web/features/chat-tools/') ? 'web/features/chat-tools.js'
+  : rel.startsWith('web/domain/text-ai/') ? 'web/domain/text-ai.js'
+  : rel.startsWith('web/domain/api/') ? 'web/domain/api.js' : rel;
 function scan() {
   const map = new Map();
   for (const f of files) {

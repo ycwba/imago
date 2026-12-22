@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
 
-/* ---- 在 vm 里加载 text-ai.js（浏览器脚本，只需一个 window 壳）---- */
+/* ---- 加载 text-ai.js ESM 门面（域文件在 web/domain/text-ai/，只需一个 window 壳）---- */
 const ctx = { window: { LS: { get: k => (k === 'sk_model_probe' ? 'probe-model' : '') },
     Store: { read: () => [], write: () => {} }, Api: { errorMessage: () => 'err' },
     TplVars: { fill: (tpl, vals) => String(tpl == null ? '' : tpl).replace(/\{(\w+)\}/g, (m, k) => {
@@ -27,10 +27,10 @@ const ctx = { window: { LS: { get: k => (k === 'sk_model_probe' ? 'probe-model' 
       return (v == null || v === '') ? m : String(v);
     }) } },
   console };
-vm.createContext(ctx);
-vm.runInContext(read('web/domain/text-ai.js'), ctx);
+globalThis.window = ctx.window;
+await import(new URL('../web/domain/text-ai.js', import.meta.url).href);
 const TextAI = ctx.window.TextAI;
-assert.ok(TextAI && TextAI.DEF, 'text-ai.js 没能加载出 window.TextAI');
+assert.ok(TextAI && TextAI.DEF, 'text-ai.js 门面没能加载出 window.TextAI');
 
 /* SKILL.md → 与 skillBody 同一套归一：剥 frontmatter 与首个标题行、CRLF 归一、掐头尾空白 */
 const bodyOf = rel => read(rel).replace(/\r\n/g, '\n')
@@ -65,16 +65,16 @@ assert.ok(TextAI.GLOSSARY.includes('**镜头（shot）**') && filledSplit.includ
 const PROV = { id: 'probe', kind: 'text', relay: '/relay/probe', endpoints: { chat: '/chat/completions' }, keyId: 'probe' };
 const REG = { providers: [PROV] };
 let captured = null;
-ctx.netFetch = async (url, opts) => {
+globalThis.netFetch = ctx.netFetch = async (url, opts) => {
   captured = { url, opts, body: JSON.parse(opts.body) };
   return { ok: true, headers: { get: () => 'text/event-stream' } };
 };
-ctx.readSseStream = async (res, onPiece) => {
+globalThis.readSseStream = ctx.readSseStream = async (res, onPiece) => {
   const text = '{"need":true,"questions":[{"q":"整片的节奏取向？","options":["快剪","多留白"]}]}';
   onPiece(text, 'content');
   return { text, reasoning: '', usage: {} };
 };
-ctx.respBody = async r => ({ d: await r.json(), plain: '' });
+globalThis.respBody = ctx.respBody = async r => ({ d: await r.json(), plain: '' });
 
 const withFocus = await TextAI.askPolish(REG, '基础指令', '要拆的正文', { focus: '节奏与画幅' });
 assert.ok(withFocus.need && withFocus.questions.length === 1
@@ -115,7 +115,7 @@ assert.ok(/if \(!sh\) \{[\s\S]{0,400}?renderSplitPanel\(\);/.test(panelSrc),
 const uiSrc = read('web/ui/ui.js');
 const askRow = /key: 'sk_polish_ask'[\s\S]{0,400}?opts: \[\['ai'/.exec(uiSrc);
 assert.ok(askRow, 'sk_polish_ask 那一行不在 UI_PREFS（AI 反问的档位就没有入口了）');
-assert.ok(/askMode\(\)\s*\{\s*return window\.LS\.get\('sk_polish_ask'\)/.test(read('web/domain/text-ai.js')),
+assert.ok(/askMode\(\)\s*\{\s*return window\.LS\.get\('sk_polish_ask'\)/.test(read('web/domain/text-ai/media.js')),
   '设置页那一档与 TextAI.askMode 读的键名漂开了');
 
 /* ---- 确认弹窗的「按这句再改」（split_follow）---- */
@@ -132,8 +132,8 @@ assert.ok(/split_follow\.json/.test(read('server/data-hub/skills.js')), '服务�
 assert.ok(/输出\*\*?改后的完整方案|输出\*\*改后的完整方案\*\*/.test(TextAI.DEF.split_follow),
   'split_follow 必须写明「输出完整方案」（程序整份替换，只回改动几条会真丢镜头）');
 
-const formsSrc = read('web/ui/forms.js');
-assert.ok(/function mountFollow\(dlg, o, okBtn, blocked, hooks\)/.test(formsSrc), 'forms.js 缺 mountFollow');
+const formsSrc = read('web/ui/forms/prompt-review.js');
+assert.ok(/function mountFollow\(dlg, o, okBtn, blocked, hooks\)/.test(formsSrc), 'forms/prompt-review.js 缺 mountFollow');
 assert.ok((formsSrc.match(/const follow = mountFollow\(dlg, o,/g) || []).length === 2,
   'mountFollow 必须被分组审阅与平铺审阅各接一次');
 assert.ok((applySrc.match(/onFollow: async \(askText, ctl/g) || []).length === 1,
@@ -189,7 +189,7 @@ assert.equal(seen2.join(''), '画面', '普通正文不能被吞');
 ctx.window.Search = { state: async () => ({ enabled: false }), search: async () => ({ results: [] }), read: async () => ({}) };
 TextAI._toolOnAt = 0;
 let bodyOff = null;
-ctx.netFetch = async (url, opts) => {
+globalThis.netFetch = ctx.netFetch = async (url, opts) => {
   bodyOff = JSON.parse(opts.body);
   return { ok: true, json: async () => ({ choices: [{ message: { content: 'ok' } }] }) };
 };
@@ -198,7 +198,7 @@ assert.ok(!JSON.stringify(bodyOff).includes('web_search'), '总开关关着时�
 
 /* noTools：助手自己的工具循环 / 纯协议调用退出这一层 */
 let bodyNo = null;
-ctx.netFetch = async (url, opts) => {
+globalThis.netFetch = ctx.netFetch = async (url, opts) => {
   bodyNo = JSON.parse(opts.body);
   return { ok: true, json: async () => ({ choices: [{ message: { content: 'ok' } }] }) };
 };
@@ -214,7 +214,7 @@ ctx.window.Search = {
 };
 TextAI._toolOnAt = 0;
 const bodies = [];
-ctx.netFetch = async (url, opts) => {
+globalThis.netFetch = ctx.netFetch = async (url, opts) => {
   const b = JSON.parse(opts.body);
   bodies.push(b);
   const content = bodies.length === 1 ? 'CALL: web_search {"query":"1999 香港"}' : '最终分镜';
@@ -229,13 +229,13 @@ assert.equal(bodies[1].messages[0].content, bodies[0].messages[0].content, '工�
 
 /* 流式那一轮同样把 CALL 藏起来，只把最终结果交给面板 */
 let sseRound = 0;
-ctx.readSseStream = async (res, onPiece) => {
+globalThis.readSseStream = ctx.readSseStream = async (res, onPiece) => {
   sseRound++;
   const text = sseRound === 1 ? 'CALL: web_search {"query":"1999 香港"}' : '最终分镜';
   onPiece(text, 'content');
   return { text, reasoning: '', usage: {} };
 };
-ctx.netFetch = async () => ({ ok: true, headers: { get: () => 'text/event-stream' } });
+globalThis.netFetch = ctx.netFetch = async () => ({ ok: true, headers: { get: () => 'text/event-stream' } });
 TextAI._toolOnAt = 0;
 const deltas = [];
 const streamed = await TextAI.chatStream(REG, 'SYS', '把剧本改成 1999 年的香港', {}, p => deltas.push(p));

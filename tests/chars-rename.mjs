@@ -1,15 +1,12 @@
-/* 素材改名回填 `Chars.renameShotRefs` 的三条 token 边界（纯函数，vm 装载 domain/chars.js）：
+/* 素材改名回填 `Chars.renameShotRefs` 的三条 token 边界（纯函数，import domain/chars.js 门面）：
    ① `@小雅` 整名 → 换；② `@小雅·三视图` 只换名字段；③ `@小雅雅` 是另一位 → 不动。
    另核 refMeta：id 对上的刷 label，老数据没 id 的按 label 兜底（只改 label 不写 id）；
    描述与 refMeta 都住在候选身上，镜头级那份旧形状同样认。 */
 'use strict';
-import fs from 'node:fs';
 import path from 'node:path';
-import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const src = fs.readFileSync(path.join(root, 'web/domain/chars.js'), 'utf8');
 
 const sandbox = {
   window: {
@@ -27,8 +24,11 @@ const sandbox = {
   Date, Math, JSON, Array, Object, String, Number, Boolean, RegExp, Error, Map, Set, Promise, Symbol, parseInt, parseFloat, isNaN,
 };
 sandbox.window.window = sandbox.window;
-sandbox.globalThis = sandbox;
-vm.runInNewContext(src, sandbox, { filename: 'web/domain/chars.js' });
+/* chars.js 是 ESM 门面（域文件在 web/domain/chars/）：把桩挂上 globalThis 后 import 门面。 */
+globalThis.window = sandbox.window;
+globalThis.Store = sandbox.window.Store;
+globalThis.LS = sandbox.window.LS;
+await import(pathToFileURL(path.join(root, 'web/domain/chars.js')).href);
 const Chars = sandbox.window.Chars;
 if (!Chars || typeof Chars.renameShotRefs !== 'function') {
   console.error('✗ Chars.renameShotRefs 没挂出来');

@@ -500,8 +500,16 @@ const residentBytes = resident.reduce((a, s) => a + (fs.existsSync(path.join(roo
        同批助手 chat.js 按域拆分只涨常驻件三处小头——routes.js 补载器按 module
        挂助手门面、boot-assistant.js 空闲预取 chat/ 域文件字节、app.js 预取钩子，
        域文件本身空闲补载、不常驻。实跑 28 枚 / 971971 字节，
-       上限按千字节档重登记 28 枚 / 973000。 */
-const FIRST_SCREEN_MAX_SCRIPTS = 28, FIRST_SCREEN_MAX_BYTES = 973000;
+       上限按千字节档重登记 28 枚 / 973000。
+     ·  +5 枚 / −139KB（2026-12-22，批次 8h 五巨型文件拆分）：chars / text-ai /
+       chat-tools 域文件走 needs/boot 按需补载、不常驻，只涨 routes/boot 点名小头；
+       forms 九面改 ESM module（shell.html 以 type=module 挂门面、head modulepreload
+       并行预取域文件字节——字节仍首屏预取，只是不再阻塞经典脚本解析，故退出同步
+       脚本计数）；api 因 assetlib 求值期裸读 LIST_LIMIT_DEF 与 shell 顺序硬约束
+       （api → assetlib → gen-forms）保持经典拆分，域文件五枚常驻排在门面之前
+       只定义工厂，枚数 +5、字节只多文件头与装配胶水。实跑 33 枚 / 829451 字节，
+       上限按千字节档重登记 33 枚 / 835000。 */
+const FIRST_SCREEN_MAX_SCRIPTS = 33, FIRST_SCREEN_MAX_BYTES = 835000;
 ok(`首屏同步脚本 ${resident.length} 枚 / ${(residentBytes / 1024).toFixed(0)}KB 不超登记（${FIRST_SCREEN_MAX_SCRIPTS} 枚 / ${(FIRST_SCREEN_MAX_BYTES / 1024).toFixed(0)}KB）`,
   resident.length <= FIRST_SCREEN_MAX_SCRIPTS && residentBytes <= FIRST_SCREEN_MAX_BYTES,
   `${resident.length} 枚 / ${residentBytes} 字节 —— 只许减：新挂一枚脚本要连着写下它为什么不能按需`);

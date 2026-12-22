@@ -161,7 +161,7 @@ const { snapBoard, boardListText, boardFullItemsOf, applyBoardFull } = BoardTool
    三件事各只有一处落点，页面不另写第二份：
    ① 范围（`scopes` / `resolve` / `scopeText`）—— 表单「素材范围」那一项的名单。
       选项上的条数与 `resolve` 用同一个过滤器现算，否则下拉写「角色（12 条）」而实际喂过去 11 条。
-      「算不算这一组」的判据在 web/domain/chars.js 的 `Lib.groupMatch`（按 `window.nameKey` 合并近名），这里不重写。
+      「算不算这一组」的判据在 web/domain/chars/lib.js 的 `Lib.groupMatch`（按 `window.nameKey` 合并近名），这里不重写。
    ② 两段式（`catalog` → `pick` → `fullText`）—— 第一段只给「谁是谁」的目录（每条 30 字），
       第二段只喂被挑中那几条的完整描述（每条截到 300 字）。整库直接倒过去会把上下文撑爆，
       一条都不喂又让 AI 认不出用户库里的角色名 —— 拆出来的镜头与素材对不上号正是这一条要治的。

@@ -112,6 +112,9 @@ function boot(opts) {
   if (o.net) ctx.Net = o.net;            // local.js 末尾那次开机 ready() 读的就是它
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(root, 'web/domain/ident.cjs'), 'utf8'), ctx, { filename: 'web/domain/ident.cjs' });
+  for (const d of ['core', 'registry', 'create', 'tasks', 'balance']) {
+    vm.runInContext(fs.readFileSync(path.join(root, 'web/domain/api/' + d + '.js'), 'utf8'), ctx, { filename: 'web/domain/api/' + d + '.js' });
+  }
   vm.runInContext(fs.readFileSync(path.join(root, 'web/domain/api.js'), 'utf8'), ctx, { filename: 'web/domain/api.js' });
   vm.runInContext(fs.readFileSync(path.join(root, 'web/domain/assetlib.js'), 'utf8'), ctx, { filename: 'web/domain/assetlib.js' });
   vm.runInContext(fs.readFileSync(path.join(root, 'web/domain/local.js'), 'utf8'), ctx, { filename: 'web/domain/local.js' });

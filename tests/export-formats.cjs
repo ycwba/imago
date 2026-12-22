@@ -47,8 +47,10 @@ const engine = S.engineLayer();
 const layerFiles = S.engineFiles();
 const declIn = re => layerFiles.filter(f => re.test(read(f)));
 const exp = read('web/director/engine/export.js');
-/* 动作表已拆去 chat-tools.js：两半合起来才是「助手这一侧」 */
-const chat = read('web/features/chat.js') + read('web/features/chat-tools.js');
+/* 动作表已拆去 chat-tools/ 域文件：合起来才是「助手这一侧」 */
+const chat = read('web/features/chat.js') + read('web/features/chat-tools.js')
+  + ['query-lib', 'query-page', 'gen', 'acts-char', 'acts-ui', 'acts-director', 'acts', 'meta', 'registry']
+    .map(n => read('web/features/chat-tools/' + n + '.js')).join('');
 const template = read('web/director/template.html');
 ok('engine 不再写死格式数组', !/\[\s*'film',\s*'assets',\s*'fcpxml',\s*'bundle'\s*\]/.test(engine)
   && /ExportFormats\.of\(fmt\)/.test(engine) && /ExportFormats\.ids\(\)\[0\]/.test(engine));

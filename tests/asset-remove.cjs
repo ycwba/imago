@@ -53,6 +53,9 @@ function boot() {
   ctx.URL.revokeObjectURL = () => {}; ctx.URL.createObjectURL = () => 'blob:x';
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(root, 'web/domain/ident.cjs'), 'utf8'), ctx, { filename: 'web/domain/ident.cjs' });
+  for (const d of ['core', 'registry', 'create', 'tasks', 'balance']) {
+    vm.runInContext(fs.readFileSync(path.join(root, 'web/domain/api/' + d + '.js'), 'utf8'), ctx, { filename: 'web/domain/api/' + d + '.js' });
+  }
   vm.runInContext(fs.readFileSync(path.join(root, 'web/domain/api.js'), 'utf8'), ctx, { filename: 'web/domain/api.js' });
   vm.runInContext(fs.readFileSync(path.join(root, 'web/domain/assetlib.js'), 'utf8'), ctx, { filename: 'web/domain/assetlib.js' });
   return ctx;

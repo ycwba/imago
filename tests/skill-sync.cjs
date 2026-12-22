@@ -15,11 +15,12 @@ const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
 let n = 0;
 const ok = (c, m) => { n += 1; assert.ok(c, m); };
 
-const src = read('web/domain/text-ai.js');
+const src = read('web/domain/text-ai/def.js');
+const contractsSrc = read('web/domain/text-ai/prompts.js');
 const bodies = tool.skillFiles();
-const next = tool.rewriteSource(src, bodies, path.join(root, 'skills', '_glossary.md'));
+const next = tool.rewriteSource(src, bodies, path.join(root, 'skills', '_glossary.md'), contractsSrc);
 ok(next === src, 'DEF 正文与 skills/*/SKILL.md 一致（改写一遍逐字节不变）');
-ok(tool.rewriteSource(next, bodies, path.join(root, 'skills', '_glossary.md')) === next, '生成是幂等的');
+ok(tool.rewriteSource(next, bodies, path.join(root, 'skills', '_glossary.md'), contractsSrc) === next, '生成是幂等的');
 
 const ctx = {
   window: {
@@ -32,8 +33,9 @@ const ctx = {
   },
   console,
 };
-vm.createContext(ctx);
-vm.runInContext(src, ctx);
+/* text-ai.js 是 ESM 门面（域文件在 web/domain/text-ai/）：桩挂上 globalThis 后 require 门面。 */
+globalThis.window = ctx.window;
+require('../web/domain/text-ai.js');
 const TextAI = ctx.window.TextAI;
 
 const contractOf = file => {

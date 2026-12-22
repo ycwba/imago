@@ -35,10 +35,22 @@
     /* 助手门面是 ESM、域文件在 web/features/chat/：与上面几份并行预取域文件字节
        （modulepreload 只取字节不执行、经 app.js 的钩子走唯一 link 出口），
        不点名就是门面→域文件两段串，球晚一拍。 */
-    if (!chatOff && window.__spaPreloadModule) {
-      for (const n of ['state', 'page', 'prompt', 'session', 'files', 'refs', 'render',
-        'watch', 'cards', 'send', 'shell', 'mount']) {
-        window.__spaPreloadModule('./features/chat/' + n + '.js');
+    if (window.__spaPreloadModule) {
+      for (const n of ['base', 'kinds', 'lib', 'draw', 'voice', 'synth', 'cast', 'rename']) {
+        window.__spaPreloadModule('./domain/chars/' + n + '.js');
+      }
+      for (const n of ['def', 'prompts', 'prov', 'media', 'chat', 'polish', 'balance']) {
+        window.__spaPreloadModule('./domain/text-ai/' + n + '.js');
+      }
+      if (!chatOff) {
+        for (const n of ['state', 'page', 'prompt', 'session', 'files', 'refs', 'render',
+          'watch', 'cards', 'send', 'shell', 'mount']) {
+          window.__spaPreloadModule('./features/chat/' + n + '.js');
+        }
+        for (const n of ['query-lib', 'query-page', 'gen', 'acts-char', 'acts-ui',
+          'acts-director', 'acts', 'meta', 'registry']) {
+          window.__spaPreloadModule('./features/chat-tools/' + n + '.js');
+        }
       }
     }
     Promise.all(files.map(one).concat([

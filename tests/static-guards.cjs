@@ -44,8 +44,8 @@ const G2_CREATE_NO_GUARD = [
   { id: 'web/domain/assetlib.js#retry', max: 1, why: '重试的调用方 pages/assets.js:583 在外面判 uncertain；本层只透传错误' },
   { id: 'web/domain/gen-forms.js#synthTts', max: 1, why: '语音合成的调用方（pages/studio/submit.js 的 synthAudio）在上一层处理；本层只透传（拆文件后随 AiGen 进 gen-forms.js）' },
   { id: 'web/domain/gen-forms.js#synthTtsAsync', max: 1, why: '异步音频（拾帧）走同一条 AiGen.synthTts 入口，调用方 pages/studio/submit.js 的 synthAudio→submitAudio 用 maybeSubmitErr 兜「结果未知」；本层只透传，与同步 synthTts 同口径' },
-  { id: 'web/domain/chars.js#ttsOnce', max: 1, why: '角色配音两条出口（chars.js:1564/1659）的调用方在外面收错误；本层只透传' },
-  { id: 'web/features/chat-tools.js#runGenerate', max: 1, why: '助手生成动作的另一个出口（会话里 3588 行那一路有 Api.maybeSubmitted 判据）；拆文件后随动作表进 chat-tools.js，待并到同一收口' },
+  { id: 'web/domain/chars/synth.js#ttsOnce', max: 1, why: '角色配音两条出口（chars/synth.js 里 autoVoice / voiceCands）的调用方在外面收错误；本层只透传' },
+  { id: 'web/features/chat-tools/gen.js#runGenerate', max: 1, why: '助手生成动作的另一个出口（会话发送那一路有 Api.maybeSubmitted 判据）；随生成动作域进 chat-tools/gen.js，待并到同一收口' },
 ];
 
 /* G3 空 catch：现状 279 处 / 35 个文件（最早数的 396 处里含注释里举的反例，探测器只认代码）。
@@ -68,7 +68,9 @@ const G3_EMPTY_CATCH = [
   { file: 'web/features/chat/send.js', max: 6, why: '存量：随发送域从 chat.js 原样搬来的一批（原 chat.js 39 处随拆分分到各域，iframe 死代码删除收紧 4 处，合计 35）' },
   { file: 'web/features/chat/shell.js', max: 7, why: '存量：随球与浮窗域从 chat.js 原样搬来的一批（原 chat.js 39 处随拆分分到各域，iframe 死代码删除收紧 4 处，合计 35）' },
   { file: 'web/features/chat/watch.js', max: 2, why: '存量：随任务看护域从 chat.js 原样搬来的一批（原 chat.js 39 处随拆分分到各域，iframe 死代码删除收紧 4 处，合计 35）' },
-  { file: 'web/features/chat-tools.js', max: 7, why: '存量：随工具循环与动作表搬过来的一批（拆文件不改行为，逐处补原因或显式处理）' },
+  { file: 'web/features/chat-tools/acts-char.js', max: 3, why: '存量：随素材动作域从 chat-tools.js 原样搬来的一批（原 chat-tools.js 登记 7 处随拆分分到各域，实数合计 5）' },
+  { file: 'web/features/chat-tools/acts-ui.js', max: 1, why: '存量：随 UI 原语域从 chat-tools.js 原样搬来的一处（原 chat-tools.js 登记 7 处随拆分分到各域，实数合计 5）' },
+  { file: 'web/features/chat-tools/query-page.js', max: 1, why: '存量：随只读查询表后半从 chat-tools.js 原样搬来的一处（原 chat-tools.js 登记 7 处随拆分分到各域，实数合计 5）' },
   { file: 'web/domain/assetlib.js', max: 7, why: '存量：AssetLib 列表归一化吞错的一批（拆出后只剩列表层与费用）' },
   { file: 'web/pages/settings.js', max: 5, why: '存量：设置页装配吞错的一批（原 settings.js 21 处随拆分分到各域，合计不变）' },
   { file: 'web/pages/settings/custom.js', max: 2, why: '存量：随自定义供应商域从 settings.js 原样搬来的一批（拆文件不改行为）' },
@@ -92,14 +94,22 @@ const G3_EMPTY_CATCH = [
   { file: 'web/ui/workbench/detail.js', max: 1, why: '存量：随详情域从 workbench.js 原样搬来的一处（拆文件不改行为）' },
   { file: 'web/ui/workbench/poller.js', max: 1, why: '存量：随轮询域从 workbench.js 原样搬来的一处（拆文件不改行为）' },
   { file: 'web/ui/workbench/split.js', max: 1, why: '存量：随分栏域从 workbench.js 原样搬来的一处（拆文件不改行为）' },
-  { file: 'web/ui/forms.js', max: 12, why: '存量：随表单族从 ui.js 原样搬来的一批（拆文件不改行为，逐处补原因或显式处理）' },
+  { file: 'web/ui/forms/confirm.js', max: 2, why: '存量：随 Confirm 面从 forms.js 原样搬来的一批（原 forms.js 登记 12 处随拆分分到各面，实数合计 10）' },
+  { file: 'web/ui/forms/inline-polish.js', max: 1, why: '存量：随 InlinePolish 面从 forms.js 原样搬来的一处（原 forms.js 登记 12 处随拆分分到各面，实数合计 10）' },
+  { file: 'web/ui/forms/prompt-form.js', max: 3, why: '存量：随 PromptForm 面从 forms.js 原样搬来的一批（原 forms.js 登记 12 处随拆分分到各面，实数合计 10）' },
+  { file: 'web/ui/forms/prompt-review.js', max: 2, why: '存量：随 PromptReview 面从 forms.js 原样搬来的一批（原 forms.js 登记 12 处随拆分分到各面，实数合计 10）' },
+  { file: 'web/ui/forms/ui-dialog.js', max: 2, why: '存量：随 UiDialog 面从 forms.js 原样搬来的一批（原 forms.js 登记 12 处随拆分分到各面，实数合计 10）' },
   { file: 'web/domain/local.js', max: 15, why: '存量：本机资产读盘吞错的一批' },
-  { file: 'web/domain/api.js', max: 14, why: '存量：取数/媒体地址层吞错的一批（从 assetlib.js 拆出）' },
+  { file: 'web/domain/api.js', max: 3, why: '存量：门面顶层取数函数里吞错的一批（原 api.js 登记 14 处随拆分分到各域，实数合计 14）' },
+  { file: 'web/domain/api/core.js', max: 4, why: '存量：随核心域从 api.js 原样搬来的一批（原 api.js 登记 14 处随拆分分到各域，实数合计 11）' },
+  { file: 'web/domain/api/registry.js', max: 5, why: '存量：随注册表域从 api.js 原样搬来的一批（原 api.js 登记 14 处随拆分分到各域，实数合计 11）' },
+  { file: 'web/domain/api/balance.js', max: 2, why: '存量：随余额域从 api.js 原样搬来的一批（原 api.js 登记 14 处随拆分分到各域，实数合计 11）' },
   { file: 'web/app.js', max: 15, why: '存量：前端入口吞错的一批' },
   { file: 'web/ui/datasync.js', max: 12, why: '存量：导入导出吞错的一批' },
   { file: 'web/domain/asset-picker.js', max: 11, why: '存量：选素材弹窗吞错的一批' },
   { file: 'web/director/index.js', max: 10, why: '存量：导演台装配吞错的一批' },
-  { file: 'web/domain/text-ai.js', max: 9, why: '存量：文字 AI 吞错的一批' },
+  { file: 'web/domain/text-ai/chat.js', max: 3, why: '存量：随对话域从 text-ai.js 原样搬来的一批（原 text-ai.js 登记 9 处随拆分分到各域，实数合计 8）' },
+  { file: 'web/domain/text-ai/media.js', max: 5, why: '存量：随多模态域从 text-ai.js 原样搬来的一批（原 text-ai.js 登记 9 处随拆分分到各域，实数合计 8）' },
   { file: 'web/ui/sidebar.js', max: 8, why: '存量：侧栏吞错的一批' },
   { file: 'web/pages/assets.js', max: 6, why: '存量：资产库页吞错的一批' },
   { file: 'web/domain/fav.js', max: 5, why: '存量：收藏吞错的一批' },
@@ -140,7 +150,7 @@ const G5_DD_REBUILD = [];
    「根本不是在写文案」：只许减。 */
 const G6_HAND_ERROR_TEXT = [
   { file: 'web/core/actions.js', max: 1, why: 'ESM 模块在 Node 单测里也被直接 import，那边没有 net.js：兜底只退回 e.message，文案判据仍只有 errText 那一份' },
-  { file: 'web/domain/api.js', max: 1, why: '这一处读 message 是「给错误分类」（判 404 / 已取消），不是给人看的那句，换成文案层反而不对' },
+  { file: 'web/domain/api/core.js', max: 1, why: '这一处读 message 是「给错误分类」（判 404 / 已取消），不是给人看的那句，换成文案层反而不对（随核心域从 api.js 原样搬来）' },
 ];
 
 /* G7 助手动作与它的策略登记表：一张表必须是**完整**的。

@@ -21,6 +21,18 @@
      才看得见这一份（首屏最大的一笔，113KB / br 39KB），多出来的正是这一趟往返。 -->
 <link rel="modulepreload" href="vue.runtime.esm-browser.prod.js">
 <link rel="modulepreload" href="web/app.js">
+<!-- 表单族门面是 ESM、域文件在 web/ui/forms/：modulepreload 并行取字节，
+     执行仍由 body 里那枚 module 脚本定（常驻经典脚本之后、app.js 之前）。 -->
+<link rel="modulepreload" href="web/ui/forms.js">
+<link rel="modulepreload" href="web/ui/forms/base.js">
+<link rel="modulepreload" href="web/ui/forms/inline-polish.js">
+<link rel="modulepreload" href="web/ui/forms/cfg-strip.js">
+<link rel="modulepreload" href="web/ui/forms/prompt-review.js">
+<link rel="modulepreload" href="web/ui/forms/confirm.js">
+<link rel="modulepreload" href="web/ui/forms/ui-dialog.js">
+<link rel="modulepreload" href="web/ui/forms/prompt-form.js">
+<link rel="modulepreload" href="web/ui/forms/date-picker.js">
+<link rel="modulepreload" href="web/ui/forms/split-plan.js">
 <style>
   /* 主题变量在 tokens.css（① 别名 + ①a 基色 + 深色推导，全站一份，上面第一份样式表就是它） */
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--txt); overflow: hidden; }
@@ -48,8 +60,9 @@
 <script src="web/ui/ui-pure.js"></script>
 <script src="web/ui/ui.js"></script>
 <!-- 表单族：InlinePolish / PromptReview / Confirm / UiDialog / PromptForm / DatePicker。
-     仍排在 ui.js 之后、其余脚本之前，与原 ui.js 里的求值顺序一致。 -->
-<script src="web/ui/forms.js"></script>
+     门面是 ESM（域文件在 web/ui/forms/）：module 延迟执行，在常驻经典脚本之后、
+     app.js 之前就位；表单面只在运行时被读，常驻经典脚本求值期不读它们。 -->
+<script type="module" src="web/ui/forms.js"></script>
 <!-- 原始请求面板（web/ui/raw-request.js）：**不常驻** —— 只有导演台 / 工作台 / 画布这三页
      用得上（别处打开这一份就是白下一次），那三页各自 __spaLoadScript 补载。 -->
 <script src="web/ui/store.js"></script>
@@ -65,12 +78,18 @@
 <!-- 这一层之下的四份**不常驻**：capabilities / text-ai / asset-picker / datasync 改由路由表的
      `needs` 按页在挂载前并发补载（web/core/routes.js），用不到的那几页整份不下。
      常驻的这一层只留「每一页都要、且求值期就有顺序约束」的那些。
-     顺序是硬约束（三份拆分）：api.js（顶层取数函数 + Api）→ assetlib.js
-     （AssetLib + 费用）→ gen-forms.js（型号 / 参数 / 配音 / 字数 / 流式八个面）。 -->
+     顺序是硬约束（三份拆分）：api/ 域文件（经典脚本，只定义工厂）→ api.js
+     （顶层取数函数 + Api 门面装配）→ assetlib.js（AssetLib + 费用）→
+     gen-forms.js（型号 / 参数 / 配音 / 字数 / 流式八个面）。 -->
 <script src="web/domain/ident.cjs"></script>
 <!-- 素材引用的拖动载荷（写/读/标签各一处）：dragstart 是同步的，等到拖起来再补载已经晚了，
      所以这一份常驻（几十行）；与 ident.cjs 同一套 .cjs + UMD 写法。 -->
 <script src="web/domain/asset-ref.cjs"></script>
+<script src="web/domain/api/core.js"></script>
+<script src="web/domain/api/registry.js"></script>
+<script src="web/domain/api/create.js"></script>
+<script src="web/domain/api/tasks.js"></script>
+<script src="web/domain/api/balance.js"></script>
 <script src="web/domain/api.js"></script>
 <script src="web/domain/assetlib.js"></script>
 <script src="web/domain/gen-forms.js"></script>

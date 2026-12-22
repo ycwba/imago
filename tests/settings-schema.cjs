@@ -151,7 +151,8 @@ ok('认不出的键一律 false（fail-closed）', UP.syncOf('no_such_key') === 
 /* ---------- 接线：三处读法都在，名单字面量没了 ---------- */
 const st = read('web/pages/settings.js') + read('web/pages/settings/transfer.js') + read('web/pages/settings/data.js');
 const ds = read('web/ui/datasync.js');
-const ct = read('web/features/chat-tools.js');
+const ct = ['query-lib', 'query-page', 'gen', 'acts-char', 'acts-ui', 'acts-director', 'acts', 'meta', 'registry']
+  .map(n => read('web/features/chat-tools/' + n + '.js')).join('');
 ok('设置页普通设置行取 UI_PREFS.setRows（不是再抄一份）',
   /const SET_ROWS = \(window\.UI_PREFS && window\.UI_PREFS\.setRows\)/.test(st));
 ok('设置页导出 / 恢复默认问 UI_PREFS（exportOf / keepKeys / secretOf）',

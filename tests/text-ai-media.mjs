@@ -17,7 +17,7 @@ const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
 let n = 0;
 const ok = (c, m) => { n += 1; assert.ok(c, m); };
 
-/* ---- 在 vm 里加载真实的 text-ai.js（浏览器脚本，只要一个 window 壳）---- */
+/* ---- 加载真实的 text-ai.js ESM 门面（域文件在 web/domain/text-ai/，只要一个 window 壳）---- */
 const store = new Map();
 const ctx = {
   window: {
@@ -34,10 +34,10 @@ const ctx = {
   },
   console,
 };
-vm.createContext(ctx);
-vm.runInContext(read('web/domain/text-ai.js'), ctx);
+globalThis.window = ctx.window;
+await import(new URL('../web/domain/text-ai.js', import.meta.url).href);
 const TextAI = ctx.window.TextAI;
-ok(TextAI && Array.isArray(TextAI.MEDIA_KINDS) && TextAI.MEDIA_KINDS.length === 3, 'text-ai.js 没能加载出多模态判定');
+ok(TextAI && Array.isArray(TextAI.MEDIA_KINDS) && TextAI.MEDIA_KINDS.length === 3, 'text-ai.js 门面没能加载出多模态判定');
 
 /* ---- ① 能力字段 ---- */
 const D = m => TextAI.detectModalities(m);
@@ -214,7 +214,7 @@ ok(!pl.note.includes('图3'), '批注图不占编号');
 {
   ctx.Blob = Blob;
   ctx.atob = atob;
-  ctx.netFetch = () => { throw new Error('dataURL 不该走网络'); };
+  globalThis.netFetch = ctx.netFetch = () => { throw new Error('dataURL 不该走网络'); };
   const raw = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
   const blob = await TextAI._blob('data:image/png;base64,' + raw.toString('base64'));
   ok(blob && blob.size === raw.length && blob.type === 'image/png',

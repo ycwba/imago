@@ -51,7 +51,7 @@ function boot() {
   ctx.addEventListener = () => {}; ctx.removeEventListener = () => {}; ctx.dispatchEvent = () => {};
   ctx.URL.revokeObjectURL = () => {}; ctx.URL.createObjectURL = () => 'blob:x';
   vm.createContext(ctx);
-  for (const f of ['web/domain/ident.cjs', 'web/domain/api.js', 'web/domain/assetlib.js', 'web/domain/local.js']) {
+  for (const f of ['web/domain/ident.cjs', 'web/domain/api/core.js', 'web/domain/api/registry.js', 'web/domain/api/create.js', 'web/domain/api/tasks.js', 'web/domain/api/balance.js', 'web/domain/api.js', 'web/domain/assetlib.js', 'web/domain/local.js']) {
     vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f });
   }
   return ctx;
